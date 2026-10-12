@@ -1,0 +1,44 @@
+# Production-style stack. `docker compose up` also merges compose.override.yaml (dev settings);
+# run `docker compose -f compose.yaml up --build` to use this file alone.
+name: bridgewatch
+
+services:
+  rag:
+    build:
+      context: ./rag
+    image: bridgewatch-rag
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-service-account.json
+      REPO_STORAGE_DIR: /data/repos
+    volumes:
+      - ./secrets:/secrets:ro
+      - repo-data:/data/repos
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./dashboard
+      target: prod
+    image: bridgewatch-dashboard
+    ports:
+      - "8080:80"
+    environment:
+      RAG_API_URL: http://rag:8000
+    depends_on:
+      rag:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  repo-data:
