@@ -41,6 +41,30 @@ uv run --env-file ../.env python scripts/search.py \
 Omit `--source` to search both source types. Results include original source
 paths/URLs and cosine distances, not generated answers or confidence scores.
 
+### Monitored upstream documents
+
+`bridgewatch-monitor manifest` (see `../monitor/README.md`) writes manifests of
+changed upstream documents (specs, changelogs, upgrade guides). Ingest one into
+its own repository scope; `--repo-id` is required with `--manifest` and must
+differ from `REPO_ID`, so `verify.py`'s scope keeps matching `docs/sources.json`:
+
+```bash
+uv run --env-file ../.env python scripts/ingest.py --dry-run \
+  --manifest ../monitor/data/manifests/<file>.json --repo-id upstream-monitor
+uv run --env-file ../.env python scripts/ingest.py \
+  --manifest ../monitor/data/manifests/<file>.json --repo-id upstream-monitor
+```
+
+Entries whose `format` has no chunker yet (`openapi_json`) are skipped and
+logged. Manifest entries carry a `document_key` (`repository:path`); among the
+versions of one key, the latest `committed_at` is current, even if an older
+version is ingested later. Hand-written sources keep one current version per
+`source_uri`. Search and `verify.py` read one scope, so these documents only
+appear when searching `repo="upstream-monitor"`.
+
+A block over 1400 tokens (e.g. a long list without blank lines in an upstream
+changelog) is split between lines rather than rejected.
+
 ## Configuration
 
 The root `.env` contains `GCP_PROJECT`, `GCP_REGION`, `DOCS_BUCKET`,

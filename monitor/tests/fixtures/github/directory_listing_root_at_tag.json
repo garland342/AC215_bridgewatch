@@ -1,0 +1,135 @@
+{
+  "_note": "Real response to GET /repos/twilio/twilio-oai/contents/?ref=2.10.0 (a repository's top folder at a release tag), recorded 2026-10-17 with a token. Trimmed as above.",
+  "status": 200,
+  "headers": {
+    "etag": "\"c92020bd5646cd657c1957d04f0150767120fa5a\"",
+    "x-github-api-version-selected": "2026-03-10",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4991",
+    "x-ratelimit-reset": "1792272473",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-used": "9"
+  },
+  "body": [
+    {
+      "name": ".github",
+      "path": ".github",
+      "sha": "045320dd562c60f6444b6d7730e8d498febb7fc2",
+      "size": 0,
+      "type": "dir",
+      "download_url": null
+    },
+    {
+      "name": ".gitignore",
+      "path": ".gitignore",
+      "sha": "626fc52ff3264344eafc944ced7732769d0f57b0",
+      "size": 48,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/.gitignore"
+    },
+    {
+      "name": "CHANGES.md",
+      "path": "CHANGES.md",
+      "sha": "7d101d14bd2c53f686d87cea11ae9f3763c931b4",
+      "size": 131474,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/CHANGES.md"
+    },
+    {
+      "name": "CODE_OF_CONDUCT.md",
+      "path": "CODE_OF_CONDUCT.md",
+      "sha": "2f0727ed54e6f49f11fbd7bdbbbe0d79f2cf8123",
+      "size": 3251,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/CODE_OF_CONDUCT.md"
+    },
+    {
+      "name": "Dockerfile",
+      "path": "Dockerfile",
+      "sha": "7d19810f6f8716bd5d88b4592d19f503360d25ab",
+      "size": 180,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/Dockerfile"
+    },
+    {
+      "name": "ISSUE_TEMPLATE.md",
+      "path": "ISSUE_TEMPLATE.md",
+      "sha": "d363c826c4ef62a3a3da38466b04d9065e56a09f",
+      "size": 740,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/ISSUE_TEMPLATE.md"
+    },
+    {
+      "name": "LICENSE",
+      "path": "LICENSE",
+      "sha": "ca16167a61ceca8666680796ee393900289ec6cc",
+      "size": 1088,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/LICENSE"
+    },
+    {
+      "name": "Makefile",
+      "path": "Makefile",
+      "sha": "5f317c2edca05502f028ae8e8fee17ee247b842b",
+      "size": 366,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/Makefile"
+    },
+    {
+      "name": "PULL_REQUEST_TEMPLATE.md",
+      "path": "PULL_REQUEST_TEMPLATE.md",
+      "sha": "31ec18b441fdab7d3bc5a616e64bcc94d1009945",
+      "size": 1647,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/PULL_REQUEST_TEMPLATE.md"
+    },
+    {
+      "name": "README.md",
+      "path": "README.md",
+      "sha": "d3fd9b51a0a050b29151810f33651ab3a4b8d595",
+      "size": 1403,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/README.md"
+    },
+    {
+      "name": "UPGRADE.md",
+      "path": "UPGRADE.md",
+      "sha": "a0603d2a4f2bc92e072ff42c7236f13af767c332",
+      "size": 313,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/UPGRADE.md"
+    },
+    {
+      "name": "package.json",
+      "path": "package.json",
+      "sha": "c58478d8e4a6c0dfd49e310e35436205a47d8ac4",
+      "size": 150,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/package.json"
+    },
+    {
+      "name": "spec",
+      "path": "spec",
+      "sha": "bc497c19d36d8e73c0b5e7aeac24c4ce29b835bf",
+      "size": 0,
+      "type": "dir",
+      "download_url": null
+    },
+    {
+      "name": "spectral.yaml",
+      "path": "spectral.yaml",
+      "sha": "e11b9647dc7d48814c17667bfe95babae9d24853",
+      "size": 1192,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/twilio/twilio-oai/2.10.0/spectral.yaml"
+    },
+    {
+      "name": "types",
+      "path": "types",
+      "sha": "2c1bfce548b383e86e0bf77b479a1e051b0f71b0",
+      "size": 0,
+      "type": "dir",
+      "download_url": null
+    }
+  ]
+}

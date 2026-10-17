@@ -562,3 +562,107 @@ def test_history_errors_are_raised():
     client, _ = make_client(handler)
     with pytest.raises(GitHubError, match="404"):
         client.history_commits("o/missing", "p")
+
+
+# -- folder listings (manifest) ----------------------------------------------
+
+
+def test_parses_recorded_directory_listing():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return recorded("directory_listing.json")
+
+    client, _ = make_client(handler)
+    ref = "8eb34aece21c55830f8029c5da69b3058ae7d8b7"
+    files = client.list_directory("github/rest-api-description", "descriptions/api.github.com", ref)
+
+    assert sent[0].url.path == "/repos/github/rest-api-description/contents/descriptions/api.github.com"
+    assert sent[0].url.params["ref"] == ref
+    by_name = {entry.name: entry for entry in files}
+    assert len(files) == 8
+    spec = by_name["api.github.com.json"]
+    assert spec.path == "descriptions/api.github.com/api.github.com.json"
+    assert spec.type == "file"
+    assert spec.sha.startswith("aa5103f01e")  # the hash seen when designing this
+    assert spec.size > 10_000_000  # a 13 MB spec, listed without downloading it
+    assert by_name["CHANGELOG.md"].sha.startswith("8ab4479a0e")
+    assert by_name["dereferenced"].type == "dir"
+
+
+def test_lists_a_repositorys_top_folder_at_a_tag():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return recorded("directory_listing_root_at_tag.json")
+
+    client, _ = make_client(handler)
+    files = client.list_directory("twilio/twilio-oai", "", "2.10.0")
+
+    assert sent[0].url.path == "/repos/twilio/twilio-oai/contents/"
+    assert sent[0].url.params["ref"] == "2.10.0"
+    names = {entry.name for entry in files}
+    assert {"CHANGES.md", "UPGRADE.md", "spec"} <= names
+
+
+def test_listing_a_file_instead_of_a_folder_is_an_error():
+    a_file = {"name": "CHANGES.md", "path": "CHANGES.md", "type": "file", "sha": "abc", "size": 10, "content": "..."}
+    client, _ = make_client(lambda request: streamed(200, a_file))
+    with pytest.raises(GitHubError, match="is a file, not a folder"):
+        client.list_directory("twilio/twilio-oai", "CHANGES.md", "2.10.0")
+
+
+def test_missing_folder_at_ref_is_a_404_error():
+    """E.g. Stripe's latest/ folder didn't exist before January 2026."""
+    client, sleeps = make_client(lambda request: streamed(404, {"message": "Not Found"}))
+    with pytest.raises(GitHubError) as caught:
+        client.list_directory("stripe/openapi", "latest", "0123abc")
+    assert caught.value.status == 404
+    assert sleeps == []  # not retried
+
+
+def test_listing_entry_missing_a_field_is_an_error():
+    broken = [{"name": "x", "path": "x", "type": "file", "size": 1}]  # no sha
+    client, _ = make_client(lambda request: streamed(200, broken))
+    with pytest.raises(GitHubError, match="sha"):
+        client.list_directory("o/r", "", "main")
+
+
+# -- tag -> commit (manifest) ------------------------------------------------
+
+SHA = "d9775142962ea67d5f3d50c5021a23ae6d330c5b"
+
+
+def test_resolve_commit_sha_asks_for_the_plain_sha():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, text=SHA + "\n")
+
+    client, _ = make_client(handler)
+    assert client.resolve_commit_sha("twilio/twilio-oai", "2.10.0") == SHA
+    assert sent[0].url.path == "/repos/twilio/twilio-oai/commits/2.10.0"
+    assert sent[0].headers["Accept"] == "application/vnd.github.sha"  # just the SHA, not the full commit
+
+
+def test_other_requests_keep_the_json_media_type():
+    history = FakeCommitHistory(shas(1))
+    client, _ = make_client(history)
+    client.list_commits("o/r", "p")
+    assert history.requests[0].headers["Accept"] == "application/vnd.github+json"
+
+
+def test_resolve_commit_sha_rejects_a_reply_that_is_not_a_sha():
+    client, _ = make_client(lambda request: httpx.Response(200, text='{"sha": "..."}'))
+    with pytest.raises(GitHubError, match="expected a commit SHA"):
+        client.resolve_commit_sha("o/r", "v1.0.0")
+
+
+def test_resolve_commit_sha_unknown_ref_is_an_error():
+    client, _ = make_client(lambda request: streamed(422, {"message": "No commit found for SHA: nope"}))
+    with pytest.raises(GitHubError) as caught:
+        client.resolve_commit_sha("o/r", "nope")
+    assert caught.value.status == 422

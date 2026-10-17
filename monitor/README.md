@@ -3,11 +3,12 @@
 Detects changes to the upstream API specifications and SDKs that Bridgewatch
 tracks. Each run asks GitHub what changed since the last run and records it.
 
-Two commands: `check` records what changed since the last run, and
-`backfill` records each stream's past changes from GitHub's history. The
-monitor only *records* changes. It does not yet download the changed files
-(`fetch`, planned), and it never decides whether a change matters. That
-happens downstream.
+Three commands: `check` records what changed since the last run,
+`backfill` records each stream's past changes from GitHub's history, and
+`manifest` turns recorded changes into a list of document versions for the
+RAG ingestion pipeline (`rag/scripts/ingest.py --manifest`). The monitor
+never downloads document content (ingestion does) and never decides whether
+a change matters. That happens downstream.
 
 What is watched is listed in [`sources.json`](sources.json). Each source is
 one repository; each of its *streams* is either the commits touching one
@@ -79,6 +80,39 @@ duplicate each other, and backfill is safe to rerun, e.g. to fill a gap
 Avoid starting it at the top of the hour, when the scheduled `check` runs:
 if both record the same brand-new change at once, it can be appended twice.
 
+## Manifests for ingestion
+
+```bash
+uv run --env-file ../.env bridgewatch-monitor manifest
+```
+
+Each stream's `documents` rules in `sources.json` say which files it
+contributes (`folder`, `files` with optional wildcards like `*.json`, and
+`format`: `markdown` or `openapi_json`). Streams without rules, like Stripe's
+legacy v1 spec, are watched for timing only.
+
+The first run lists the current version of every document. Later runs list
+only documents whose content changed since: `manifest` lists each folder at
+the new commit (release tags are resolved to their commit) and compares
+git's blob hash of each file with the version handed over last, without
+downloading anything. Output goes to `data/manifests/<time>.json`, a JSON
+list in the format `ingest.py` reads, with these extra fields: `integration`,
+`source_kind`, `repository`, `path`, `commit_sha`, `committed_at`,
+`change_event_id`, `document_key` (`repository:path`, the same for every
+version of a file), `blob_sha` and `format`. `source_uri` is pinned to the
+commit, so it always returns exactly that version.
+
+A folder or file missing at an older version is skipped (it didn't exist
+yet); missing at a stream's newest version it is an error, since the rule
+must be wrong.
+
+To ingest a manifest (from `rag/`; see `rag/README.md`):
+
+```bash
+uv run --env-file ../.env python scripts/ingest.py \
+  --manifest ../monitor/data/manifests/<file>.json --repo-id upstream-monitor
+```
+
 ## Running hourly on macOS
 
 `launchd` (macOS's job manager) can run `check` every hour on the hour. If
@@ -138,6 +172,8 @@ Written to `monitor/data/` (gitignored), one run at a time:
 |---|---|---|
 | `state.json` | Replaced atomically each run | What was last seen per stream: `etag`, `last_sha` (commits), `seen_release_ids` (releases), `last_checked_at`, `last_changed_at` |
 | `events.jsonl` | Appended | One line per upstream change. Each run appends oldest first, but backfilled history lands after live events, so sort by `occurred_at`. Read by `fetch` and the scheduling model |
+| `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
+| `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated

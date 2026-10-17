@@ -11,6 +11,10 @@ duplicates, gaps) is ``check.py``'s job, not this module's.
 ``history_releases``, which read a stream's whole history instead of only
 what changed since the last check.
 
+``manifest`` uses a third: ``GET /repos/{owner}/{repo}/contents/{path}?ref=...``
+(``list_directory``), which lists a folder as it was at a commit or tag,
+with each file's blob hash.
+
 Two endpoints are used:
 
 - ``GET /repos/{owner}/{repo}/commits?path=...``: commits touching one path,
@@ -31,6 +35,7 @@ compares between polling schedules.
 
 import logging
 import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -76,6 +81,9 @@ RETRY_DELAYS = (1.0, 2.0)
 
 # Seconds to wait for GitHub to connect, send, or respond before giving up.
 TIMEOUT = 30.0
+
+# A full git commit SHA: 40 lowercase hexadecimal characters.
+SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 
 class GitHubError(RuntimeError):
@@ -176,6 +184,27 @@ class ListResult:
     bytes: int
     requests: int
     ratelimit_remaining: int | None
+
+
+@dataclass(frozen=True)
+class RepoFile:
+    """One entry of a repository folder, as it was at a given commit or tag.
+
+    Attributes:
+        name: File or folder name, e.g. ``CHANGELOG.md``.
+        path: Full path inside the repository, e.g. ``descriptions/api.github.com/CHANGELOG.md``.
+        type: ``"file"``, ``"dir"``, ``"symlink"`` or ``"submodule"``.
+        sha: Git's *blob hash* of the content. Identical content always has
+            the same hash and any change gives a different one, so comparing
+            hashes tells whether a file changed without downloading it.
+        size: Size in bytes (0 for folders).
+    """
+
+    name: str
+    path: str
+    type: str
+    sha: str
+    size: int
 
 
 @dataclass(frozen=True)
@@ -395,15 +424,69 @@ class GitHubClient:
                 break
         return HistoryResult(tuple(releases), complete, tally.requests, tally.bytes)
 
+    # -- folder contents (used by manifest) ---------------------------------
+
+    def list_directory(self, repository: str, path: str, ref: str) -> tuple[RepoFile, ...]:
+        """Return the entries of folder ``path`` as it was at ``ref``.
+
+        ``manifest`` uses this to see which documents changed: each entry's
+        blob hash identifies its content, so no file content is downloaded
+        (a listing is a few KB even when the files are 13 MB specs). This
+        replaced asking GitHub for a commit's changed files, which comes back
+        empty when the diff is too large to compute, as it is for big specs.
+
+        Args:
+            repository: ``owner/name``.
+            path: Folder inside the repository; ``""`` for the top folder.
+            ref: Commit SHA, tag or branch name to look at.
+
+        Raises:
+            GitHubError: E.g. 404 if the folder didn't exist at ``ref``, or if
+                ``path`` is a file rather than a folder. GitHub lists at most
+                1,000 entries per folder; ours are far smaller.
+            RateLimitExceeded: The hourly limit is used up.
+        """
+        response = self._get(f"/repos/{repository}/contents/{path}", {"ref": ref}, None, _Tally())
+        data = response.json()
+        if isinstance(data, dict):
+            # GitHub answers a *file* path with one object instead of a list.
+            raise GitHubError(f"{repository}/{path} at {ref} is a {data.get('type', 'file')}, not a folder", 200)
+        return tuple(_parse_list(response, _parse_repo_file))
+
+    def resolve_commit_sha(self, repository: str, ref: str) -> str:
+        """Return the full commit SHA that ``ref`` (e.g. a release tag) points to.
+
+        ``manifest`` pins release documents to the commit rather than the
+        tag, because maintainers can move or delete a tag but a commit's
+        content never changes. Asking for GitHub's ``sha`` media type returns
+        just the 40-character SHA as plain text, so this is a tiny request.
+
+        Raises:
+            GitHubError: E.g. 404 for an unknown ref, or a reply that isn't a SHA.
+            RateLimitExceeded: The hourly limit is used up.
+        """
+        response = self._get(
+            f"/repos/{repository}/commits/{ref}", {}, None, _Tally(), accept="application/vnd.github.sha"
+        )
+        sha = response.text.strip()
+        if not SHA_PATTERN.fullmatch(sha):
+            raise GitHubError(f"{repository}@{ref}: expected a commit SHA, got {sha[:60]!r}", response.status_code)
+        return sha
+
     # -- one request, with retries ------------------------------------------
 
-    def _get(self, url: str, params: dict[str, Any], etag: str | None, tally: "_Tally") -> httpx.Response:
+    def _get(
+        self, url: str, params: dict[str, Any], etag: str | None, tally: "_Tally", *, accept: str | None = None
+    ) -> httpx.Response:
         """GET ``url``, retrying network errors and 5xx responses.
 
         Returns a 200 or 304 response. Every attempt is counted in ``tally``
         (requests and bytes), because failed attempts cost bandwidth too.
+        ``accept`` replaces the usual JSON media type for this one request.
         """
         headers = {"If-None-Match": etag} if etag else {}
+        if accept is not None:
+            headers["Accept"] = accept
         attempts = len(RETRY_DELAYS) + 1
 
         for attempt in range(1, attempts + 1):
@@ -535,6 +618,10 @@ def _parse_release(item: dict) -> Release | None:
         prerelease=item["prerelease"],
         url=item["html_url"],
     )
+
+
+def _parse_repo_file(item: dict) -> RepoFile:
+    return RepoFile(name=item["name"], path=item["path"], type=item["type"], sha=item["sha"], size=item["size"])
 
 
 def _message(response: httpx.Response) -> str:

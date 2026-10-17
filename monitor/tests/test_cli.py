@@ -267,3 +267,64 @@ def test_backfill_unknown_only_exits_2(monkeypatch, tmp_path, capsys):
     assert code == cli.EXIT_CONFIG
     assert github.calls == 0
     assert "unknown source id(s) nope" in capsys.readouterr().err
+
+
+# -- manifest ----------------------------------------------------------------
+
+
+def test_manifest_command_reports_and_writes(monkeypatch, tmp_path, capsys):
+    from bridgewatch_monitor.check import make_event
+    from bridgewatch_monitor.github import RepoFile
+    from bridgewatch_monitor.models import DocumentRule
+    from bridgewatch_monitor.store import Store
+
+    stripe = Source(
+        id="stripe-openapi", integration="stripe", source_kind="openapi_spec", repository="stripe/openapi",
+        streams=(
+            Stream("commits", "latest/openapi.spec3.json",
+                   documents=(DocumentRule("latest", ("openapi.spec3.json",), "openapi_json"),)),
+            Stream("commits", "openapi/spec3.json"),
+        ),
+    )
+    monkeypatch.setattr(cli, "load_sources", lambda: [stripe])
+    Store(tmp_path).append_events([make_event(stripe, stripe.streams[0], commit("c9"), detected_at="2026-10-17T20:00:00Z")])
+
+    class Repo(FakeGitHub):
+        def list_directory(self, repository, path, ref):
+            self.calls += 1
+            return (RepoFile("openapi.spec3.json", "latest/openapi.spec3.json", "file", "blob9", 4_663_536),)
+
+    repo = Repo({})
+    monkeypatch.setattr(cli.GitHubClient, "from_env", classmethod(lambda cls: repo))
+
+    assert cli.main(["manifest", "--data-dir", str(tmp_path)]) == cli.EXIT_OK
+    out = capsys.readouterr().out
+    assert "stripe-openapi:commits:latest/openapi.spec3.json  1 document  (1 version checked, 0 unchanged)" in out
+    assert "stripe-openapi:commits:openapi/spec3.json         watch only (no documents configured)" in out
+    assert "Wrote 1 document version to " in out
+
+    assert cli.main(["manifest", "--data-dir", str(tmp_path)]) == cli.EXIT_OK
+    assert "Nothing new for ingestion; no manifest written." in capsys.readouterr().out
+
+
+def test_manifest_error_exits_1(monkeypatch, tmp_path, capsys):
+    from bridgewatch_monitor.check import make_event
+    from bridgewatch_monitor.models import DocumentRule
+    from bridgewatch_monitor.store import Store
+
+    stripe = Source(
+        id="stripe-openapi", integration="stripe", source_kind="openapi_spec", repository="stripe/openapi",
+        streams=(Stream("commits", "latest/x.json", documents=(DocumentRule("latest", ("x.json",), "openapi_json"),)),),
+    )
+    monkeypatch.setattr(cli, "load_sources", lambda: [stripe])
+    Store(tmp_path).append_events([make_event(stripe, stripe.streams[0], commit("c9"), detected_at="2026-10-17T20:00:00Z")])
+
+    class Repo(FakeGitHub):
+        def list_directory(self, repository, path, ref):
+            raise GitHubError("server error", 502)
+
+    monkeypatch.setattr(cli.GitHubClient, "from_env", classmethod(lambda cls: Repo({})))
+    assert cli.main(["manifest", "--data-dir", str(tmp_path)]) == cli.EXIT_FAILED
+    out = capsys.readouterr().out
+    assert "ERROR  server error" in out
+    assert "1 stream failed; rerun later" in out

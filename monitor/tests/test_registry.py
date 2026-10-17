@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from bridgewatch_monitor.models import Source, Stream
+from bridgewatch_monitor.models import DocumentRule, Source, Stream
 from bridgewatch_monitor.registry import RegistryError, load_sources
 
 # A minimal valid registry; each invalid test copies it and breaks one thing.
@@ -139,3 +139,64 @@ def test_duplicate_source_ids(tmp_path):
 def test_top_level_must_be_sources_object(tmp_path):
     with pytest.raises(RegistryError, match='exactly one key, "sources"'):
         load_sources(write_registry(tmp_path, [VALID["sources"][0]]))
+
+
+# -- document rules (what manifest collects) ---------------------------------
+
+
+def with_documents(stream_index, documents):
+    """A copy of VALID whose stream ``stream_index`` has the given ``documents``."""
+    data = copy.deepcopy(VALID)
+    data["sources"][0]["streams"][stream_index]["documents"] = documents
+    return data
+
+
+def test_document_rules_are_parsed(tmp_path):
+    data = with_documents(1, [
+        {"folder": "", "files": ["CHANGELOG.md"], "format": "markdown"},
+        {"folder": "spec/json", "files": ["*.json"], "format": "openapi_json"},
+    ])
+    (source,) = load_sources(write_registry(tmp_path, data))
+    assert source.streams[1].documents == (
+        DocumentRule(folder="", files=("CHANGELOG.md",), format="markdown"),
+        DocumentRule(folder="spec/json", files=("*.json",), format="openapi_json"),
+    )
+    assert source.streams[0].documents == ()  # optional: watched for timing only
+
+
+def test_real_registry_document_rules():
+    """Stripe's legacy spec has no documents (its content duplicates latest/)."""
+    streams = {source.stream_key(stream): stream for source in load_sources() for stream in source.streams}
+    assert streams["stripe-openapi:commits:openapi/spec3.json"].documents == ()
+    assert streams["stripe-openapi:commits:latest/openapi.spec3.json"].documents[0].files == ("openapi.spec3.json",)
+
+
+@pytest.mark.parametrize(
+    "stream_index, documents, message",
+    [
+        (1, [], "non-empty list"),
+        (1, [{"folder": "", "files": ["a.md"], "format": "markdown", "fromat": "x"}], r"unknown keys \['fromat'\]"),
+        (1, [{"folder": "/spec", "files": ["a.json"], "format": "openapi_json"}], "'folder' must be a string"),
+        (1, [{"files": ["a.md"], "format": "markdown"}], "'folder' must be a string"),
+        (1, [{"folder": "", "files": [], "format": "markdown"}], "'files' must be a non-empty list"),
+        (1, [{"folder": "", "files": ["docs/a.md"], "format": "markdown"}], "'files' must be a non-empty list"),
+        (1, [{"folder": "", "files": ["a.md"], "format": "pdf"}], "format 'pdf' must be one of"),
+        # The commits stream watches spec/openapi.json; documents must be inside it.
+        (0, [{"folder": "", "files": ["CHANGELOG.md"], "format": "markdown"}], "outside the watched path"),
+        (0, [{"folder": "spec", "files": ["*.json"], "format": "openapi_json"}], "outside the watched path"),
+    ],
+)
+def test_invalid_document_rules_are_rejected(tmp_path, stream_index, documents, message):
+    with pytest.raises(RegistryError, match=message):
+        load_sources(write_registry(tmp_path, with_documents(stream_index, documents)))
+
+
+def test_commits_documents_inside_a_watched_folder_are_allowed(tmp_path):
+    data = copy.deepcopy(VALID)
+    data["sources"][0]["streams"][0] = {
+        "type": "commits",
+        "path": "descriptions",
+        "documents": [{"folder": "descriptions/api", "files": ["*.json"], "format": "openapi_json"}],
+    }
+    (source,) = load_sources(write_registry(tmp_path, data))
+    assert source.streams[0].documents[0].folder == "descriptions/api"
