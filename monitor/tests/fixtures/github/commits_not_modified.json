@@ -1,0 +1,15 @@
+{
+  "_note": "Real 304 reply to the same request repeated with If-None-Match set to the etag above. Empty body.",
+  "status": 304,
+  "headers": {
+    "etag": "W/\"43d48f9107b37afff98a5bdb62758b83bc956fecfab417164203a9c08f8b436b\"",
+    "link": "<https://api.github.com/repositories/85005111/commits?path=latest%2Fopenapi.spec3.json&per_page=2&page=2>; rel=\"next\", <https://api.github.com/repositories/85005111/commits?path=latest%2Fopenapi.spec3.json&per_page=2&page=6>; rel=\"last\"",
+    "x-github-api-version-selected": "2026-03-10",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "58",
+    "x-ratelimit-reset": "1792255241",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-used": "2"
+  },
+  "body": null
+}
