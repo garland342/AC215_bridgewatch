@@ -28,6 +28,7 @@ from dataclasses import dataclass, replace
 from bridgewatch_monitor.github import Commit, GitHubClient, GitHubError, ListResult, RateLimitExceeded, Release
 from bridgewatch_monitor.models import (
     ChangeEvent,
+    EventOrigin,
     PollRecord,
     Source,
     Stream,
@@ -196,7 +197,7 @@ def check_stream(
         logger.warning("%s: gap: some changes since the last check may be missing", key)
 
     # events.jsonl is written oldest first, so it reads in time order.
-    events = [_event(source, stream, key, item, checked_at) for item in reversed(new_items)]
+    events = [make_event(source, stream, item, detected_at=checked_at) for item in reversed(new_items)]
     fresh = tuple(event for event in events if event.event_id not in known_event_ids)
 
     return StreamCheck(key, fresh, poll(new_events=len(fresh), gap=gap), new_state)
@@ -226,7 +227,7 @@ def run_check(
     Raises:
         ValueError: If ``only`` names a source id that isn't in the registry.
     """
-    selected = _select(sources, only)
+    selected = select_streams(sources, only)
     state = store.load_state()
     known_event_ids = store.load_event_ids()
     results: list[StreamCheck] = []
@@ -257,8 +258,11 @@ def run_check(
 # -- helpers -----------------------------------------------------------------
 
 
-def _select(sources: list[Source], only: Iterable[str] | None) -> list[tuple[Source, Stream]]:
-    """Return the (source, stream) pairs to check, in registry order."""
+def select_streams(sources: list[Source], only: Iterable[str] | None) -> list[tuple[Source, Stream]]:
+    """Return the (source, stream) pairs to work on, in registry order.
+
+    Shared by ``check`` and ``backfill``. ``only`` limits it to those source ids.
+    """
     if only is not None:
         wanted = set(only)
         unknown = wanted - {source.id for source in sources}
@@ -308,8 +312,16 @@ def _baseline_state(stream: Stream, result: ListResult, checked_at: str) -> Stre
     )
 
 
-def _event(source: Source, stream: Stream, key: str, item: Commit | Release, detected_at: str) -> ChangeEvent:
-    """Turn a new commit or release into a ``ChangeEvent``."""
+def make_event(
+    source: Source, stream: Stream, item: Commit | Release, *, detected_at: str, origin: EventOrigin = "check"
+) -> ChangeEvent:
+    """Turn a commit or release into a ``ChangeEvent``.
+
+    Public because ``backfill`` builds its events with this same function:
+    that guarantees a change gets the same ``event_id`` whichever command
+    records it, so neither ever duplicates the other.
+    """
+    key = source.stream_key(stream)
     if isinstance(item, Commit):
         ref, title, url, prerelease = item.sha, item.title, item.url, None
     else:
@@ -328,6 +340,7 @@ def _event(source: Source, stream: Stream, key: str, item: Commit | Release, det
         detected_at=detected_at,
         url=url,
         prerelease=prerelease,
+        origin=origin,
     )
 
 

@@ -2,14 +2,15 @@
 
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
-prints a short report and returns an exit code. ``check`` is the only
-command so far; ``fetch`` and ``backfill`` will become further subcommands.
+prints a short report and returns an exit code. Commands: ``check`` and
+``backfill``; ``fetch`` will become another subcommand.
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
 
-- 0: every stream was checked. A gap still counts as success; it is a
-  warning about the data, not a failure of the run.
+- 0: every stream was handled. A gap (check) or a history cut off at
+  the page cap (backfill) still counts as success; it is a warning about
+  the data, not a failure of the run.
 - 1: at least one stream failed, or the rate limit stopped the run early.
 - 2: a configuration problem (broken ``sources.json``, corrupt
   ``state.json``, unknown ``--only`` id). Also what argparse uses for a
@@ -22,10 +23,13 @@ stderr, so the report can be saved or piped without them.
 import argparse
 import logging
 import sys
+from datetime import datetime
 from pathlib import Path
 
+from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_backfill
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
 from bridgewatch_monitor.github import GitHubClient
+from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.registry import RegistryError, load_sources
 from bridgewatch_monitor.store import Store, StoreError
 
@@ -57,34 +61,79 @@ def _build_parser() -> argparse.ArgumentParser:
             "state.json is updated. A stream's first check only records a baseline."
         ),
     )
-    check.add_argument(
+    _add_common_options(check, "check")
+    check.set_defaults(handler=_run_check_command)
+
+    backfill = commands.add_parser(
+        "backfill",
+        help="record past commits and releases from GitHub's history",
+        description=(
+            "Read each stream's history from GitHub and append every past change not yet "
+            "recorded to events.jsonl, marked origin=backfill. Safe to rerun. Does not change "
+            "state.json or polls.jsonl. Avoid starting it at the top of the hour, when the "
+            "scheduled check runs."
+        ),
+    )
+    _add_common_options(backfill, "backfill")
+    backfill.add_argument(
+        "--since",
+        type=_parse_since,
+        metavar="DATE",
+        help="only changes on or after this date (YYYY-MM-DD, UTC); default: all history",
+    )
+    backfill.set_defaults(handler=_run_backfill_command)
+    return parser
+
+
+def _add_common_options(parser: argparse.ArgumentParser, verb: str) -> None:
+    """Options every command shares."""
+    parser.add_argument(
         "--only",
         action="append",
         metavar="SOURCE_ID",
-        help="check only this source (repeatable), e.g. --only stripe-openapi",
+        help=f"{verb} only this source (repeatable), e.g. --only stripe-openapi",
     )
-    check.add_argument(
+    parser.add_argument(
         "--data-dir",
         type=Path,
         metavar="PATH",
         help="data folder for this run (default: $MONITOR_DATA_DIR, else monitor/data)",
     )
-    check.set_defaults(handler=_run_check_command)
-    return parser
+
+
+def _parse_since(text: str) -> str:
+    """Turn ``2025-01-01`` into ``2025-01-01T00:00:00Z``, the format GitHub and the data files use."""
+    try:
+        day = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a date like 2025-01-01") from None
+    return day.strftime("%Y-%m-%dT00:00:00Z")
+
+
+def _load_selected_sources(only: list[str] | None) -> tuple[list[Source], int]:
+    """Load the registry; return all sources and how many streams ``only`` selects.
+
+    Unknown ``--only`` ids are rejected here, before any request, with a
+    message listing the valid ids (``run_check``/``run_backfill`` reject
+    them too, less helpfully).
+
+    Raises:
+        RegistryError: Invalid registry or unknown id.
+    """
+    sources = load_sources()
+    if only:
+        known = [source.id for source in sources]
+        unknown = sorted(set(only) - set(known))
+        if unknown:
+            raise RegistryError(f"unknown source id(s) {', '.join(unknown)}; known ids: {', '.join(known)}")
+    selected_streams = sum(len(source.streams) for source in sources if not only or source.id in only)
+    return sources, selected_streams
 
 
 def _run_check_command(args: argparse.Namespace) -> int:
     """Handle ``bridgewatch-monitor check``."""
     try:
-        sources = load_sources()
-        if args.only:
-            # Checked here, before any request, to give a helpful message
-            # listing the valid ids. run_check rejects unknown ids too.
-            known = [source.id for source in sources]
-            unknown = sorted(set(args.only) - set(known))
-            if unknown:
-                raise RegistryError(f"unknown source id(s) {', '.join(unknown)}; known ids: {', '.join(known)}")
-        selected = [source for source in sources if not args.only or source.id in args.only]
+        sources, total_streams = _load_selected_sources(args.only)
         store = Store(args.data_dir)
         with GitHubClient.from_env() as github:
             summary = run_check(sources, store, github, only=args.only)
@@ -93,8 +142,22 @@ def _run_check_command(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_CONFIG
 
-    total_streams = sum(len(source.streams) for source in selected)
     _print_report(summary, total_streams)
+    return EXIT_FAILED if summary.errors or summary.rate_limited else EXIT_OK
+
+
+def _run_backfill_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor backfill``."""
+    try:
+        sources, total_streams = _load_selected_sources(args.only)
+        store = Store(args.data_dir)
+        with GitHubClient.from_env() as github:
+            summary = run_backfill(sources, store, github, only=args.only, since=args.since)
+    except (RegistryError, StoreError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    _print_backfill_report(summary, total_streams)
     return EXIT_FAILED if summary.errors or summary.rate_limited else EXIT_OK
 
 
@@ -142,3 +205,32 @@ def _describe(result: StreamCheck) -> str:
 def _count(number: int, noun: str) -> str:
     """``1 error``, ``2 errors``."""
     return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+def _print_backfill_report(summary: BackfillSummary, total_streams: int) -> None:
+    """Print one line per stream backfilled, then a one-line total."""
+    width = max((len(result.stream_key) for result in summary.results), default=0)
+    for result in summary.results:
+        print(f"{result.stream_key:<{width}}  {_describe_backfill(result)}")
+
+    done = len(summary.results)
+    print()
+    print(
+        f"{_count(done, 'stream')} backfilled: "
+        f"{_count(summary.new_events, 'new event')} recorded, {_count(summary.errors, 'error')}."
+    )
+    if summary.rate_limited:
+        print(
+            f"Stopped early: GitHub rate limit reached (resets at {summary.reset_at or 'an unknown time'}); "
+            f"{_count(total_streams - done, 'stream')} not backfilled. Rerun later; it continues where it can."
+        )
+
+
+def _describe_backfill(result: StreamBackfill) -> str:
+    """The outcome of one stream's backfill, in a few words."""
+    if result.error is not None:
+        return f"ERROR  {result.error}"
+    text = f"{len(result.events)} new  ({result.found} in history)"
+    if not result.complete:
+        text += "  (incomplete: history cut off at the page cap)"
+    return text
