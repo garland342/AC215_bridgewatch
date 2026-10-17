@@ -1,0 +1,38 @@
+[
+  {
+    "source_type": "external",
+    "provider": "stripe",
+    "title": "Stripe: Create a customer",
+    "source_uri": "https://docs.stripe.com/api/customers/create.md",
+    "api_version": null,
+    "sdk_version": null,
+    "symbol": "POST /v1/customers"
+  },
+  {
+    "source_type": "external",
+    "provider": "stripe",
+    "title": "Stripe: API versioning",
+    "source_uri": "https://docs.stripe.com/api/versioning.md",
+    "api_version": null,
+    "sdk_version": null,
+    "symbol": null
+  },
+  {
+    "source_type": "internal",
+    "provider": "bridgewatch",
+    "title": "Bridgewatch architecture",
+    "source_uri": "docs/internal/architecture.md",
+    "api_version": null,
+    "sdk_version": null,
+    "symbol": null
+  },
+  {
+    "source_type": "internal",
+    "provider": "bridgewatch",
+    "title": "Bridgewatch backend API",
+    "source_uri": "docs/internal/backend-api.md",
+    "api_version": null,
+    "sdk_version": null,
+    "symbol": "POST /repos"
+  }
+]
