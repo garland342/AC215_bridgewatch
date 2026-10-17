@@ -1,3 +1,4 @@
 # Runtime output of the monitor (state.json, events.jsonl, polls.jsonl). Never commit it.
 data/
 .pytest_cache/
+analysis/output/

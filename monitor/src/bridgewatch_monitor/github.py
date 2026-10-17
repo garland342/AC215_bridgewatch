@@ -7,6 +7,10 @@ Everything GitHub-specific lives here: headers, ETags, pagination, retries,
 rate limits and the shape of GitHub's JSON. Deciding what is *new* (baseline,
 duplicates, gaps) is ``check.py``'s job, not this module's.
 
+``backfill`` uses the same two endpoints through ``history_commits`` and
+``history_releases``, which read a stream's whole history instead of only
+what changed since the last check.
+
 Two endpoints are used:
 
 - ``GET /repos/{owner}/{repo}/commits?path=...``: commits touching one path,
@@ -58,6 +62,13 @@ MAX_COMMIT_PAGES = 10
 # Releases are read from one page only. More than 30 releases between two
 # checks isn't realistic, and release notes make each entry large.
 RELEASES_PER_PAGE = 30
+
+# History (backfill) reads many pages, so it uses GitHub's largest page size
+# to keep the number of requests down. Its requests are not part of the
+# polling cost being measured, so bigger pages cost nothing that matters.
+HISTORY_PER_PAGE = 100
+# Safety cap for one stream's history: 100 x 100 = 10,000 items.
+MAX_HISTORY_PAGES = 100
 
 # Seconds to wait before each retry of a network error or a 5xx response.
 # Two entries = two retries, waiting longer each time.
@@ -165,6 +176,25 @@ class ListResult:
     bytes: int
     requests: int
     ratelimit_remaining: int | None
+
+
+@dataclass(frozen=True)
+class HistoryResult:
+    """What one ``history_commits`` or ``history_releases`` call found.
+
+    Attributes:
+        items: ``Commit`` or ``Release`` objects, newest first.
+        complete: ``False`` if reading stopped at ``MAX_HISTORY_PAGES``
+            before reaching the start of history (or the ``since`` date),
+            so older items are missing.
+        requests: Number of HTTP requests made, including retries.
+        bytes: Compressed bytes received, summed over all requests.
+    """
+
+    items: tuple[Any, ...]
+    complete: bool
+    requests: int
+    bytes: int
 
 
 class GitHubClient:
@@ -297,6 +327,73 @@ class GitHubClient:
         if response.status_code != 304:
             releases = tuple(r for r in _parse_list(response, _parse_release) if r is not None)
         return tally.result(response, releases, found_until_sha=True)
+
+    # -- history (used by backfill) -----------------------------------------
+
+    def history_commits(
+        self, repository: str, path: str, *, since: str | None = None, max_pages: int = MAX_HISTORY_PAGES
+    ) -> HistoryResult:
+        """Return every commit touching ``path``, newest first, back to ``since``.
+
+        Unlike ``list_commits`` there is no ETag and no stopping at a known
+        commit: this reads history until it runs out.
+
+        Args:
+            repository: ``owner/name``.
+            path: File or directory to filter commits by.
+            since: ISO 8601 UTC time, e.g. ``2025-01-01T00:00:00Z``; older
+                commits are left out. GitHub filters by this itself
+                (committer date). ``None`` reads all history.
+            max_pages: Safety cap; see ``HistoryResult.complete``.
+
+        Raises:
+            RateLimitExceeded, GitHubError: As for ``list_commits``.
+        """
+        params: dict[str, Any] = {"path": path, "per_page": HISTORY_PER_PAGE}
+        if since is not None:
+            params["since"] = since
+        tally = _Tally()
+        commits: list[Commit] = []
+        complete = False
+        for page in range(1, max_pages + 1):
+            response = self._get(f"/repos/{repository}/commits", {**params, "page": page}, None, tally)
+            commits.extend(_parse_list(response, _parse_commit))
+            if "next" not in response.links:
+                complete = True
+                break
+        return HistoryResult(tuple(commits), complete, tally.requests, tally.bytes)
+
+    def history_releases(
+        self, repository: str, *, since: str | None = None, max_pages: int = MAX_HISTORY_PAGES
+    ) -> HistoryResult:
+        """Return every published release, newest first, back to ``since``.
+
+        The releases endpoint has no date filter, so this reads pages until
+        history runs out or a whole page is older than ``since``, and drops
+        the older releases itself. Drafts are skipped, as in ``list_releases``.
+
+        Raises:
+            RateLimitExceeded, GitHubError: As for ``list_releases``.
+        """
+        tally = _Tally()
+        releases: list[Release] = []
+        complete = False
+        for page in range(1, max_pages + 1):
+            response = self._get(
+                f"/repos/{repository}/releases", {"per_page": HISTORY_PER_PAGE, "page": page}, None, tally
+            )
+            page_releases = [r for r in _parse_list(response, _parse_release) if r is not None]
+            # ISO 8601 UTC strings in the same format compare correctly as text.
+            in_window = [r for r in page_releases if since is None or r.published_at >= since]
+            releases.extend(in_window)
+            # GitHub orders releases by creation date, which can differ
+            # slightly from the publish date, so stop only once a whole page
+            # falls before the cutoff rather than at the first old release.
+            whole_page_too_old = since is not None and page_releases and not in_window
+            if whole_page_too_old or "next" not in response.links:
+                complete = True
+                break
+        return HistoryResult(tuple(releases), complete, tally.requests, tally.bytes)
 
     # -- one request, with retries ------------------------------------------
 

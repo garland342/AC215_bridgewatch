@@ -34,6 +34,12 @@ from typing import Literal
 #   releases: new published GitHub releases
 StreamType = Literal["commits", "releases"]
 
+# How an event was recorded.
+#   check:    noticed live by a scheduled/manual check; detected_at is real
+#   backfill: reconstructed later from GitHub's history; detected_at is only
+#             when it was recorded, so it says nothing about detection delay
+EventOrigin = Literal["check", "backfill"]
+
 # What the repository contains. This tells downstream consumers (e.g. the
 # ingestion pipeline) how to treat the content, and keeps API specifications
 # separate from SDK code. Add new kinds here when new sources need them.
@@ -173,10 +179,15 @@ class ChangeEvent:
         occurred_at: When the change happened upstream: the commit's
             *committer* date (when it landed on the branch, not when it was
             first written) or the release's ``published_at``.
-        detected_at: When the monitor noticed it. ``detected_at - occurred_at``
-            is the detection delay used to compare polling schedules.
+        detected_at: When the monitor recorded it. For ``origin == "check"``,
+            ``detected_at - occurred_at`` is the detection delay used to
+            compare polling schedules; for backfilled events it isn't.
         url: Link to the commit or release on GitHub.
         prerelease: ``True``/``False`` for releases; ``None`` for commits.
+        origin: ``"check"`` (noticed live) or ``"backfill"`` (reconstructed
+            from history). Anything measuring detection delay must keep only
+            ``"check"`` events. Lines written before this field existed have
+            no ``origin`` and load as ``"check"``, which is what they were.
     """
 
     event_id: str
@@ -192,6 +203,8 @@ class ChangeEvent:
     detected_at: str
     url: str
     prerelease: bool | None
+    # Has a default so older events.jsonl lines, which lack it, still load.
+    origin: EventOrigin = "check"
 
 
 @dataclass(frozen=True)

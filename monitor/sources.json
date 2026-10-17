@@ -15,7 +15,7 @@
         {
           "type": "commits",
           "path": "openapi/spec3.json",
-          "notes": "GA and public-preview spec. Changes more often than latest/. Private-preview-only pushes do not touch this file."
+          "notes": "Legacy v1-only spec (per Stripe's README), still updated every release. Its v1 content is also in latest/, so fetch should prefer latest/ for RAG. Useful for scheduling research: history back to 2017, while latest/ starts in Jan 2026. Both files change on the same releases, so they are not independent signals."
         }
       ]
     },

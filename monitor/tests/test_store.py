@@ -4,6 +4,7 @@ Every test gets its own empty folder from pytest's ``tmp_path``, so tests never
 touch the real ``monitor/data/``.
 """
 
+import dataclasses
 import json
 import logging
 
@@ -219,3 +220,20 @@ def test_line_with_wrong_fields_names_file_and_line(tmp_path):
     store.events_path.write_text('{"event_id": "x", "ocurred_at": "2026"}\n', encoding="utf-8")
     with pytest.raises(StoreError, match=r"line 1 does not match ChangeEvent"):
         store.load_events()
+
+
+def test_events_written_before_origin_existed_load_as_check(tmp_path):
+    """Lines from before the origin field was added must still load, as live checks."""
+    store = Store(tmp_path)
+    old_line = {key: value for key, value in dataclasses.asdict(make_event()).items() if key != "origin"}
+    store.events_path.write_text(json.dumps(old_line) + "\n")
+
+    [event] = store.load_events()
+    assert event.origin == "check"
+
+
+def test_backfill_origin_round_trips(tmp_path):
+    store = Store(tmp_path)
+    event = dataclasses.replace(make_event(), origin="backfill")
+    store.append_events([event])
+    assert store.load_events() == [event]
