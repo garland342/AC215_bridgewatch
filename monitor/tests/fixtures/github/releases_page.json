@@ -1,0 +1,58 @@
+{
+  "_note": "Real response to GET /repos/openai/openai-python/releases?per_page=2, recorded 2026-10-17 without a token. Trimmed: author object removed, release notes shortened, unused headers dropped.",
+  "status": 200,
+  "headers": {
+    "etag": "W/\"264c3506743da476fda2ff321f3254869390cead56f35e4f912dd9b03f263fcb\"",
+    "link": "<https://api.github.com/repositories/307213173/releases?per_page=2&page=2>; rel=\"next\", <https://api.github.com/repositories/307213173/releases?per_page=2&page=221>; rel=\"last\"",
+    "x-github-api-version-selected": "2026-03-10",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "57",
+    "x-ratelimit-reset": "1792255241",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-used": "3"
+  },
+  "body": [
+    {
+      "url": "https://api.github.com/repos/openai/openai-python/releases/415488315",
+      "assets_url": "https://api.github.com/repos/openai/openai-python/releases/415488315/assets",
+      "upload_url": "https://uploads.github.com/repos/openai/openai-python/releases/415488315/assets{?name,label}",
+      "html_url": "https://github.com/openai/openai-python/releases/tag/v3.33.0",
+      "id": 415488315,
+      "node_id": "RE_kwDOEk-zdc4Yw9k7",
+      "tag_name": "v3.33.0",
+      "target_commitish": "b7c5e5d67ee67d2f49a98f14a43abb8e7e502bb1",
+      "name": "v3.33.0",
+      "draft": false,
+      "immutable": false,
+      "prerelease": false,
+      "created_at": "2026-10-17T00:23:10Z",
+      "updated_at": "2026-10-17T00:29:04Z",
+      "published_at": "2026-10-17T00:29:04Z",
+      "assets": [],
+      "tarball_url": "https://api.github.com/repos/openai/openai-python/tarball/v3.33.0",
+      "zipball_url": "https://api.github.com/repos/openai/openai-python/zipball/v3.33.0",
+      "body": "## [3.33.0](https://github.com/openai/openai-python/compare/v3.32.0...v3.33.0) (2026-10-16)\n\n\n### Features\n\n* **api:** a [trimmed]"
+    },
+    {
+      "url": "https://api.github.com/repos/openai/openai-python/releases/415345570",
+      "assets_url": "https://api.github.com/repos/openai/openai-python/releases/415345570/assets",
+      "upload_url": "https://uploads.github.com/repos/openai/openai-python/releases/415345570/assets{?name,label}",
+      "html_url": "https://github.com/openai/openai-python/releases/tag/v3.32.0",
+      "id": 415345570,
+      "node_id": "RE_kwDOEk-zdc4Ywaui",
+      "tag_name": "v3.32.0",
+      "target_commitish": "6ea95a6d1f250840eda4cb99737a90fef31c7a14",
+      "name": "v3.32.0",
+      "draft": false,
+      "immutable": false,
+      "prerelease": false,
+      "created_at": "2026-10-16T20:11:43Z",
+      "updated_at": "2026-10-16T20:17:26Z",
+      "published_at": "2026-10-16T20:17:26Z",
+      "assets": [],
+      "tarball_url": "https://api.github.com/repos/openai/openai-python/tarball/v3.32.0",
+      "zipball_url": "https://api.github.com/repos/openai/openai-python/zipball/v3.32.0",
+      "body": "## [3.32.0](https://github.com/openai/openai-python/compare/v3.31.0...v3.32.0) (2026-10-16)\n\n\n### Features\n\n* **api:** a [trimmed]"
+    }
+  ]
+}

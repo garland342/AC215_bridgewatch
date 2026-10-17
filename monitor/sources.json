@@ -1,0 +1,63 @@
+{
+  "sources": [
+    {
+      "id": "stripe-openapi",
+      "integration": "stripe",
+      "source_kind": "openapi_spec",
+      "repository": "stripe/openapi",
+      "notes": "GitHub releases here (v2581, v2582, ...) are created on almost every push, so they are commit counters, not API versions. Watch specific spec files instead.",
+      "streams": [
+        {
+          "type": "commits",
+          "path": "latest/openapi.spec3.json",
+          "notes": "Commit messages name the Stripe API version, e.g. 'Update OpenAPI for 2026-09-30.endive'."
+        },
+        {
+          "type": "commits",
+          "path": "openapi/spec3.json",
+          "notes": "GA and public-preview spec. Changes more often than latest/. Private-preview-only pushes do not touch this file."
+        }
+      ]
+    },
+    {
+      "id": "github-rest-api",
+      "integration": "github",
+      "source_kind": "openapi_spec",
+      "repository": "github/rest-api-description",
+      "notes": "Last GitHub release was in 2022, so commits are the only useful signal. Scoped to api.github.com; the ghes-* Enterprise Server folders are ignored.",
+      "streams": [
+        {
+          "type": "commits",
+          "path": "descriptions/api.github.com",
+          "notes": "Contains the main spec, dated API-version specs (e.g. 2022-11-28, 2026-03-10), and a CHANGELOG.md."
+        }
+      ]
+    },
+    {
+      "id": "twilio-oai",
+      "integration": "twilio",
+      "source_kind": "openapi_spec",
+      "repository": "twilio/twilio-oai",
+      "notes": "Specs are split into one file per product under spec/json/.",
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Releases every 1-3 weeks, each matching a '[Librarian] Regenerated' commit."
+        }
+      ]
+    },
+    {
+      "id": "openai-python",
+      "integration": "openai",
+      "source_kind": "sdk_source",
+      "repository": "openai/openai-python",
+      "notes": "Python SDK source, not an OpenAPI spec. Commits land several times a day; releases are the meaningful stream.",
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Several releases a week; CHANGELOG.md is updated with each one."
+        }
+      ]
+    }
+  ]
+}

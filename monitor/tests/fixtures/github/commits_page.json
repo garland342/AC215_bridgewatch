@@ -1,0 +1,96 @@
+{
+  "_note": "Real response to GET /repos/stripe/openapi/commits?path=latest/openapi.spec3.json&per_page=2, recorded 2026-10-17 without a token (hence the 60 limit). Trimmed: top-level author/committer user objects removed and unused headers dropped.",
+  "status": 200,
+  "headers": {
+    "etag": "W/\"43d48f9107b37afff98a5bdb62758b83bc956fecfab417164203a9c08f8b436b\"",
+    "link": "<https://api.github.com/repositories/85005111/commits?path=latest%2Fopenapi.spec3.json&per_page=2&page=2>; rel=\"next\", <https://api.github.com/repositories/85005111/commits?path=latest%2Fopenapi.spec3.json&per_page=2&page=6>; rel=\"last\"",
+    "x-github-api-version-selected": "2026-03-10",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "59",
+    "x-ratelimit-reset": "1792255241",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-used": "1"
+  },
+  "body": [
+    {
+      "sha": "969d8c308ea65b6dbdef4b6b4a71904027a010b8",
+      "node_id": "C_kwDOBRETN9oAKDk2OWQ4YzMwOGVhNjViNmRiZGVmNGI2YjRhNzE5MDQwMjdhMDEwYjg",
+      "commit": {
+        "author": {
+          "name": "Stripe OpenAPI",
+          "email": "105521251+stripe-openapi[bot]@users.noreply.github.com",
+          "date": "2026-09-30T00:25:06Z"
+        },
+        "committer": {
+          "name": "Stripe OpenAPI",
+          "email": "105521251+stripe-openapi[bot]@users.noreply.github.com",
+          "date": "2026-09-30T00:25:06Z"
+        },
+        "message": "Update OpenAPI for 2026-09-30.endive",
+        "tree": {
+          "sha": "e17d7d837ee11780ab98768c38d48c16091e34f0",
+          "url": "https://api.github.com/repos/stripe/openapi/git/trees/e17d7d837ee11780ab98768c38d48c16091e34f0"
+        },
+        "url": "https://api.github.com/repos/stripe/openapi/git/commits/969d8c308ea65b6dbdef4b6b4a71904027a010b8",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/stripe/openapi/commits/969d8c308ea65b6dbdef4b6b4a71904027a010b8",
+      "html_url": "https://github.com/stripe/openapi/commit/969d8c308ea65b6dbdef4b6b4a71904027a010b8",
+      "comments_url": "https://api.github.com/repos/stripe/openapi/commits/969d8c308ea65b6dbdef4b6b4a71904027a010b8/comments",
+      "parents": [
+        {
+          "sha": "bcfd59f49dcac84a84d63d304c62793dff6e5916",
+          "url": "https://api.github.com/repos/stripe/openapi/commits/bcfd59f49dcac84a84d63d304c62793dff6e5916",
+          "html_url": "https://github.com/stripe/openapi/commit/bcfd59f49dcac84a84d63d304c62793dff6e5916"
+        }
+      ]
+    },
+    {
+      "sha": "18fa2cc768024b47789dc6fa243acd48478acac2",
+      "node_id": "C_kwDOBRETN9oAKDE4ZmEyY2M3NjgwMjRiNDc3ODlkYzZmYTI0M2FjZDQ4NDc4YWNhYzI",
+      "commit": {
+        "author": {
+          "name": "Stripe OpenAPI",
+          "email": "105521251+stripe-openapi[bot]@users.noreply.github.com",
+          "date": "2026-09-25T23:17:55Z"
+        },
+        "committer": {
+          "name": "Stripe OpenAPI",
+          "email": "105521251+stripe-openapi[bot]@users.noreply.github.com",
+          "date": "2026-09-25T23:17:55Z"
+        },
+        "message": "Update OpenAPI for 2026-09-30.endive",
+        "tree": {
+          "sha": "290188c0cd69604eb388c07801f0d47514b751cc",
+          "url": "https://api.github.com/repos/stripe/openapi/git/trees/290188c0cd69604eb388c07801f0d47514b751cc"
+        },
+        "url": "https://api.github.com/repos/stripe/openapi/git/commits/18fa2cc768024b47789dc6fa243acd48478acac2",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/stripe/openapi/commits/18fa2cc768024b47789dc6fa243acd48478acac2",
+      "html_url": "https://github.com/stripe/openapi/commit/18fa2cc768024b47789dc6fa243acd48478acac2",
+      "comments_url": "https://api.github.com/repos/stripe/openapi/commits/18fa2cc768024b47789dc6fa243acd48478acac2/comments",
+      "parents": [
+        {
+          "sha": "2bab97685e29abae0c241680c2257153e259e50f",
+          "url": "https://api.github.com/repos/stripe/openapi/commits/2bab97685e29abae0c241680c2257153e259e50f",
+          "html_url": "https://github.com/stripe/openapi/commit/2bab97685e29abae0c241680c2257153e259e50f"
+        }
+      ]
+    }
+  ]
+}

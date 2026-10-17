@@ -1,0 +1,232 @@
+"""Data shapes shared across the monitor.
+
+These classes describe *what* the monitor watches. They are filled in by
+``registry.py`` from ``sources.json`` and read by the rest of the monitor.
+
+Vocabulary used throughout the code:
+
+- A **source** is one upstream repository playing one role for one
+  integration, e.g. Stripe's OpenAPI spec repo ``stripe/openapi``.
+- A **stream** is one kind of change we watch on a source: either commits
+  that touch a specific path, or the repository's GitHub releases. One source
+  can have several streams (Stripe's spec repo has two).
+
+The second half of this file describes what the monitor *produces* and saves
+in its data folder (see ``store.py``):
+
+- ``StreamState``: one stream's entry in ``state.json``, i.e. what the
+  monitor last saw, so the next run knows what is new.
+- ``ChangeEvent``: one line of ``events.jsonl``, one detected upstream change.
+- ``PollRecord``: one line of ``polls.jsonl``, one check of one stream,
+  whether or not anything changed.
+
+All timestamps are UTC strings in ISO 8601 form, e.g. ``2026-10-17T15:30:00Z``,
+the same format GitHub's API uses, so values from both compare cleanly.
+"""
+
+import hashlib
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Literal
+
+# The two kinds of change a stream can watch.
+#   commits:  new commits touching one path (a file or a directory)
+#   releases: new published GitHub releases
+StreamType = Literal["commits", "releases"]
+
+# What the repository contains. This tells downstream consumers (e.g. the
+# ingestion pipeline) how to treat the content, and keeps API specifications
+# separate from SDK code. Add new kinds here when new sources need them.
+SourceKind = Literal["openapi_spec", "sdk_source"]
+
+
+@dataclass(frozen=True)
+class Stream:
+    """One kind of change to watch on a source.
+
+    Attributes:
+        type: ``"commits"`` or ``"releases"``.
+        path: Repository path to watch, for commits streams only. GitHub's
+            commits endpoint filters by a single path per request, so each
+            commits stream watches exactly one path. ``None`` for releases.
+        notes: Free-text explanation of why this stream is watched.
+    """
+
+    type: StreamType
+    path: str | None = None
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
+class Source:
+    """One monitored upstream repository and the streams watched on it.
+
+    Attributes:
+        id: Short unique name, e.g. ``"stripe-openapi"``. Used in stream keys,
+            so it must stay stable once events have been recorded.
+        integration: The API/service family this source belongs to, e.g.
+            ``"stripe"``. Several sources can share one integration.
+        source_kind: What the repository contains (see ``SourceKind``).
+        repository: GitHub repository in ``owner/name`` form.
+        streams: The streams watched on this repository.
+        notes: Free-text explanation of the source and its quirks.
+    """
+
+    id: str
+    integration: str
+    source_kind: SourceKind
+    repository: str
+    streams: tuple[Stream, ...]
+    notes: str | None = None
+
+    def stream_key(self, stream: Stream) -> str:
+        """Return the unique, stable key identifying ``stream`` on this source.
+
+        The key is used to look up a stream's saved state and to label its
+        events and poll records, so it must never change for an existing
+        stream. Format: ``source_id:stream_type`` plus ``:path`` for commits.
+
+        Examples:
+            ``stripe-openapi:commits:latest/openapi.spec3.json``
+            ``openai-python:releases``
+        """
+        key = f"{self.id}:{stream.type}"
+        if stream.path is not None:
+            key += f":{stream.path}"
+        return key
+
+
+# ---------------------------------------------------------------------------
+# What the monitor produces
+# ---------------------------------------------------------------------------
+
+
+def utc_now() -> str:
+    """Return the current time as an ISO 8601 UTC string, e.g. ``2026-10-17T15:30:00Z``.
+
+    Seconds precision matches GitHub's timestamps; sub-second timing is
+    recorded separately in ``PollRecord.duration_ms``.
+    """
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    return now.isoformat().replace("+00:00", "Z")
+
+
+def make_event_id(stream_key: str, ref: str) -> str:
+    """Return a deterministic id for the change ``ref`` on the stream ``stream_key``.
+
+    The same change always gets the same id (a SHA-256 hash of the two
+    values), no matter when or how often it is detected. That is what makes
+    a repeated run harmless: if a crash makes the monitor detect a change a
+    second time, the id is already in ``events.jsonl`` and the duplicate is
+    skipped.
+
+    Args:
+        stream_key: From ``Source.stream_key``, e.g. ``openai-python:releases``.
+        ref: The commit SHA (commits streams) or release tag (releases streams).
+    """
+    return hashlib.sha256(f"{stream_key}@{ref}".encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class StreamState:
+    """What the monitor last saw on one stream (one entry in ``state.json``).
+
+    A stream with no saved state has never been checked; its first check
+    records a baseline instead of emitting events.
+
+    Attributes:
+        etag: GitHub's fingerprint of the last response. Sent back as
+            ``If-None-Match`` so GitHub can answer "304 Not Modified" cheaply.
+        last_sha: Newest commit seen (commits streams only). The next check
+            looks for commits newer than this one.
+        seen_release_ids: GitHub ids of the releases seen on the latest check
+            (releases streams only). A release whose id is not here is new.
+        last_checked_at: When this stream was last checked.
+        last_changed_at: When the newest change seen happened upstream
+            (commit date or release publish date).
+    """
+
+    etag: str | None = None
+    last_sha: str | None = None
+    seen_release_ids: tuple[int, ...] = ()
+    last_checked_at: str | None = None
+    last_changed_at: str | None = None
+
+
+@dataclass(frozen=True)
+class ChangeEvent:
+    """One detected upstream change (one line in ``events.jsonl``).
+
+    Events are only ever appended, never edited. ``fetch`` reads them to know
+    what to download, and the scheduling model trains on their timestamps.
+    An event records *that* something changed; it makes no claim that the
+    change matters to anyone. That is decided downstream.
+
+    Attributes:
+        event_id: From ``make_event_id``; identical for repeat detections.
+        source_id, integration, source_kind, repository: Copied from the
+            source in ``sources.json``.
+        stream: ``"commits"`` or ``"releases"``.
+        path: The watched path for commits streams; ``None`` for releases.
+        ref: Commit SHA, or release tag such as ``v3.33.0``.
+        title: First line of the commit message, or the release name.
+        occurred_at: When the change happened upstream: the commit's
+            *committer* date (when it landed on the branch, not when it was
+            first written) or the release's ``published_at``.
+        detected_at: When the monitor noticed it. ``detected_at - occurred_at``
+            is the detection delay used to compare polling schedules.
+        url: Link to the commit or release on GitHub.
+        prerelease: ``True``/``False`` for releases; ``None`` for commits.
+    """
+
+    event_id: str
+    source_id: str
+    integration: str
+    source_kind: str
+    repository: str
+    stream: StreamType
+    path: str | None
+    ref: str
+    title: str
+    occurred_at: str
+    detected_at: str
+    url: str
+    prerelease: bool | None
+
+
+@dataclass(frozen=True)
+class PollRecord:
+    """One check of one stream (one line in ``polls.jsonl``).
+
+    Recorded for every check, including the ones that found nothing, because
+    the cost of checking (number of requests, bytes) is what a smarter
+    schedule is supposed to reduce.
+
+    Attributes:
+        checked_at: When the check ran.
+        stream_key: Which stream was checked.
+        status: HTTP status of the main response: 304 (not modified),
+            200 (new data), or an error code. ``None`` if no response arrived
+            at all (e.g. a network failure).
+        new_events: How many change events this check produced.
+        bytes: Size of the response body (0 for a 304).
+        duration_ms: How long the check took, in milliseconds.
+        ratelimit_remaining: GitHub requests left in the current hour, from
+            the response headers; ``None`` if unknown.
+        baseline: ``True`` on a stream's first check, which records the
+            current state and emits no events.
+        gap: ``True`` if the previously seen commit could not be found, so
+            some changes between this check and the last may be missing.
+        error: What went wrong, if the check failed; otherwise ``None``.
+    """
+
+    checked_at: str
+    stream_key: str
+    status: int | None
+    new_events: int
+    bytes: int
+    duration_ms: int
+    ratelimit_remaining: int | None
+    baseline: bool
+    gap: bool
+    error: str | None
