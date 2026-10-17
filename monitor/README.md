@@ -227,6 +227,37 @@ harmless: the next run detects the same changes again and skips the ones
 already recorded. A corrupt `state.json` stops the monitor with an error
 rather than silently starting over.
 
+## Data versioning and provenance
+
+Every piece of data the monitor hands on can be traced to an exact upstream
+version and reproduced:
+
+- **Upstream versions are pinned.** Each event names an exact commit SHA or
+  release tag. Each manifest entry's `source_uri` points at a raw file at a
+  fixed commit (release tags are resolved to their commit, since tags can be
+  moved), so downloading it later returns the same bytes.
+- **Content identity.** Each document version carries `blob_sha`, git's hash
+  of its content; ingestion adds its own `content_hash` of what it downloaded.
+- **Stable ids.** `event_id` is a hash of stream and ref, so the same change
+  always has the same id, whichever command records it. `document_key`
+  (`repository:path`) groups all versions of one file; ingestion marks the
+  one with the latest `committed_at` as current.
+- **Dataset snapshots.** Each manifest is an immutable, timestamped file:
+  the exact set of document versions given to ingestion in that run.
+  `manifest_state.json` records the last version of each document handed
+  over. So the data a `rag` ingestion used is precisely the manifest it was
+  given.
+- **Code versions.** The container image is built from a git commit; ingestion
+  records the embedding model and `chunker_version` with every document.
+
+We don't use DVC: the monitor's data consists of references to upstream git
+content that is already content-addressed (commit SHAs, blob hashes), so
+pinning those gives the same reproducibility without copying gigabytes of
+specs. The monitor's own records (`events.jsonl`, `polls.jsonl`) are
+append-only, so earlier records never change.
+
+Example inputs, outputs and logs from real runs: [`examples/`](examples/).
+
 ## Tests
 
 ```bash
