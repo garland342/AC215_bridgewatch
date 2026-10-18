@@ -11,6 +11,7 @@ dependencies = [
 
 [project.scripts]
 bridgewatch-agent-smoke = "bridgewatch_agent.smoke_test:main"
+bridgewatch-agent-volume-inspection = "bridgewatch_agent.volume_inspection_smoke_test:main"
 
 [dependency-groups]
 dev = [
