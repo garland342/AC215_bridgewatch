@@ -1,0 +1,48 @@
+[   0.5s] Question embedded in 0.47s
+[   1.2s] Database connection and search: 0.69s
+
+1. Bridgewatch architecture
+Type: internal
+Source: docs/internal/architecture.md
+Cosine distance: 0.2296
+Section: Bridgewatch architecture > Repository storage
+
+## Repository storage
+
+Uploaded repositories are stored under REPO_STORAGE_DIR.
+The default value is /data/repos.
+
+Docker Compose persists this directory using the repo-data volume.
+
+2. Bridgewatch backend API
+Type: internal
+Source: docs/internal/backend-api.md
+Cosine distance: 0.3077
+Section: Bridgewatch backend API > POST /repos
+
+## POST /repos
+
+Accepts a multipart file field named file.
+
+The handler generates a UUID repository ID, creates a directory under
+REPO_STORAGE_DIR, saves the uploaded archive, and extracts it into a
+src subdirectory.
+
+Returns a JSON object containing repo_id.
+
+The current handler stops after archive extraction.
+Dependency extraction, retrieval, and upgrade analysis are TODOs.
+
+3. Bridgewatch architecture
+Type: internal
+Source: docs/internal/architecture.md
+Cosine distance: 0.3560
+Section: Bridgewatch architecture > Backend
+
+## Backend
+
+The backend uses Python and FastAPI.
+Its entry point is rag/src/bridgewatch_rag/main.py.
+
+The current backend exposes health and repository-upload endpoints.
+The upload handler does not yet perform dependency extraction or analysis.

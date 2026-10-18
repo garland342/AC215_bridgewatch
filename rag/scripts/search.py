@@ -37,8 +37,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("query")
     parser.add_argument("--source", choices=["external", "internal"])
+    parser.add_argument("--repo-id", default=REPO, help="Repository/document scope to search")
+    parser.add_argument("--limit", type=int, default=3)
     args = parser.parse_args()
-    rows = search(args.query, args.source)
+    if args.limit < 1:
+        parser.error("--limit must be positive")
+    rows = search(args.query, args.source, repo=args.repo_id, limit=args.limit)
     if not rows:
         print("No matching passages in the selected scope.")
     for rank, row in enumerate(rows, start=1):

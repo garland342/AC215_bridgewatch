@@ -56,6 +56,14 @@ def main():
     require(sum(example in body for _, body in pieces) == 1, "Code example was split")
     log("PASS: long-section splitting preserves fenced code")
 
+    long_example = "```python\n" + "".join(f"print({number})\n" for number in range(700)) + "```"
+    code_pieces = [body for _, body in chunk_document("# Example\n\n" + long_example) if "print(" in body]
+    require(len(code_pieces) > 1, "Oversized code example was not split")
+    require(all(body.count("```") == 2 and "```python" in body for body in code_pieces), "Code continuation lost balanced fences")
+    for number in range(700):
+        require(sum(f"print({number})" in body.splitlines() for body in code_pieces) == 1, "Code line was lost or duplicated")
+    log("PASS: oversized code continuations retain fences and every code line")
+
     cases = [
         ("Where does Bridgewatch store uploaded repositories?", "internal", "docs/internal/architecture.md", "/data/repos"),
         ("What does the POST /repos endpoint return?", "internal", "docs/internal/backend-api.md", "repo_id"),

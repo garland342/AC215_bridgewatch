@@ -1,0 +1,397 @@
+ Image bridgewatch-rag-m2-rag-pipeline Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 676B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile.pipeline
+#2 transferring dockerfile: 1.03kB done
+#2 DONE 0.0s
+
+#3 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#3 ...
+
+#4 [auth] docker/dockerfile:pull token for registry-1.docker.io
+#4 DONE 0.0s
+
+#3 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#3 DONE 0.5s
+
+#5 docker-image://docker.io/docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+#5 resolve docker.io/docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e 0.0s done
+#5 CACHED
+
+#6 [auth] library/python:pull token for registry-1.docker.io
+#6 DONE 0.0s
+
+#7 [internal] load metadata for ghcr.io/astral-sh/uv:0.8
+#7 ...
+
+#8 [internal] load metadata for docker.io/library/python:3.12-slim
+#8 DONE 0.3s
+
+#7 [internal] load metadata for ghcr.io/astral-sh/uv:0.8
+#7 DONE 0.3s
+
+#9 FROM ghcr.io/astral-sh/uv:0.8@sha256:1d31be550ff927957472b2a491dc3de1ea9b5c2d319a9cea5b6a48021e2990a6
+#9 resolve ghcr.io/astral-sh/uv:0.8@sha256:1d31be550ff927957472b2a491dc3de1ea9b5c2d319a9cea5b6a48021e2990a6 done
+#9 DONE 0.0s
+
+#10 [stage-0  1/10] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#10 resolve docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 done
+#10 DONE 0.0s
+
+#11 [internal] load build context
+#11 transferring context: 4.13kB done
+#11 DONE 0.0s
+
+#12 [stage-0  3/10] WORKDIR /workspace/rag
+#12 CACHED
+
+#13 [stage-0  4/10] COPY rag/pyproject.toml rag/uv.lock ./
+#13 CACHED
+
+#14 [stage-0  2/10] COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /bin/uv
+#14 CACHED
+
+#15 [stage-0  5/10] RUN --mount=type=cache,target=/root/.cache/uv     uv sync --locked --no-install-project --no-dev
+#15 CACHED
+
+#16 [stage-0  6/10] COPY rag/ ./
+#16 DONE 0.0s
+
+#17 [stage-0  7/10] COPY docs/ /workspace/docs/
+#17 DONE 0.0s
+
+#18 [stage-0  8/10] COPY compose.rag.yaml /workspace/compose.rag.yaml
+#18 DONE 0.0s
+
+#19 [stage-0  9/10] RUN --mount=type=cache,target=/root/.cache/uv     uv sync --locked --no-dev
+#19 0.119 Resolved 94 packages in 0.78ms
+#19 0.127    Building bridgewatch-rag @ file:///workspace/rag
+#19 0.130       Built bridgewatch-rag @ file:///workspace/rag
+#19 0.146 Prepared 1 package in 21ms
+#19 0.150 Installed 1 package in 3ms
+#19 0.150  + bridgewatch-rag==0.1.0 (from file:///workspace/rag)
+#19 DONE 0.2s
+
+#20 [stage-0 10/10] RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+#20 DONE 1.1s
+
+#21 exporting to image
+#21 exporting layers 0.1s done
+#21 exporting manifest sha256:ddec277d21b6563db0368c2b7c7daabbaa0e6fb936f9fb4c5fb10ab6ad68ae54 done
+#21 exporting config sha256:9845b88b399e4d42b8d4a8ee08b764e695ac8b5485059837adc67e12bf25b092 done
+#21 exporting attestation manifest sha256:f293f12a34cf506eb2e7f86c991cec9f934f73d6718607b8de6dfc39ab24db14 done
+#21 exporting manifest list sha256:eb045d9f9288db6f95353250b899e36013823895f89f4f8dc0971afcfcab3591 done
+#21 naming to docker.io/library/bridgewatch-rag-m2-rag-pipeline:latest done
+#21 unpacking to docker.io/library/bridgewatch-rag-m2-rag-pipeline:latest 0.0s done
+#21 DONE 0.2s
+
+#22 resolving provenance for metadata file
+#22 DONE 0.0s
+ Image bridgewatch-rag-m2-rag-pipeline Built 
+ Container bridgewatch-rag-m2-rag-pipeline-1 Recreate 
+ Container bridgewatch-rag-m2-rag-pipeline-1 Recreated 
+Attaching to rag-pipeline-1, sql-proxy-1
+ Container bridgewatch-rag-m2-sql-proxy-1 Starting 
+ Container bridgewatch-rag-m2-sql-proxy-1 Started 
+ Container bridgewatch-rag-m2-rag-pipeline-1 Starting 
+sql-proxy-1  | 2026/10/18 02:23:49 Authorizing with Application Default Credentials
+sql-proxy-1  | 2026/10/18 02:23:49 [bridgewatch-511901:us-east1:bridgewatch-pg] Listening on 0.0.0.0:5432
+sql-proxy-1  | 2026/10/18 02:23:49 The proxy has started successfully and is ready for new connections!
+ Container bridgewatch-rag-m2-rag-pipeline-1 Started 
+sql-proxy-1  | 2026/10/18 02:23:50 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:51346
+sql-proxy-1  | 2026/10/18 02:23:50 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   0.6s] Starting 01-init
+sql-proxy-1     | 2026/10/18 02:23:51 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:51348
+sql-proxy-1     | 2026/10/18 02:23:52 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | Database schema initialized
+rag-pipeline-1  | [   1.9s] Starting 02-ingest
+rag-pipeline-1  | [   0.0s] Preparing 4 sources; model=gemini-embedding-001; repo=bridgewatch; dry_run=False
+rag-pipeline-1  | [   0.0s] Reading Stripe: Create a customer
+rag-pipeline-1  | [   0.4s] Prepared 6 chunks in 0.40s
+rag-pipeline-1  | [   0.4s] Reading Stripe: API versioning
+rag-pipeline-1  | [   0.7s] Prepared 3 chunks in 0.27s
+rag-pipeline-1  | [   0.7s] Reading Bridgewatch architecture
+rag-pipeline-1  | [   0.7s] Prepared 6 chunks in 0.00s
+rag-pipeline-1  | [   0.7s] Reading Bridgewatch backend API
+rag-pipeline-1  | [   0.7s] Prepared 3 chunks in 0.00s
+rag-pipeline-1  | [   0.7s] Connecting to PostgreSQL
+sql-proxy-1     | 2026/10/18 02:23:53 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:38796
+rag-pipeline-1  | [   1.3s] Database connected
+rag-pipeline-1  | [   1.4s] Reused chunk 1/6 in 0.00s
+rag-pipeline-1  | [   1.4s] Reused chunk 2/6 in 0.00s
+rag-pipeline-1  | [   1.4s] Reused chunk 3/6 in 0.00s
+rag-pipeline-1  | [   1.5s] Reused chunk 4/6 in 0.00s
+rag-pipeline-1  | [   1.5s] Reused chunk 5/6 in 0.00s
+rag-pipeline-1  | [   1.6s] Reused chunk 6/6 in 0.00s
+rag-pipeline-1  | [   1.6s] Saving raw snapshot: Stripe: Create a customer
+rag-pipeline-1  | [   2.2s] Committed Stripe: Create a customer
+rag-pipeline-1  | [   2.2s] Reused chunk 1/3 in 0.00s
+rag-pipeline-1  | [   2.3s] Reused chunk 2/3 in 0.00s
+rag-pipeline-1  | [   2.3s] Reused chunk 3/3 in 0.00s
+rag-pipeline-1  | [   2.3s] Saving raw snapshot: Stripe: API versioning
+rag-pipeline-1  | [   2.6s] Committed Stripe: API versioning
+rag-pipeline-1  | [   2.7s] Reused chunk 1/6 in 0.00s
+rag-pipeline-1  | [   2.7s] Reused chunk 2/6 in 0.00s
+rag-pipeline-1  | [   2.7s] Reused chunk 3/6 in 0.00s
+rag-pipeline-1  | [   2.8s] Reused chunk 4/6 in 0.00s
+rag-pipeline-1  | [   2.8s] Reused chunk 5/6 in 0.00s
+rag-pipeline-1  | [   2.9s] Reused chunk 6/6 in 0.00s
+rag-pipeline-1  | [   2.9s] Saving raw snapshot: Bridgewatch architecture
+rag-pipeline-1  | [   3.2s] Committed Bridgewatch architecture
+rag-pipeline-1  | [   3.2s] Reused chunk 1/3 in 0.00s
+rag-pipeline-1  | [   3.3s] Reused chunk 2/3 in 0.00s
+rag-pipeline-1  | [   3.3s] Reused chunk 3/3 in 0.00s
+rag-pipeline-1  | [   3.3s] Saving raw snapshot: Bridgewatch backend API
+rag-pipeline-1  | [   3.6s] Committed Bridgewatch backend API
+sql-proxy-1     | 2026/10/18 02:23:56 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   3.6s] Ingestion complete: 0 embedded, 18 reused
+rag-pipeline-1  | [   6.8s] Starting 03-cached-ingest
+rag-pipeline-1  | [   0.0s] Preparing 4 sources; model=gemini-embedding-001; repo=bridgewatch; dry_run=False
+rag-pipeline-1  | [   0.0s] Reading Stripe: Create a customer
+rag-pipeline-1  | [   0.9s] Prepared 6 chunks in 0.88s
+rag-pipeline-1  | [   0.9s] Reading Stripe: API versioning
+rag-pipeline-1  | [   1.2s] Prepared 3 chunks in 0.27s
+rag-pipeline-1  | [   1.2s] Reading Bridgewatch architecture
+rag-pipeline-1  | [   1.2s] Prepared 6 chunks in 0.00s
+rag-pipeline-1  | [   1.2s] Reading Bridgewatch backend API
+rag-pipeline-1  | [   1.2s] Prepared 3 chunks in 0.00s
+rag-pipeline-1  | [   1.2s] Connecting to PostgreSQL
+sql-proxy-1     | 2026/10/18 02:23:59 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:38810
+rag-pipeline-1  | [   1.8s] Database connected
+rag-pipeline-1  | [   1.8s] Reused chunk 1/6 in 0.00s
+rag-pipeline-1  | [   1.9s] Reused chunk 2/6 in 0.00s
+rag-pipeline-1  | [   1.9s] Reused chunk 3/6 in 0.00s
+rag-pipeline-1  | [   2.0s] Reused chunk 4/6 in 0.00s
+rag-pipeline-1  | [   2.0s] Reused chunk 5/6 in 0.00s
+rag-pipeline-1  | [   2.1s] Reused chunk 6/6 in 0.00s
+rag-pipeline-1  | [   2.1s] Saving raw snapshot: Stripe: Create a customer
+rag-pipeline-1  | [   2.6s] Committed Stripe: Create a customer
+rag-pipeline-1  | [   2.6s] Reused chunk 1/3 in 0.00s
+rag-pipeline-1  | [   2.7s] Reused chunk 2/3 in 0.00s
+rag-pipeline-1  | [   2.7s] Reused chunk 3/3 in 0.00s
+rag-pipeline-1  | [   2.7s] Saving raw snapshot: Stripe: API versioning
+rag-pipeline-1  | [   3.0s] Committed Stripe: API versioning
+rag-pipeline-1  | [   3.1s] Reused chunk 1/6 in 0.00s
+rag-pipeline-1  | [   3.1s] Reused chunk 2/6 in 0.00s
+rag-pipeline-1  | [   3.2s] Reused chunk 3/6 in 0.00s
+rag-pipeline-1  | [   3.2s] Reused chunk 4/6 in 0.00s
+rag-pipeline-1  | [   3.2s] Reused chunk 5/6 in 0.00s
+rag-pipeline-1  | [   3.3s] Reused chunk 6/6 in 0.00s
+rag-pipeline-1  | [   3.3s] Saving raw snapshot: Bridgewatch architecture
+rag-pipeline-1  | [   3.6s] Committed Bridgewatch architecture
+rag-pipeline-1  | [   3.6s] Reused chunk 1/3 in 0.00s
+rag-pipeline-1  | [   3.7s] Reused chunk 2/3 in 0.00s
+rag-pipeline-1  | [   3.7s] Reused chunk 3/3 in 0.00s
+rag-pipeline-1  | [   3.7s] Saving raw snapshot: Bridgewatch backend API
+rag-pipeline-1  | [   4.0s] Committed Bridgewatch backend API
+sql-proxy-1     | 2026/10/18 02:24:02 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   4.0s] Ingestion complete: 0 embedded, 18 reused
+rag-pipeline-1  | [  12.1s] Starting 04-external-retrieval
+rag-pipeline-1  | [   0.4s] Question embedded in 0.44s
+sql-proxy-1     | 2026/10/18 02:24:03 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:35188
+rag-pipeline-1  | [   1.1s] Database connection and search: 0.67s
+sql-proxy-1     | 2026/10/18 02:24:04 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | 
+rag-pipeline-1  | 1. Stripe: Create a customer
+rag-pipeline-1  | Type: external
+rag-pipeline-1  | Source: https://docs.stripe.com/api/customers/create.md
+rag-pipeline-1  | Cosine distance: 0.1792
+rag-pipeline-1  | Section: Create a customer > Parameters
+rag-pipeline-1  | 
+rag-pipeline-1  | ## Parameters
+rag-pipeline-1  | 
+rag-pipeline-1  | - [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)
+rag-pipeline-1  |   The customer’s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).
+rag-pipeline-1  | 
+rag-pipeline-1  | - `balance` (integer, optional)
+rag-pipeline-1  |   An integer amount in the smallest currency unit that represents the customer’s current balance, which affect the customer’s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `business_name` (string, optional)
+rag-pipeline-1  |   The customer’s business name. This may be up to *150 characters*.
+rag-pipeline-1  | 
+rag-pipeline-1  |   The maximum length is 150 characters.
+rag-pipeline-1  | 
+rag-pipeline-1  | - [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)
+rag-pipeline-1  |   Balance information and default balance settings for this customer.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `description` (string, optional)
+rag-pipeline-1  |   An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `email` (string, optional)
+rag-pipeline-1  |   Customer’s email address. It’s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.
+rag-pipeline-1  | 
+rag-pipeline-1  |   The maximum length is 512 characters.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `individual_name` (string, optional)
+rag-pipeline-1  |   The customer’s full name. This may be up to *150 characters*.
+rag-pipeline-1  | 
+rag-pipeline-1  |   The maximum length is 150 characters.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `invoice_prefix` (string, optional)
+rag-pipeline-1  |   The prefix for the customer used to generate unique invoice numbers. Must be 1–12 uppercase letters or numbers.
+rag-pipeline-1  | 
+rag-pipeline-1  | - [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)
+rag-pipeline-1  |   Default invoice settings for this customer.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `metadata` (map, optional)
+rag-pipeline-1  |   Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `name` (string, optional)
+rag-pipeline-1  |   The customer’s full name or business name.
+rag-pipeline-1  | 
+rag-pipeline-1  |   The maximum length is 256 characters.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `next_invoice_sequence` (integer, optional)
+rag-pipeline-1  |   The sequence to be used on the customer’s next invoice. Defaults to 1.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `payment_method` (string, optional)
+rag-pipeline-1  |   The ID of the PaymentMethod to attach to the customer.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `phone` (string, optional)
+rag-pipeline-1  |   The customer’s phone number.
+rag-pipeline-1  | 
+rag-pipeline-1  |   The maximum length is 20 characters.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `preferred_locales` (array of strings, optional)
+rag-pipeline-1  |   Customer’s preferred languages, ordered by preference.
+rag-pipeline-1  | 
+rag-pipeline-1  | - [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)
+rag-pipeline-1  |   The customer’s shipping information. Appears on invoices emailed to this customer.
+rag-pipeline-1  | 
+rag-pipeline-1  | 2. Stripe: Create a customer
+rag-pipeline-1  | Type: external
+rag-pipeline-1  | Source: https://docs.stripe.com/api/customers/create.md
+rag-pipeline-1  | Cosine distance: 0.2191
+rag-pipeline-1  | Section: Create a customer > Parameters
+rag-pipeline-1  | 
+rag-pipeline-1  | - `source` (string, optional)
+rag-pipeline-1  |   When using payment sources created via the Token or Sources APIs, passing `source` will create a new source object, make it the new customer default source, and delete the old customer default if one exists. If you want to add additional sources instead of replacing the existing default, use the [card creation API](https://docs.stripe.com/api.md#create_card). Whenever you attach a card to a customer, Stripe will automatically validate the card.
+rag-pipeline-1  | 
+rag-pipeline-1  | - [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)
+rag-pipeline-1  |   Tax details about the customer.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `tax_exempt` (enum, optional)
+rag-pipeline-1  |   The customer’s tax exemption. One of `none`, `exempt`, or `reverse`.
+rag-pipeline-1  | Possible enum values:
+rag-pipeline-1  |   - `exempt`
+rag-pipeline-1  |   - `none`
+rag-pipeline-1  |   - `reverse`
+rag-pipeline-1  | 
+rag-pipeline-1  | - [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)
+rag-pipeline-1  |   The customer’s tax IDs.
+rag-pipeline-1  | 
+rag-pipeline-1  | - `test_clock` (string, optional)
+rag-pipeline-1  |   ID of the test clock to attach to the customer.
+rag-pipeline-1  | 
+rag-pipeline-1  | 3. Stripe: Create a customer
+rag-pipeline-1  | Type: external
+rag-pipeline-1  | Source: https://docs.stripe.com/api/customers/create.md
+rag-pipeline-1  | Cosine distance: 0.2608
+rag-pipeline-1  | Section: Create a customer
+rag-pipeline-1  | 
+rag-pipeline-1  | # Create a customer
+rag-pipeline-1  | [  14.2s] Starting 05-internal-retrieval
+rag-pipeline-1  | [   0.5s] Question embedded in 0.47s
+sql-proxy-1     | 2026/10/18 02:24:05 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:35196
+sql-proxy-1     | 2026/10/18 02:24:06 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   1.2s] Database connection and search: 0.69s
+rag-pipeline-1  | 
+rag-pipeline-1  | 1. Bridgewatch architecture
+rag-pipeline-1  | Type: internal
+rag-pipeline-1  | Source: docs/internal/architecture.md
+rag-pipeline-1  | Cosine distance: 0.2296
+rag-pipeline-1  | Section: Bridgewatch architecture > Repository storage
+rag-pipeline-1  | 
+rag-pipeline-1  | ## Repository storage
+rag-pipeline-1  | 
+rag-pipeline-1  | Uploaded repositories are stored under REPO_STORAGE_DIR.
+rag-pipeline-1  | The default value is /data/repos.
+rag-pipeline-1  | 
+rag-pipeline-1  | Docker Compose persists this directory using the repo-data volume.
+rag-pipeline-1  | 
+rag-pipeline-1  | 2. Bridgewatch backend API
+rag-pipeline-1  | Type: internal
+rag-pipeline-1  | Source: docs/internal/backend-api.md
+rag-pipeline-1  | Cosine distance: 0.3077
+rag-pipeline-1  | Section: Bridgewatch backend API > POST /repos
+rag-pipeline-1  | 
+rag-pipeline-1  | ## POST /repos
+rag-pipeline-1  | 
+rag-pipeline-1  | Accepts a multipart file field named file.
+rag-pipeline-1  | 
+rag-pipeline-1  | The handler generates a UUID repository ID, creates a directory under
+rag-pipeline-1  | REPO_STORAGE_DIR, saves the uploaded archive, and extracts it into a
+rag-pipeline-1  | src subdirectory.
+rag-pipeline-1  | 
+rag-pipeline-1  | Returns a JSON object containing repo_id.
+rag-pipeline-1  | 
+rag-pipeline-1  | The current handler stops after archive extraction.
+rag-pipeline-1  | Dependency extraction, retrieval, and upgrade analysis are TODOs.
+rag-pipeline-1  | 
+rag-pipeline-1  | 3. Bridgewatch architecture
+rag-pipeline-1  | Type: internal
+rag-pipeline-1  | Source: docs/internal/architecture.md
+rag-pipeline-1  | Cosine distance: 0.3560
+rag-pipeline-1  | Section: Bridgewatch architecture > Backend
+rag-pipeline-1  | 
+rag-pipeline-1  | ## Backend
+rag-pipeline-1  | 
+rag-pipeline-1  | The backend uses Python and FastAPI.
+rag-pipeline-1  | Its entry point is rag/src/bridgewatch_rag/main.py.
+rag-pipeline-1  | 
+rag-pipeline-1  | The current backend exposes health and repository-upload endpoints.
+rag-pipeline-1  | The upload handler does not yet perform dependency extraction or analysis.
+rag-pipeline-1  | [  16.5s] Starting 06-verify
+sql-proxy-1     | 2026/10/18 02:24:07 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:35200
+sql-proxy-1     | 2026/10/18 02:24:08 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   0.8s] PASS: 4 current documents, 18 valid 768-dimensional chunks
+rag-pipeline-1  | [   1.5s] PASS: all raw snapshots exist and match their recorded hashes
+rag-pipeline-1  | [   1.6s] PASS: long-section splitting preserves fenced code
+rag-pipeline-1  | [   1.6s] PASS: oversized code continuations retain fences and every code line
+rag-pipeline-1  | [   2.1s] Question embedded in 0.45s
+sql-proxy-1     | 2026/10/18 02:24:09 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:35202
+sql-proxy-1     | 2026/10/18 02:24:10 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   2.8s] Database connection and search: 0.70s
+rag-pipeline-1  | [   2.8s] PASS retrieval: Where does Bridgewatch store uploaded repositories?
+rag-pipeline-1  | [   3.0s] Question embedded in 0.23s
+sql-proxy-1     | 2026/10/18 02:24:10 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:35208
+sql-proxy-1     | 2026/10/18 02:24:11 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   3.7s] Database connection and search: 0.68s
+rag-pipeline-1  | [   3.7s] PASS retrieval: What does the POST /repos endpoint return?
+rag-pipeline-1  | [   3.8s] Question embedded in 0.14s
+sql-proxy-1     | 2026/10/18 02:24:11 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:35222
+sql-proxy-1     | 2026/10/18 02:24:12 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   4.5s] Database connection and search: 0.69s
+rag-pipeline-1  | [   4.5s] PASS retrieval: What parameters can I provide when creating a Stripe customer?
+rag-pipeline-1  | [   4.7s] Question embedded in 0.17s
+sql-proxy-1     | 2026/10/18 02:24:12 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:46934
+sql-proxy-1     | 2026/10/18 02:24:13 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   5.4s] Database connection and search: 0.68s
+rag-pipeline-1  | [   5.4s] PASS retrieval: How does Stripe API versioning work?
+rag-pipeline-1  | [   5.5s] Question embedded in 0.18s
+sql-proxy-1     | 2026/10/18 02:24:13 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:46950
+rag-pipeline-1  | [   6.2s] Database connection and search: 0.70s
+sql-proxy-1     | 2026/10/18 02:24:14 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   6.4s] Question embedded in 0.16s
+sql-proxy-1     | 2026/10/18 02:24:14 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:46958
+sql-proxy-1     | 2026/10/18 02:24:14 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [   7.1s] Database connection and search: 0.68s
+rag-pipeline-1  | [   7.1s] All verification checks passed in 7.06s
+sql-proxy-1     | 2026/10/18 02:24:15 [bridgewatch-511901:us-east1:bridgewatch-pg] Accepted connection from 172.20.0.3:46974
+sql-proxy-1     | 2026/10/18 02:24:15 [bridgewatch-511901:us-east1:bridgewatch-pg] client closed the connection
+rag-pipeline-1  | [  25.7s] Run evidence: /workspace/rag/artifacts/runs/20261018T022350.414816Z
+rag-pipeline-1  | [  25.7s] Pipeline passed in 25.44s
+
+rag-pipeline-1 exited with code 0
+ Compose Stopping Aborting on container exit...
+ Container bridgewatch-rag-m2-rag-pipeline-1 Stopping 
+ Container bridgewatch-rag-m2-rag-pipeline-1 Stopped 
+ Container bridgewatch-rag-m2-sql-proxy-1 Stopping 
+sql-proxy-1     | 2026/10/18 02:24:16 Sending SIGTERM signal for proxy to shutdown.
+sql-proxy-1     | 2026/10/18 02:24:16 SIGTERM signal received. Shutting down...
+sql-proxy-1     | 2026/10/18 02:24:16 proxy server error: accept tcp4 0.0.0.0:5432: use of closed network connection
+ Container bridgewatch-rag-m2-sql-proxy-1 Stopped 
+
+sql-proxy-1 exited with code 143

@@ -1,0 +1,10 @@
+.git
+.env
+secrets/
+**/.venv
+**/__pycache__
+**/*.pyc
+**/node_modules
+rag/artifacts/
+monitor/
+dashboard/
