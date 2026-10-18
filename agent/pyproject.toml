@@ -1,0 +1,25 @@
+[project]
+name = "bridgewatch-agent"
+version = "0.1.0"
+description = "BridgeWatch AI agent harness for API and SDK maintenance"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "google-adk>=1.17.0",
+    "google-genai>=1.30.0",
+]
+
+[project.scripts]
+bridgewatch-agent-smoke = "bridgewatch_agent.smoke_test:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.13,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
