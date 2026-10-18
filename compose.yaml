@@ -18,8 +18,6 @@ services:
     volumes:
       - ./secrets:/secrets:ro
       - repo-data:/data/repos
-      # Read-only access to the monitor's manifests, for ingest.py --manifest.
-      - monitor-data:/data/monitor:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -42,20 +40,5 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Upstream monitor: a one-shot job. `up` runs check, then manifest, then exits;
-  # `docker compose run --rm monitor <command>` runs any other command (e.g. backfill).
-  # Scheduling is outside the container (launchd locally, a CronJob later).
-  monitor:
-    build:
-      context: ./monitor
-    image: bridgewatch-monitor
-    env_file:
-      - path: .env
-        required: false
-    volumes:
-      - monitor-data:/data/monitor
-    restart: "no"
-
 volumes:
   repo-data:
-  monitor-data:
