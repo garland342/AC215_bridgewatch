@@ -10,7 +10,16 @@
         {
           "type": "commits",
           "path": "latest/openapi.spec3.json",
-          "notes": "Commit messages name the Stripe API version, e.g. 'Update OpenAPI for 2026-09-30.endive'."
+          "notes": "Commit messages name the Stripe API version, e.g. 'Update OpenAPI for 2026-09-30.endive'.",
+          "documents": [
+            {
+              "folder": "latest",
+              "files": [
+                "openapi.spec3.json"
+              ],
+              "format": "openapi_json"
+            }
+          ]
         },
         {
           "type": "commits",
@@ -29,7 +38,23 @@
         {
           "type": "commits",
           "path": "descriptions/api.github.com",
-          "notes": "Contains the main spec, dated API-version specs (e.g. 2022-11-28, 2026-03-10), and a CHANGELOG.md."
+          "notes": "Contains the main spec, dated API-version specs (e.g. 2022-11-28, 2026-03-10), and a CHANGELOG.md.",
+          "documents": [
+            {
+              "folder": "descriptions/api.github.com",
+              "files": [
+                "api.github.com.json"
+              ],
+              "format": "openapi_json"
+            },
+            {
+              "folder": "descriptions/api.github.com",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
         }
       ]
     },
@@ -42,7 +67,24 @@
       "streams": [
         {
           "type": "releases",
-          "notes": "Releases every 1-3 weeks, each matching a '[Librarian] Regenerated' commit."
+          "notes": "Releases every 1-3 weeks, each matching a '[Librarian] Regenerated' commit.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGES.md",
+                "UPGRADE.md"
+              ],
+              "format": "markdown"
+            },
+            {
+              "folder": "spec/json",
+              "files": [
+                "*.json"
+              ],
+              "format": "openapi_json"
+            }
+          ]
         }
       ]
     },
@@ -55,7 +97,16 @@
       "streams": [
         {
           "type": "releases",
-          "notes": "Several releases a week; CHANGELOG.md is updated with each one."
+          "notes": "Several releases a week; CHANGELOG.md is updated with each one.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
         }
       ]
     }

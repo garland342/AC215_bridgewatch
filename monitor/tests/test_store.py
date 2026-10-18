@@ -11,7 +11,15 @@ import logging
 import pytest
 
 from bridgewatch_monitor import store as store_module
-from bridgewatch_monitor.models import ChangeEvent, PollRecord, StreamState
+from bridgewatch_monitor.models import (
+    ChangeEvent,
+    DocumentVersion,
+    ManifestEntry,
+    ManifestState,
+    PollRecord,
+    StreamProgress,
+    StreamState,
+)
 from bridgewatch_monitor.store import DEFAULT_DATA_DIR, Store, StoreError
 
 
@@ -237,3 +245,63 @@ def test_backfill_origin_round_trips(tmp_path):
     event = dataclasses.replace(make_event(), origin="backfill")
     store.append_events([event])
     assert store.load_events() == [event]
+
+
+# -- manifest_state.json and manifests/ ----------------------------------------
+
+
+def sample_manifest_state():
+    return ManifestState(
+        streams={"twilio-oai:releases": StreamProgress("e1", "2026-10-12T09:00:00Z")},
+        documents={"twilio/twilio-oai:CHANGES.md": DocumentVersion("blob1", "d977514296", "2026-10-12T09:00:00Z")},
+    )
+
+
+def test_manifest_state_starts_empty_and_round_trips(tmp_path):
+    store = Store(tmp_path)
+    assert store.load_manifest_state() == ManifestState(streams={}, documents={})
+    store.save_manifest_state(sample_manifest_state())
+    assert store.load_manifest_state() == sample_manifest_state()
+
+
+def test_corrupt_manifest_state_stops_with_clear_error(tmp_path):
+    store = Store(tmp_path)
+    store.manifest_state_path.write_text("{oops")
+    with pytest.raises(StoreError, match="manifest_state.json is not valid JSON"):
+        store.load_manifest_state()
+
+
+def test_manifest_state_with_wrong_shape_is_rejected(tmp_path):
+    store = Store(tmp_path)
+    store.manifest_state_path.write_text(json.dumps({"streams": {}}))
+    with pytest.raises(StoreError, match='exactly the keys "streams" and "documents"'):
+        store.load_manifest_state()
+
+
+def sample_entry(path="CHANGES.md"):
+    return ManifestEntry(
+        source_type="external", provider="twilio", title=f"twilio/twilio-oai: {path} (2.10.0, 2026-10-12)",
+        source_uri=f"https://raw.githubusercontent.com/twilio/twilio-oai/d977514296/{path}",
+        api_version=None, sdk_version="2.10.0", symbol=None, integration="twilio", source_kind="openapi_spec",
+        repository="twilio/twilio-oai", path=path, commit_sha="d977514296", committed_at="2026-10-12T09:00:00Z",
+        change_event_id="e1", document_key=f"twilio/twilio-oai:{path}", blob_sha="blob1", format="markdown",
+    )
+
+
+def test_write_manifest_writes_a_json_list_for_ingestion(tmp_path):
+    store = Store(tmp_path)
+    path = store.write_manifest([sample_entry(), sample_entry("UPGRADE.md")], "2026-10-17T20:05:00Z")
+
+    assert path == tmp_path / "manifests" / "2026-10-17T200500Z.json"  # no ':' in file names
+    data = json.loads(path.read_text())
+    assert isinstance(data, list) and len(data) == 2
+    assert data[0]["source_uri"].endswith("/CHANGES.md")
+
+
+def test_write_manifest_never_overwrites(tmp_path):
+    store = Store(tmp_path)
+    first = store.write_manifest([sample_entry()], "2026-10-17T20:05:00Z")
+    second = store.write_manifest([sample_entry("UPGRADE.md")], "2026-10-17T20:05:00Z")
+    assert first.name == "2026-10-17T200500Z.json"
+    assert second.name == "2026-10-17T200500Z-2.json"
+    assert json.loads(first.read_text())[0]["path"] == "CHANGES.md"

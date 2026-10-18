@@ -2,8 +2,8 @@
 
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
-prints a short report and returns an exit code. Commands: ``check`` and
-``backfill``; ``fetch`` will become another subcommand.
+prints a short report and returns an exit code. Commands: ``check``,
+``backfill`` and ``manifest``.
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
@@ -29,6 +29,7 @@ from pathlib import Path
 from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_backfill
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
 from bridgewatch_monitor.github import GitHubClient
+from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.registry import RegistryError, load_sources
 from bridgewatch_monitor.store import Store, StoreError
@@ -82,6 +83,19 @@ def _build_parser() -> argparse.ArgumentParser:
         help="only changes on or after this date (YYYY-MM-DD, UTC); default: all history",
     )
     backfill.set_defaults(handler=_run_backfill_command)
+
+    manifest = commands.add_parser(
+        "manifest",
+        help="list new or changed documents for ingestion",
+        description=(
+            "Turn recorded changes into a manifest file (data/manifests/<time>.json) listing the "
+            "document versions ingestion should load, per the documents rules in sources.json. "
+            "First run: the current version of each document; later runs: only documents whose "
+            "content changed since. Downloads no file content; ingestion does that."
+        ),
+    )
+    _add_common_options(manifest, "process")
+    manifest.set_defaults(handler=_run_manifest_command)
     return parser
 
 
@@ -161,6 +175,21 @@ def _run_backfill_command(args: argparse.Namespace) -> int:
     return EXIT_FAILED if summary.errors or summary.rate_limited else EXIT_OK
 
 
+def _run_manifest_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor manifest``."""
+    try:
+        sources, total_streams = _load_selected_sources(args.only)
+        store = Store(args.data_dir)
+        with GitHubClient.from_env() as github:
+            summary = run_manifest(sources, store, github, only=args.only)
+    except (RegistryError, StoreError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    _print_manifest_report(summary, total_streams)
+    return EXIT_FAILED if summary.errors or summary.rate_limited else EXIT_OK
+
+
 # -- report ------------------------------------------------------------------
 
 
@@ -233,4 +262,40 @@ def _describe_backfill(result: StreamBackfill) -> str:
     text = f"{len(result.events)} new  ({result.found} in history)"
     if not result.complete:
         text += "  (incomplete: history cut off at the page cap)"
+    return text
+
+
+def _print_manifest_report(summary: ManifestSummary, total_streams: int) -> None:
+    """Print one line per stream, then where the manifest was written."""
+    width = max((len(result.stream_key) for result in summary.results), default=0)
+    for result in summary.results:
+        print(f"{result.stream_key:<{width}}  {_describe_manifest(result)}")
+
+    print()
+    if summary.manifest_path is not None:
+        print(f"Wrote {_count(summary.entries, 'document version')} to {summary.manifest_path}")
+    else:
+        print("Nothing new for ingestion; no manifest written.")
+    if summary.errors:
+        print(f"{_count(summary.errors, 'stream')} failed; rerun later to retry from where it stopped.")
+    if summary.rate_limited:
+        skipped = total_streams - len(summary.results)
+        print(
+            f"Stopped early: GitHub rate limit reached (resets at {summary.reset_at or 'an unknown time'}); "
+            f"{_count(skipped, 'stream')} not processed."
+        )
+
+
+def _describe_manifest(result: StreamManifest) -> str:
+    """The outcome of one stream's manifest step, in a few words."""
+    if result.status == "watch only":
+        return "watch only (no documents configured)"
+    if result.status == "no events":
+        return "no events recorded yet"
+    text = (
+        f"{_count(len(result.entries), 'document')}  "
+        f"({_count(result.versions_checked, 'version')} checked, {result.unchanged} unchanged)"
+    )
+    if result.status == "error":
+        text = f"ERROR  {result.error}" + (f"  [before the error: {text}]" if result.versions_checked else "")
     return text

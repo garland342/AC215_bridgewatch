@@ -4,11 +4,15 @@ This is the only module that touches the data folder. Everything else works
 with the dataclasses from ``models.py``; conversion to and from JSON happens
 here and nowhere else.
 
-The data folder holds three files:
+The data folder holds:
 
 - ``state.json``: what was last seen on each stream. *Replaced* on every run.
 - ``events.jsonl``: one detected change per line. Only ever *appended to*.
 - ``polls.jsonl``: one check per line. Only ever *appended to*.
+- ``manifest_state.json``: what ``manifest`` has processed. *Replaced* on
+  every ``manifest`` run, like ``state.json``.
+- ``manifests/<time>.json``: one file per ``manifest`` run that found
+  something, for ingestion. Written once, never changed.
 
 The folder defaults to ``monitor/data/``. Setting the ``MONITOR_DATA_DIR``
 environment variable moves it somewhere else (for example a mounted Docker
@@ -39,7 +43,15 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, TypeVar
 
-from bridgewatch_monitor.models import ChangeEvent, PollRecord, StreamState
+from bridgewatch_monitor.models import (
+    ChangeEvent,
+    DocumentVersion,
+    ManifestEntry,
+    ManifestState,
+    PollRecord,
+    StreamProgress,
+    StreamState,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +90,8 @@ class Store:
         self.state_path = self.data_dir / "state.json"
         self.events_path = self.data_dir / "events.jsonl"
         self.polls_path = self.data_dir / "polls.jsonl"
+        self.manifest_state_path = self.data_dir / "manifest_state.json"
+        self.manifests_dir = self.data_dir / "manifests"
 
     # -- state.json ---------------------------------------------------------
 
@@ -147,6 +161,67 @@ class Store:
     def load_polls(self) -> list[PollRecord]:
         """Return every poll record in ``polls.jsonl``, oldest first."""
         return _read_jsonl(self.polls_path, PollRecord)
+
+    # -- manifest_state.json and manifests/ ---------------------------------
+
+    def load_manifest_state(self) -> ManifestState:
+        """Return what ``manifest`` processed so far; empty on its first run.
+
+        Raises:
+            StoreError: If the file exists but is unreadable or malformed.
+                Starting over would hand every document to ingestion again.
+        """
+        empty = ManifestState(streams={}, documents={})
+        if not self.manifest_state_path.exists():
+            return empty
+        where = str(self.manifest_state_path)
+        try:
+            data = json.loads(self.manifest_state_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise StoreError(f"{where} is not valid JSON ({error}). Fix or restore it.") from None
+        if not isinstance(data, dict) or set(data) != {"streams", "documents"}:
+            raise StoreError(f'{where} must be an object with exactly the keys "streams" and "documents"')
+        if not isinstance(data["streams"], dict) or not isinstance(data["documents"], dict):
+            raise StoreError(f'{where}: "streams" and "documents" must be objects')
+        return ManifestState(
+            streams={key: _to_record(StreamProgress, _as_dict(value, where, key), f"{where}: {key!r}")
+                     for key, value in data["streams"].items()},
+            documents={key: _to_record(DocumentVersion, _as_dict(value, where, key), f"{where}: {key!r}")
+                       for key, value in data["documents"].items()},
+        )
+
+    def save_manifest_state(self, state: ManifestState) -> None:
+        """Replace ``manifest_state.json`` atomically.
+
+        Call this *after* writing the run's manifest file: if a crash comes in
+        between, the next run writes the same entries again, which ingestion
+        tolerates (it identifies documents by content). The other order could
+        record documents as handed over when no manifest contains them.
+        """
+        data = {
+            "streams": {key: dataclasses.asdict(value) for key, value in sorted(state.streams.items())},
+            "documents": {key: dataclasses.asdict(value) for key, value in sorted(state.documents.items())},
+        }
+        _write_atomic(self.manifest_state_path, json.dumps(data, indent=2) + "\n")
+
+    def write_manifest(self, entries: list[ManifestEntry], created_at: str) -> Path:
+        """Write ``entries`` as a new manifest file and return its path.
+
+        The file is a JSON list, the format ``ingest.py --manifest`` reads,
+        named after ``created_at`` (``2026-10-17T200500Z.json``). It is written
+        atomically, so ingestion never sees a half-written file, and never
+        overwrites an earlier manifest: a name already taken gets ``-2``,
+        ``-3``, ...
+        """
+        stem = created_at.replace(":", "")
+        path = self.manifests_dir / f"{stem}.json"
+        counter = 2
+        while path.exists():
+            path = self.manifests_dir / f"{stem}-{counter}.json"
+            counter += 1
+        data = [dataclasses.asdict(entry) for entry in entries]
+        _write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        return path
 
 
 # -- helpers -----------------------------------------------------------------
@@ -226,6 +301,12 @@ def _read_jsonl(path: Path, record_type: type[Record]) -> list[Record]:
             raise StoreError(f"{where} must be a JSON object")
         records.append(_to_record(record_type, data, where))
     return records
+
+
+def _as_dict(value: Any, where: str, key: str) -> dict:
+    if not isinstance(value, dict):
+        raise StoreError(f"{where}: entry {key!r} must be an object")
+    return value
 
 
 def _to_record(record_type: type, data: dict, where: str) -> Any:

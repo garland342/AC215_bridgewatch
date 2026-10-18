@@ -1,0 +1,79 @@
+{
+  "_note": "Real response to GET /repos/github/rest-api-description/contents/descriptions/api.github.com?ref=8eb34aec..., recorded 2026-10-17 with a token. Trimmed: each entry keeps only name, path, sha, size, type, download_url; unused headers dropped.",
+  "status": 200,
+  "headers": {
+    "etag": "\"a3d0555285ac85e677bea775a200da6ede5621ef\"",
+    "x-github-api-version-selected": "2026-03-10",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4992",
+    "x-ratelimit-reset": "1792272473",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-used": "8"
+  },
+  "body": [
+    {
+      "name": "CHANGELOG.md",
+      "path": "descriptions/api.github.com/CHANGELOG.md",
+      "sha": "8ab4479a0e5d95a728094e9726fff2e0860721c1",
+      "size": 28006,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/CHANGELOG.md"
+    },
+    {
+      "name": "api.github.com.2022-11-28.json",
+      "path": "descriptions/api.github.com/api.github.com.2022-11-28.json",
+      "sha": "6ddd3b71c59be4de659c2ddcc18e31f852c17d4c",
+      "size": 13426470,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/api.github.com.2022-11-28.json"
+    },
+    {
+      "name": "api.github.com.2022-11-28.yaml",
+      "path": "descriptions/api.github.com/api.github.com.2022-11-28.yaml",
+      "sha": "c2e0965cc3de93d207f69214277ca7b345fa0b45",
+      "size": 10257445,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/api.github.com.2022-11-28.yaml"
+    },
+    {
+      "name": "api.github.com.2026-03-10.json",
+      "path": "descriptions/api.github.com/api.github.com.2026-03-10.json",
+      "sha": "6ee4d2ce33b7837cd1a36fa09bd62c8aa274566d",
+      "size": 13386446,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/api.github.com.2026-03-10.json"
+    },
+    {
+      "name": "api.github.com.2026-03-10.yaml",
+      "path": "descriptions/api.github.com/api.github.com.2026-03-10.yaml",
+      "sha": "db75f14a79a045031151e65541e300b407ccefbb",
+      "size": 10222874,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/api.github.com.2026-03-10.yaml"
+    },
+    {
+      "name": "api.github.com.json",
+      "path": "descriptions/api.github.com/api.github.com.json",
+      "sha": "aa5103f01e29b4b45c3f121f6347f3fb8b16bd2a",
+      "size": 13499489,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/api.github.com.json"
+    },
+    {
+      "name": "api.github.com.yaml",
+      "path": "descriptions/api.github.com/api.github.com.yaml",
+      "sha": "e13558b7e9be1c83c382d4efecdecf3346cf2b58",
+      "size": 10306196,
+      "type": "file",
+      "download_url": "https://raw.githubusercontent.com/github/rest-api-description/8eb34aece21c55830f8029c5da69b3058ae7d8b7/descriptions/api.github.com/api.github.com.yaml"
+    },
+    {
+      "name": "dereferenced",
+      "path": "descriptions/api.github.com/dereferenced",
+      "sha": "b4b14234b49e5ddfd48570a22d77963a31b3a89d",
+      "size": 0,
+      "type": "dir",
+      "download_url": null
+    }
+  ]
+}
