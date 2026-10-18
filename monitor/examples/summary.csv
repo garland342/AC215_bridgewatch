@@ -1,0 +1,6 @@
+stream,updates,per_week,median_gap_days,p90_gap_days,hourly_checks_finding_nothing_pct,hourly_checks_per_detected_change
+"Stripe spec, latest/",11,0.2,29.4,36.8,99.87,796
+"Stripe spec, openapi/",27,0.5,5.7,31.8,99.69,324
+GitHub REST spec,149,2.9,1.1,5.9,98.3,59
+Twilio OAI releases,22,0.4,13.8,21.8,99.75,398
+OpenAI Python releases,99,1.9,2.0,9.0,98.88,89

@@ -113,6 +113,34 @@ uv run --env-file ../.env python scripts/ingest.py \
   --manifest ../monitor/data/manifests/<file>.json --repo-id upstream-monitor
 ```
 
+## Running in Docker
+
+From the repository root (the `monitor` service in `compose.yaml`):
+
+```bash
+docker compose build monitor
+docker compose run --rm monitor backfill   # once, to fill the history
+docker compose up monitor                  # check, then manifest, then exit
+docker compose run --rm monitor check --only twilio-oai   # any other command
+```
+
+The container is a one-shot job: with no arguments it runs `check` and then
+`manifest` (even if `check` reported a failing stream) and exits with
+`check`'s failure code if there was one. Scheduling happens outside it.
+
+- **Credentials:** `GITHUB_TOKEN` is passed at run time from the root `.env`
+  through compose's `env_file`; it is never copied into the image, and
+  `.dockerignore` keeps `.env`, `data/`, `.venv` and tests out of the build.
+- **Data:** the named volume `monitor-data`, mounted at `/data/monitor`
+  (`MONITOR_DATA_DIR`). It is separate from `monitor/data/` on your machine,
+  so a container run never competes with the local hourly job. It starts
+  empty; run `backfill` once.
+- **Handoff to ingestion:** the `rag` service mounts the same volume
+  read-only at `/data/monitor`, so ingestion can read manifests inside
+  Docker: `docker compose exec rag python scripts/ingest.py --manifest
+  /data/monitor/manifests/<file>.json --repo-id upstream-monitor`.
+- The image runs as an unprivileged user, `app`.
+
 ## Running hourly on macOS
 
 `launchd` (macOS's job manager) can run `check` every hour on the hour. If
@@ -198,6 +226,37 @@ Saves happen in the order events, polls, state, so an interrupted run is
 harmless: the next run detects the same changes again and skips the ones
 already recorded. A corrupt `state.json` stops the monitor with an error
 rather than silently starting over.
+
+## Data versioning and provenance
+
+Every piece of data the monitor hands on can be traced to an exact upstream
+version and reproduced:
+
+- **Upstream versions are pinned.** Each event names an exact commit SHA or
+  release tag. Each manifest entry's `source_uri` points at a raw file at a
+  fixed commit (release tags are resolved to their commit, since tags can be
+  moved), so downloading it later returns the same bytes.
+- **Content identity.** Each document version carries `blob_sha`, git's hash
+  of its content; ingestion adds its own `content_hash` of what it downloaded.
+- **Stable ids.** `event_id` is a hash of stream and ref, so the same change
+  always has the same id, whichever command records it. `document_key`
+  (`repository:path`) groups all versions of one file; ingestion marks the
+  one with the latest `committed_at` as current.
+- **Dataset snapshots.** Each manifest is an immutable, timestamped file:
+  the exact set of document versions given to ingestion in that run.
+  `manifest_state.json` records the last version of each document handed
+  over. So the data a `rag` ingestion used is precisely the manifest it was
+  given.
+- **Code versions.** The container image is built from a git commit; ingestion
+  records the embedding model and `chunker_version` with every document.
+
+We don't use DVC: the monitor's data consists of references to upstream git
+content that is already content-addressed (commit SHAs, blob hashes), so
+pinning those gives the same reproducibility without copying gigabytes of
+specs. The monitor's own records (`events.jsonl`, `polls.jsonl`) are
+append-only, so earlier records never change.
+
+Example inputs, outputs and logs from real runs: [`examples/`](examples/).
 
 ## Tests
 
