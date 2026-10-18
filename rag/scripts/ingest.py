@@ -2,7 +2,6 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import time
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -14,7 +13,15 @@ from google.api_core.retry import Retry
 from google.cloud import storage
 from psycopg.types.json import Jsonb
 
-from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log
+from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log, source_commit
+
+CHUNKER_VERSION = "markdown-paragraphs-v2"
+
+
+def embedding_input(source, section, passage):
+    """Release labels belong in metadata, not the cache key of unchanged text."""
+    context = source.get("document_key") or source["title"]
+    return f"{context}\nSection: {section}\n\n{passage}"
 
 
 def digest(text):
@@ -30,39 +37,67 @@ def split_sections(text):
     """Split Markdown headings while retaining fenced code blocks."""
     context = []
     lines = []
-    fenced = False
+    fence = None
     for line in text.splitlines():
-        heading = re.match(r"^(#{1,6})\s+(.+)", line) if not fenced else None
+        if fence is not None:
+            lines.append(line)
+            if closes_fence(line, fence):
+                fence = None
+            continue
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            fence = marker.group(1)
+        heading = re.match(r"^(#{1,6})\s+(.+)", line) if fence is None else None
         if heading:
             if lines:
-                yield " > ".join(context), "\n".join(lines).strip()
+                yield " > ".join(title for _, title in context), "\n".join(lines).strip()
             level = len(heading.group(1))
-            context = context[:level - 1]
-            context.append(heading.group(2))
+            context = [(depth, title) for depth, title in context if depth < level]
+            context.append((level, heading.group(2)))
             lines = [line]
         else:
             lines.append(line)
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
     if lines:
-        yield " > ".join(context), "\n".join(lines).strip()
+        yield " > ".join(title for _, title in context), "\n".join(lines).strip()
 
 
-def split_lines(block, limit):
+def closes_fence(line, fence):
+    marker = line.strip()
+    return len(marker) >= len(fence) and set(marker) == {fence[0]}
+
+
+def split_long_line(line, limit):
+    """Cut only on Unicode character boundaries; token decoding can corrupt UTF-8."""
+    while len(tokenizer().encode(line)) > limit:
+        low, high = 0, len(line)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if len(tokenizer().encode(line[:middle])) <= limit:
+                low = middle
+            else:
+                high = middle - 1
+        if low == 0:
+            raise ValueError("Token budget is too small for one Unicode character")
+        yield line[:low]
+        line = line[low:]
+    if line:
+        yield line
+
+
+def split_lines(block, limit, *, split_long=True):
     """Cut an oversized block between lines into pieces of at most ``limit`` tokens.
 
-    Lines stay whole (a list item is never cut), except a single line longer
-    than ``limit``, which is cut by tokens as a last resort. A fenced code block
-    split this way loses its fence in all but the first and last piece.
+    Long prose lines can be divided, but code lines must stay intact.
     """
     pieces, lines = [], []
     for line in block.splitlines():
         if len(tokenizer().encode(line)) > limit:
+            if not split_long:
+                raise ValueError("A code line exceeds the chunk budget; subdivide the example manually")
             if lines:
                 pieces.append("\n".join(lines))
                 lines = []
-            tokens = tokenizer().encode(line)
-            pieces.extend(tokenizer().decode(tokens[i:i + limit]) for i in range(0, len(tokens), limit))
+            pieces.extend(split_long_line(line, limit))
             continue
         candidate = "\n".join(lines + [line])
         if lines and len(tokenizer().encode(candidate)) > limit:
@@ -75,18 +110,35 @@ def split_lines(block, limit):
     return pieces
 
 
+def split_oversized_block(block, limit=700):
+    """Wrap every code continuation in balanced fences with its language label."""
+    lines = block.splitlines()
+    opening = re.match(r"^\s*(`{3,}|~{3,})(.*)$", lines[0])
+    if opening is None:
+        return split_lines(block, limit)
+    fence = opening.group(1)
+    if len(lines) < 2 or not closes_fence(lines[-1], fence):
+        raise ValueError("Cannot split an unclosed fenced code example")
+    prefix = lines[0]
+    budget = limit - len(tokenizer().encode(prefix + "\n\n" + fence)) - 16
+    if budget <= 0:
+        raise ValueError("Fence metadata exceeds the chunk budget")
+    return [
+        f"{prefix}\n{part}\n{fence}"
+        for part in split_lines("\n".join(lines[1:-1]), budget, split_long=False)
+    ]
+
+
 def chunk_document(text):
     for section, body in split_sections(text):
         # Split large sections at paragraph boundaries, never inside fences.
         blocks, lines, fence = [], [], None
         for line in body.splitlines():
-            marker = re.match(r"^\s*(`{3,}|~{3,})", line)
-            if marker:
-                delimiter = marker.group(1)
-                if fence is None:
-                    fence = delimiter
-                elif delimiter[0] == fence[0] and len(delimiter) >= len(fence):
+            if fence is not None:
+                if closes_fence(line, fence):
                     fence = None
+            elif marker := re.match(r"^\s*(`{3,}|~{3,})", line):
+                fence = marker.group(1)
             if not line.strip() and fence is None:
                 if lines:
                     blocks.append("\n".join(lines))
@@ -103,7 +155,7 @@ def chunk_document(text):
         pieces = []
         for block in blocks:
             if len(tokenizer().encode(block)) > 1400:
-                pieces.extend(split_lines(block, 700))
+                pieces.extend(split_oversized_block(block, 700))
             else:
                 pieces.append(block)
 
@@ -187,7 +239,7 @@ def main():
         formats = ", ".join(sorted({source["format"] for source in skipped}))
         log(f"Skipping {len(skipped)} sources without a chunker ({formats})")
         manifest = [source for source in manifest if source.get("format", "markdown") in SUPPORTED_FORMATS]
-    repo_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    repo_commit = source_commit()
     log(f"Preparing {len(manifest)} sources; model={MODEL}; repo={repo}; dry_run={args.dry_run}")
     prepared = []
     for source in manifest:
@@ -204,7 +256,7 @@ def main():
         }
         if source["source_type"] == "external":
             metadata["retrieved_at"] = datetime.now(timezone.utc).isoformat()
-        metadata["chunker_version"] = "markdown-paragraphs-v1"
+        metadata["chunker_version"] = CHUNKER_VERSION
         identity = {"source": source, "repo_commit": metadata["repo_commit"], "content_hash": metadata["content_hash"], "model": MODEL, "chunker_version": metadata["chunker_version"]}
         document_id = digest(f"{TENANT}:{repo}:" + json.dumps(identity, sort_keys=True))
         prepared.append((source, text, pieces, metadata, document_id))
@@ -222,8 +274,8 @@ def main():
             # Complete remote requests before acquiring database write locks.
             rows = []
             for position, (section, passage) in enumerate(pieces):
-                embedding_input = f"{source['title']}\nSection: {section}\n\n{passage}"
-                input_hash = digest(embedding_input)
+                text_to_embed = embedding_input(source, section, passage)
+                input_hash = digest(text_to_embed)
                 cached = connection.execute(
                     """SELECT c.embedding FROM chunks c
                     JOIN documents d ON d.id = c.document_id
@@ -238,7 +290,7 @@ def main():
                     action = "Reused"
                 else:
                     log(f"Embedding {source['title']} [{position + 1}/{len(pieces)}]: {section}")
-                    vector = embed(embedding_input, "RETRIEVAL_DOCUMENT")
+                    vector = embed(text_to_embed, "RETRIEVAL_DOCUMENT")
                     embedded += 1
                     action = "Embedded"
                 rows.append((document_id, position, f"Section: {section}\n\n{passage}", input_hash, MODEL, vector))

@@ -1,0 +1,38 @@
+[   0.0s] Preparing 4 sources; model=gemini-embedding-001; repo=bridgewatch; dry_run=False
+[   0.0s] Reading Stripe: Create a customer
+[   0.9s] Prepared 6 chunks in 0.88s
+[   0.9s] Reading Stripe: API versioning
+[   1.2s] Prepared 3 chunks in 0.27s
+[   1.2s] Reading Bridgewatch architecture
+[   1.2s] Prepared 6 chunks in 0.00s
+[   1.2s] Reading Bridgewatch backend API
+[   1.2s] Prepared 3 chunks in 0.00s
+[   1.2s] Connecting to PostgreSQL
+[   1.8s] Database connected
+[   1.8s] Reused chunk 1/6 in 0.00s
+[   1.9s] Reused chunk 2/6 in 0.00s
+[   1.9s] Reused chunk 3/6 in 0.00s
+[   2.0s] Reused chunk 4/6 in 0.00s
+[   2.0s] Reused chunk 5/6 in 0.00s
+[   2.1s] Reused chunk 6/6 in 0.00s
+[   2.1s] Saving raw snapshot: Stripe: Create a customer
+[   2.6s] Committed Stripe: Create a customer
+[   2.6s] Reused chunk 1/3 in 0.00s
+[   2.7s] Reused chunk 2/3 in 0.00s
+[   2.7s] Reused chunk 3/3 in 0.00s
+[   2.7s] Saving raw snapshot: Stripe: API versioning
+[   3.0s] Committed Stripe: API versioning
+[   3.1s] Reused chunk 1/6 in 0.00s
+[   3.1s] Reused chunk 2/6 in 0.00s
+[   3.2s] Reused chunk 3/6 in 0.00s
+[   3.2s] Reused chunk 4/6 in 0.00s
+[   3.2s] Reused chunk 5/6 in 0.00s
+[   3.3s] Reused chunk 6/6 in 0.00s
+[   3.3s] Saving raw snapshot: Bridgewatch architecture
+[   3.6s] Committed Bridgewatch architecture
+[   3.6s] Reused chunk 1/3 in 0.00s
+[   3.7s] Reused chunk 2/3 in 0.00s
+[   3.7s] Reused chunk 3/3 in 0.00s
+[   3.7s] Saving raw snapshot: Bridgewatch backend API
+[   4.0s] Committed Bridgewatch backend API
+[   4.0s] Ingestion complete: 0 embedded, 18 reused

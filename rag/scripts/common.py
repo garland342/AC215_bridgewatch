@@ -1,6 +1,7 @@
 import atexit
 import os
 import socket
+import subprocess
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -41,6 +42,19 @@ _started = time.monotonic()
 
 def log(message):
     print(f"[{time.monotonic() - _started:6.1f}s] {message}", flush=True)
+
+
+def source_commit():
+    """Identify the checkout locally, or use the revision supplied to a container."""
+    if commit := os.getenv("SOURCE_COMMIT"):
+        return commit
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (FileNotFoundError, subprocess.CalledProcessError) as error:
+        raise RuntimeError("Set SOURCE_COMMIT when running without Git metadata.") from error
 
 
 def connect():

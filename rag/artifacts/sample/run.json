@@ -1,0 +1,170 @@
+{
+  "started_at": "2026-10-18T02:23:50.414816+00:00",
+  "success": true,
+  "steps": [
+    {
+      "name": "01-init",
+      "command": [
+        "python",
+        "scripts/init_db.py"
+      ],
+      "seconds": 1.372,
+      "returncode": 0,
+      "log": "01-init.log"
+    },
+    {
+      "name": "02-ingest",
+      "command": [
+        "python",
+        "scripts/ingest.py"
+      ],
+      "seconds": 4.862,
+      "returncode": 0,
+      "log": "02-ingest.log"
+    },
+    {
+      "name": "03-cached-ingest",
+      "command": [
+        "python",
+        "scripts/ingest.py"
+      ],
+      "seconds": 5.298,
+      "returncode": 0,
+      "log": "03-cached-ingest.log"
+    },
+    {
+      "name": "04-external-retrieval",
+      "command": [
+        "python",
+        "scripts/search.py",
+        "What parameters can I provide when creating a Stripe customer?",
+        "--source",
+        "external"
+      ],
+      "seconds": 2.117,
+      "returncode": 0,
+      "log": "04-external-retrieval.log"
+    },
+    {
+      "name": "05-internal-retrieval",
+      "command": [
+        "python",
+        "scripts/search.py",
+        "Where are uploaded repositories stored?",
+        "--source",
+        "internal"
+      ],
+      "seconds": 2.305,
+      "returncode": 0,
+      "log": "05-internal-retrieval.log"
+    },
+    {
+      "name": "06-verify",
+      "command": [
+        "python",
+        "scripts/verify.py"
+      ],
+      "seconds": 8.39,
+      "returncode": 0,
+      "log": "06-verify.log"
+    }
+  ],
+  "source_commit": "a47feb4dadc45a8623ccd300adb8771f79b1aef8",
+  "code_sha256": "d5947c53976e35bc34c22927757fcab48f8ce987078c87cf91c0bdcb51526586",
+  "embedding_model": "gemini-embedding-001",
+  "embedding_dimensions": 768,
+  "gcp_project": "bridgewatch-511901",
+  "embedding_region": "us-east1",
+  "chunker_version": "markdown-paragraphs-v2",
+  "tenant_id": "local-demo",
+  "repo_id": "bridgewatch",
+  "manifest_sha256": "c82e6fc062346ba9e1c04bf89b71b1d0498c2cb5555c286e7b3ae26a0ef4623a",
+  "packages": {
+    "google-genai": "2.29.0",
+    "psycopg": "3.3.6",
+    "pgvector": "0.5.1",
+    "tiktoken": "0.14.0"
+  },
+  "documents": [
+    {
+      "id": "906537a0070c7802edeed48d7e51a68fdf61ca0813b3e72f6e62451f7214e9c1",
+      "source_uri": "docs/internal/architecture.md",
+      "raw_uri": "gs://bridgewatch-511901-bridgewatch-docs/raw/local-demo/bridgewatch/906537a0070c7802edeed48d7e51a68fdf61ca0813b3e72f6e62451f7214e9c1.md",
+      "source_type": "internal",
+      "metadata": {
+        "title": "Bridgewatch architecture",
+        "symbol": null,
+        "provider": "bridgewatch",
+        "source_uri": "docs/internal/architecture.md",
+        "api_version": null,
+        "repo_commit": "a47feb4dadc45a8623ccd300adb8771f79b1aef8",
+        "sdk_version": null,
+        "source_type": "internal",
+        "content_hash": "779d24924bc8c480f02e07f6a1f081ac8c7f2b6b2ef3fa5154babe21299126ca",
+        "chunker_version": "markdown-paragraphs-v2"
+      }
+    },
+    {
+      "id": "a60527277174a2b146bbab9afa83b0e7ec241d6bcf15b4844bdaa3a5e65b1de3",
+      "source_uri": "docs/internal/backend-api.md",
+      "raw_uri": "gs://bridgewatch-511901-bridgewatch-docs/raw/local-demo/bridgewatch/a60527277174a2b146bbab9afa83b0e7ec241d6bcf15b4844bdaa3a5e65b1de3.md",
+      "source_type": "internal",
+      "metadata": {
+        "title": "Bridgewatch backend API",
+        "symbol": "POST /repos",
+        "provider": "bridgewatch",
+        "source_uri": "docs/internal/backend-api.md",
+        "api_version": null,
+        "repo_commit": "a47feb4dadc45a8623ccd300adb8771f79b1aef8",
+        "sdk_version": null,
+        "source_type": "internal",
+        "content_hash": "6f9f4aca1860e92acef7b29a559f548e786dff3ddfcbddea6a183e7cba15dde4",
+        "chunker_version": "markdown-paragraphs-v2"
+      }
+    },
+    {
+      "id": "358d3f7a6faeaea3833661cac84506a123759132f046b317b6c1217bd40eb68b",
+      "source_uri": "https://docs.stripe.com/api/customers/create.md",
+      "raw_uri": "gs://bridgewatch-511901-bridgewatch-docs/raw/local-demo/bridgewatch/358d3f7a6faeaea3833661cac84506a123759132f046b317b6c1217bd40eb68b.md",
+      "source_type": "external",
+      "metadata": {
+        "title": "Stripe: Create a customer",
+        "symbol": "POST /v1/customers",
+        "provider": "stripe",
+        "source_uri": "https://docs.stripe.com/api/customers/create.md",
+        "api_version": null,
+        "repo_commit": null,
+        "sdk_version": null,
+        "source_type": "external",
+        "content_hash": "f726050221a363daf954491d735f126b8a05a62034e53070c17a833d6a6fe000",
+        "retrieved_at": "2026-10-18T02:23:59.011448+00:00",
+        "chunker_version": "markdown-paragraphs-v2"
+      }
+    },
+    {
+      "id": "1aa327f15ad0bd7f76f54acb5638c15db53f8b5aa2fa6f658212ae972c71ff68",
+      "source_uri": "https://docs.stripe.com/api/versioning.md",
+      "raw_uri": "gs://bridgewatch-511901-bridgewatch-docs/raw/local-demo/bridgewatch/1aa327f15ad0bd7f76f54acb5638c15db53f8b5aa2fa6f658212ae972c71ff68.md",
+      "source_type": "external",
+      "metadata": {
+        "title": "Stripe: API versioning",
+        "symbol": null,
+        "provider": "stripe",
+        "source_uri": "https://docs.stripe.com/api/versioning.md",
+        "api_version": null,
+        "repo_commit": null,
+        "sdk_version": null,
+        "source_type": "external",
+        "content_hash": "93f4c3dcadeb8af54ced81314c4980caeca5ede260f32ecaf95bfd74ad4c1d19",
+        "retrieved_at": "2026-10-18T02:23:59.284459+00:00",
+        "chunker_version": "markdown-paragraphs-v2"
+      }
+    }
+  ],
+  "database": {
+    "postgresql": "18.6",
+    "pgvector": "0.8.5"
+  },
+  "finished_at": "2026-10-18T02:24:15.855379+00:00",
+  "seconds": 25.439
+}
