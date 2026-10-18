@@ -1,0 +1,21 @@
+[   0.8s] PASS: 4 current documents, 18 valid 768-dimensional chunks
+[   1.5s] PASS: all raw snapshots exist and match their recorded hashes
+[   1.6s] PASS: long-section splitting preserves fenced code
+[   1.6s] PASS: oversized code continuations retain fences and every code line
+[   2.1s] Question embedded in 0.45s
+[   2.8s] Database connection and search: 0.70s
+[   2.8s] PASS retrieval: Where does Bridgewatch store uploaded repositories?
+[   3.0s] Question embedded in 0.23s
+[   3.7s] Database connection and search: 0.68s
+[   3.7s] PASS retrieval: What does the POST /repos endpoint return?
+[   3.8s] Question embedded in 0.14s
+[   4.5s] Database connection and search: 0.69s
+[   4.5s] PASS retrieval: What parameters can I provide when creating a Stripe customer?
+[   4.7s] Question embedded in 0.17s
+[   5.4s] Database connection and search: 0.68s
+[   5.4s] PASS retrieval: How does Stripe API versioning work?
+[   5.5s] Question embedded in 0.18s
+[   6.2s] Database connection and search: 0.70s
+[   6.4s] Question embedded in 0.16s
+[   7.1s] Database connection and search: 0.68s
+[   7.1s] All verification checks passed in 7.06s

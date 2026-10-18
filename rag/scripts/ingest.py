@@ -2,10 +2,10 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import time
 from datetime import datetime, timezone
 from functools import lru_cache
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 import tiktoken
@@ -13,7 +13,15 @@ from google.api_core.retry import Retry
 from google.cloud import storage
 from psycopg.types.json import Jsonb
 
-from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log
+from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log, source_commit
+
+CHUNKER_VERSION = "markdown-paragraphs-v2"
+
+
+def embedding_input(source, section, passage):
+    """Release labels belong in metadata, not the cache key of unchanged text."""
+    context = source.get("document_key") or source["title"]
+    return f"{context}\nSection: {section}\n\n{passage}"
 
 
 def digest(text):
@@ -29,22 +37,96 @@ def split_sections(text):
     """Split Markdown headings while retaining fenced code blocks."""
     context = []
     lines = []
-    fenced = False
+    fence = None
     for line in text.splitlines():
-        heading = re.match(r"^(#{1,6})\s+(.+)", line) if not fenced else None
+        if fence is not None:
+            lines.append(line)
+            if closes_fence(line, fence):
+                fence = None
+            continue
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            fence = marker.group(1)
+        heading = re.match(r"^(#{1,6})\s+(.+)", line) if fence is None else None
         if heading:
             if lines:
-                yield " > ".join(context), "\n".join(lines).strip()
+                yield " > ".join(title for _, title in context), "\n".join(lines).strip()
             level = len(heading.group(1))
-            context = context[:level - 1]
-            context.append(heading.group(2))
+            context = [(depth, title) for depth, title in context if depth < level]
+            context.append((level, heading.group(2)))
             lines = [line]
         else:
             lines.append(line)
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
     if lines:
-        yield " > ".join(context), "\n".join(lines).strip()
+        yield " > ".join(title for _, title in context), "\n".join(lines).strip()
+
+
+def closes_fence(line, fence):
+    marker = line.strip()
+    return len(marker) >= len(fence) and set(marker) == {fence[0]}
+
+
+def split_long_line(line, limit):
+    """Cut only on Unicode character boundaries; token decoding can corrupt UTF-8."""
+    while len(tokenizer().encode(line)) > limit:
+        low, high = 0, len(line)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if len(tokenizer().encode(line[:middle])) <= limit:
+                low = middle
+            else:
+                high = middle - 1
+        if low == 0:
+            raise ValueError("Token budget is too small for one Unicode character")
+        yield line[:low]
+        line = line[low:]
+    if line:
+        yield line
+
+
+def split_lines(block, limit, *, split_long=True):
+    """Cut an oversized block between lines into pieces of at most ``limit`` tokens.
+
+    Long prose lines can be divided, but code lines must stay intact.
+    """
+    pieces, lines = [], []
+    for line in block.splitlines():
+        if len(tokenizer().encode(line)) > limit:
+            if not split_long:
+                raise ValueError("A code line exceeds the chunk budget; subdivide the example manually")
+            if lines:
+                pieces.append("\n".join(lines))
+                lines = []
+            pieces.extend(split_long_line(line, limit))
+            continue
+        candidate = "\n".join(lines + [line])
+        if lines and len(tokenizer().encode(candidate)) > limit:
+            pieces.append("\n".join(lines))
+            lines = [line]
+        else:
+            lines.append(line)
+    if lines:
+        pieces.append("\n".join(lines))
+    return pieces
+
+
+def split_oversized_block(block, limit=700):
+    """Wrap every code continuation in balanced fences with its language label."""
+    lines = block.splitlines()
+    opening = re.match(r"^\s*(`{3,}|~{3,})(.*)$", lines[0])
+    if opening is None:
+        return split_lines(block, limit)
+    fence = opening.group(1)
+    if len(lines) < 2 or not closes_fence(lines[-1], fence):
+        raise ValueError("Cannot split an unclosed fenced code example")
+    prefix = lines[0]
+    budget = limit - len(tokenizer().encode(prefix + "\n\n" + fence)) - 16
+    if budget <= 0:
+        raise ValueError("Fence metadata exceeds the chunk budget")
+    return [
+        f"{prefix}\n{part}\n{fence}"
+        for part in split_lines("\n".join(lines[1:-1]), budget, split_long=False)
+    ]
 
 
 def chunk_document(text):
@@ -52,13 +134,11 @@ def chunk_document(text):
         # Split large sections at paragraph boundaries, never inside fences.
         blocks, lines, fence = [], [], None
         for line in body.splitlines():
-            marker = re.match(r"^\s*(`{3,}|~{3,})", line)
-            if marker:
-                delimiter = marker.group(1)
-                if fence is None:
-                    fence = delimiter
-                elif delimiter[0] == fence[0] and len(delimiter) >= len(fence):
+            if fence is not None:
+                if closes_fence(line, fence):
                     fence = None
+            elif marker := re.match(r"^\s*(`{3,}|~{3,})", line):
+                fence = marker.group(1)
             if not line.strip() and fence is None:
                 if lines:
                     blocks.append("\n".join(lines))
@@ -68,10 +148,19 @@ def chunk_document(text):
         if lines:
             blocks.append("\n".join(lines))
 
-        passage = ""
+        # Oversized blocks (over 1400 tokens) can't be subdivided by hand in
+        # upstream files, e.g. a long list without blank lines in a changelog,
+        # so they are cut between lines instead. Blocks within the limit, which
+        # includes every hand-written source so far, are unaffected.
+        pieces = []
         for block in blocks:
             if len(tokenizer().encode(block)) > 1400:
-                raise ValueError(f"Oversized paragraph/code example in {section!r}; subdivide it manually.")
+                pieces.extend(split_oversized_block(block, 700))
+            else:
+                pieces.append(block)
+
+        passage = ""
+        for block in pieces:
             candidate = f"{passage}\n\n{block}" if passage else block
             if passage and len(tokenizer().encode(candidate)) > 700:
                 yield section, passage
@@ -90,13 +179,68 @@ def read_source(source):
     return (ROOT / source["source_uri"]).read_text(encoding="utf-8")
 
 
+# Formats with a chunker. Entries without a "format" (docs/sources.json) are Markdown.
+# Generated manifests also list OpenAPI specs ("openapi_json"); those are skipped
+# until a spec chunker exists.
+SUPPORTED_FORMATS = {"markdown"}
+
+
+def mark_versions(connection, repo, source, document_id):
+    """Retire superseded versions; return whether this document is the current version.
+
+    Hand-written sources have one version per source_uri: the newest ingest wins.
+    Generated entries pin source_uri to a commit, so each version has its own URI;
+    they are grouped by document_key instead, and the latest committed_at wins
+    regardless of ingestion order (a backfilled older version stays non-current).
+    Call inside the document's transaction.
+    """
+    key = source.get("document_key")
+    if key is None:
+        connection.execute(
+            """UPDATE documents SET is_current = FALSE
+            WHERE tenant_id = %s AND repo_id = %s AND source_uri = %s""",
+            (TENANT, repo, source["source_uri"]),
+        )
+        return True
+    # ISO 8601 UTC timestamps in one format compare correctly as text.
+    newest_other = connection.execute(
+        """SELECT max(metadata->>'committed_at') AS newest FROM documents
+        WHERE tenant_id = %s AND repo_id = %s AND metadata->>'document_key' = %s AND id <> %s""",
+        (TENANT, repo, key, document_id),
+    ).fetchone()["newest"]
+    if newest_other is not None and newest_other > source["committed_at"]:
+        return False
+    connection.execute(
+        """UPDATE documents SET is_current = FALSE
+        WHERE tenant_id = %s AND repo_id = %s AND metadata->>'document_key' = %s AND id <> %s""",
+        (TENANT, repo, key, document_id),
+    )
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Ingest documentation with stage timings.")
     parser.add_argument("--dry-run", action="store_true", help="Inspect chunks without database, bucket, or embedding writes.")
+    parser.add_argument("--manifest", type=Path, help="Sources to ingest (default: docs/sources.json), e.g. a monitor manifest.")
+    parser.add_argument("--repo-id", help="Repository scope for the documents (default: REPO_ID). Required with --manifest.")
     args = parser.parse_args()
-    manifest = json.loads((ROOT / "docs/sources.json").read_text(encoding="utf-8"))
-    repo_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    log(f"Preparing {len(manifest)} sources; model={MODEL}; dry_run={args.dry_run}")
+    repo = args.repo_id or REPO
+    if args.manifest is not None and (args.repo_id is None or args.repo_id == REPO):
+        # Generated manifests must not land in the docs/sources.json scope:
+        # verify.py expects that scope to match docs/sources.json exactly.
+        parser.error(f"--manifest requires --repo-id, different from REPO_ID ({REPO!r}), e.g. --repo-id upstream-monitor")
+    manifest = json.loads((args.manifest or ROOT / "docs/sources.json").read_text(encoding="utf-8"))
+    for source in manifest:
+        # Versioned entries are ordered by committed_at (see the transaction below).
+        if "document_key" in source and not isinstance(source.get("committed_at"), str):
+            raise ValueError(f"{source['source_uri']}: entries with a document_key need committed_at")
+    skipped = [source for source in manifest if source.get("format", "markdown") not in SUPPORTED_FORMATS]
+    if skipped:
+        formats = ", ".join(sorted({source["format"] for source in skipped}))
+        log(f"Skipping {len(skipped)} sources without a chunker ({formats})")
+        manifest = [source for source in manifest if source.get("format", "markdown") in SUPPORTED_FORMATS]
+    repo_commit = source_commit()
+    log(f"Preparing {len(manifest)} sources; model={MODEL}; repo={repo}; dry_run={args.dry_run}")
     prepared = []
     for source in manifest:
         started = time.monotonic()
@@ -112,9 +256,9 @@ def main():
         }
         if source["source_type"] == "external":
             metadata["retrieved_at"] = datetime.now(timezone.utc).isoformat()
-        metadata["chunker_version"] = "markdown-paragraphs-v1"
+        metadata["chunker_version"] = CHUNKER_VERSION
         identity = {"source": source, "repo_commit": metadata["repo_commit"], "content_hash": metadata["content_hash"], "model": MODEL, "chunker_version": metadata["chunker_version"]}
-        document_id = digest(f"{TENANT}:{REPO}:" + json.dumps(identity, sort_keys=True))
+        document_id = digest(f"{TENANT}:{repo}:" + json.dumps(identity, sort_keys=True))
         prepared.append((source, text, pieces, metadata, document_id))
         log(f"Prepared {len(pieces)} chunks in {time.monotonic() - started:.2f}s")
     if args.dry_run:
@@ -130,8 +274,8 @@ def main():
             # Complete remote requests before acquiring database write locks.
             rows = []
             for position, (section, passage) in enumerate(pieces):
-                embedding_input = f"{source['title']}\nSection: {section}\n\n{passage}"
-                input_hash = digest(embedding_input)
+                text_to_embed = embedding_input(source, section, passage)
+                input_hash = digest(text_to_embed)
                 cached = connection.execute(
                     """SELECT c.embedding FROM chunks c
                     JOIN documents d ON d.id = c.document_id
@@ -146,29 +290,25 @@ def main():
                     action = "Reused"
                 else:
                     log(f"Embedding {source['title']} [{position + 1}/{len(pieces)}]: {section}")
-                    vector = embed(embedding_input, "RETRIEVAL_DOCUMENT")
+                    vector = embed(text_to_embed, "RETRIEVAL_DOCUMENT")
                     embedded += 1
                     action = "Embedded"
                 rows.append((document_id, position, f"Section: {section}\n\n{passage}", input_hash, MODEL, vector))
                 log(f"{action} chunk {position + 1}/{len(pieces)} in {time.monotonic() - started:.2f}s")
-            object_name = f"raw/{TENANT}/{REPO}/{document_id}.md"
+            object_name = f"raw/{TENANT}/{repo}/{document_id}.md"
             log(f"Saving raw snapshot: {source['title']}")
             bucket.blob(object_name).upload_from_string(text, content_type="text/markdown", timeout=30, retry=Retry(deadline=45))
             # Commit each document atomically so later failures preserve progress.
             with connection.transaction():
-                connection.execute(
-                    """UPDATE documents SET is_current = FALSE
-                    WHERE tenant_id = %s AND repo_id = %s AND source_uri = %s""",
-                    (TENANT, REPO, source["source_uri"]),
-                )
+                is_current = mark_versions(connection, repo, source, document_id)
                 connection.execute(
                     """INSERT INTO documents (
                         id, tenant_id, repo_id, source_uri, source_type,
                         metadata, raw_uri, is_current
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO UPDATE
-                    SET is_current = TRUE, metadata = EXCLUDED.metadata""",
-                    (document_id, TENANT, REPO, source["source_uri"], source["source_type"], Jsonb(metadata), f"gs://{BUCKET}/{object_name}"),
+                    SET is_current = EXCLUDED.is_current, metadata = EXCLUDED.metadata""",
+                    (document_id, TENANT, repo, source["source_uri"], source["source_type"], Jsonb(metadata), f"gs://{BUCKET}/{object_name}", is_current),
                 )
                 with connection.cursor() as cursor:
                     cursor.executemany(

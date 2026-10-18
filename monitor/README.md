@@ -3,9 +3,12 @@
 Detects changes to the upstream API specifications and SDKs that Bridgewatch
 tracks. Each run asks GitHub what changed since the last run and records it.
 
-The monitor only *records* changes. It does not yet download the changed
-files (`fetch`, planned) or rebuild past history (`backfill`, planned), and
-it never decides whether a change matters. That happens downstream.
+Three commands: `check` records what changed since the last run,
+`backfill` records each stream's past changes from GitHub's history, and
+`manifest` turns recorded changes into a list of document versions for the
+RAG ingestion pipeline (`rag/scripts/ingest.py --manifest`). The monitor
+never downloads document content (ingestion does) and never decides whether
+a change matters. That happens downstream.
 
 What is watched is listed in [`sources.json`](sources.json). Each source is
 one repository; each of its *streams* is either the commits touching one
@@ -58,6 +61,137 @@ Each run makes one request per stream (more only if many commits landed
 since the last run). With a token, an unchanged stream answers
 `304 Not Modified`, which costs no rate limit and no body bytes.
 
+## Backfilling history
+
+```bash
+uv run --env-file ../.env bridgewatch-monitor backfill                      # all available history
+uv run --env-file ../.env bridgewatch-monitor backfill --since 2025-01-01   # only from this date (UTC)
+uv run --env-file ../.env bridgewatch-monitor backfill --only twilio-oai
+```
+
+Reads each stream's history from GitHub (100 items per request; all five
+streams' full history is about 30 requests) and appends every change not yet
+in `events.jsonl`, with `origin: "backfill"`. A change has the same
+`event_id` whichever command records it, so backfill and `check` never
+duplicate each other, and backfill is safe to rerun, e.g. to fill a gap
+`check` reported. It does not change `state.json` or write to
+`polls.jsonl`.
+
+Avoid starting it at the top of the hour, when the scheduled `check` runs:
+if both record the same brand-new change at once, it can be appended twice.
+
+## Manifests for ingestion
+
+```bash
+uv run --env-file ../.env bridgewatch-monitor manifest
+```
+
+Each stream's `documents` rules in `sources.json` say which files it
+contributes (`folder`, `files` with optional wildcards like `*.json`, and
+`format`: `markdown` or `openapi_json`). Streams without rules, like Stripe's
+legacy v1 spec, are watched for timing only.
+
+The first run lists the current version of every document. Later runs list
+only documents whose content changed since: `manifest` lists each folder at
+the new commit (release tags are resolved to their commit) and compares
+git's blob hash of each file with the version handed over last, without
+downloading anything. Output goes to `data/manifests/<time>.json`, a JSON
+list in the format `ingest.py` reads, with these extra fields: `integration`,
+`source_kind`, `repository`, `path`, `commit_sha`, `committed_at`,
+`change_event_id`, `document_key` (`repository:path`, the same for every
+version of a file), `blob_sha` and `format`. `source_uri` is pinned to the
+commit, so it always returns exactly that version.
+
+A folder or file missing at an older version is skipped (it didn't exist
+yet); missing at a stream's newest version it is an error, since the rule
+must be wrong.
+
+To ingest a manifest (from `rag/`; see `rag/README.md`):
+
+```bash
+uv run --env-file ../.env python scripts/ingest.py \
+  --manifest ../monitor/data/manifests/<file>.json --repo-id upstream-monitor
+```
+
+## Running in Docker
+
+From the repository root (the `monitor` service in `compose.yaml`):
+
+```bash
+docker compose build monitor
+docker compose run --rm monitor backfill   # once, to fill the history
+docker compose up monitor                  # check, then manifest, then exit
+docker compose run --rm monitor check --only twilio-oai   # any other command
+```
+
+The container is a one-shot job: with no arguments it runs `check` and then
+`manifest` (even if `check` reported a failing stream) and exits with
+`check`'s failure code if there was one. Scheduling happens outside it.
+
+- **Credentials:** `GITHUB_TOKEN` is passed at run time from the root `.env`
+  through compose's `env_file`; it is never copied into the image, and
+  `.dockerignore` keeps `.env`, `data/`, `.venv` and tests out of the build.
+- **Data:** the named volume `monitor-data`, mounted at `/data/monitor`
+  (`MONITOR_DATA_DIR`). It is separate from `monitor/data/` on your machine,
+  so a container run never competes with the local hourly job. It starts
+  empty; run `backfill` once.
+- **Handoff to ingestion:** the `rag` service mounts the same volume
+  read-only at `/data/monitor`, so ingestion can read manifests inside
+  Docker: `docker compose exec rag python scripts/ingest.py --manifest
+  /data/monitor/manifests/<file>.json --repo-id upstream-monitor`.
+- The image runs as an unprivileged user, `app`.
+
+## Running hourly on macOS
+
+`launchd` (macOS's job manager) can run `check` every hour on the hour. If
+the Mac is asleep at that time, it runs once on wake; missed hours are not
+replayed. Checks only happen while you're logged in, so expect gaps when the
+laptop is closed; each poll record has its real `checked_at`.
+
+Save this as `~/Library/LaunchAgents/com.bridgewatch.monitor-check.plist`,
+replacing the three paths with your own (`command -v uv` prints uv's path;
+launchd does not load your shell's `PATH`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.bridgewatch.monitor-check</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ)"; exec /PATH/TO/uv run --env-file ../.env bridgewatch-monitor check</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/PATH/TO/ac215_bridgewatch/monitor</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/PATH/TO/ac215_bridgewatch/monitor/data/logs/check.log</string>
+    <key>StandardErrorPath</key>
+    <string>/PATH/TO/ac215_bridgewatch/monitor/data/logs/check.log</string>
+</dict>
+</plist>
+```
+
+```bash
+mkdir -p data/logs
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bridgewatch.monitor-check.plist   # turn on
+launchctl kickstart gui/$(id -u)/com.bridgewatch.monitor-check                                # run once now
+launchctl print gui/$(id -u)/com.bridgewatch.monitor-check | grep -E "runs|last exit"         # status
+tail -n 20 data/logs/check.log                                                                # recent runs
+launchctl bootout gui/$(id -u)/com.bridgewatch.monitor-check                                  # turn off
+```
+
+Don't run `check` by hand on the same data folder while a scheduled run is
+in progress; runs are not coordinated. For experiments, use `--data-dir`.
+
 ## Data files
 
 Written to `monitor/data/` (gitignored), one run at a time:
@@ -65,14 +199,24 @@ Written to `monitor/data/` (gitignored), one run at a time:
 | File | Written how | Contents |
 |---|---|---|
 | `state.json` | Replaced atomically each run | What was last seen per stream: `etag`, `last_sha` (commits), `seen_release_ids` (releases), `last_checked_at`, `last_changed_at` |
-| `events.jsonl` | Appended | One line per detected change, oldest first. Read by `fetch` and the scheduling model |
+| `events.jsonl` | Appended | One line per upstream change. Each run appends oldest first, but backfilled history lands after live events, so sort by `occurred_at`. Read by `fetch` and the scheduling model |
+| `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
+| `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated
 detection is skipped), `source_id`, `integration`, `source_kind`,
 `repository`, `stream`, `path`, `ref` (commit SHA or release tag), `title`,
 `occurred_at` (commit's committer date or release's publish date),
-`detected_at`, `url`, `prerelease`.
+`detected_at` (when the monitor recorded it), `url`, `prerelease`, and
+`origin`: `"check"` if noticed live, `"backfill"` if reconstructed from
+history. `detected_at - occurred_at` is a detection delay only for `check`
+events; anything measuring delay must filter on `origin`. Events recorded
+before `origin` existed load as `"check"`.
+
+`analysis/explore_history.py` (not part of the monitor) summarizes the last
+year of `events.jsonl` into a CSV of update timestamps and two charts:
+`uv run --with matplotlib python analysis/explore_history.py`.
 
 `gap: true` means some changes since the previous check may be missing:
 the last seen commit was not found within 300 commits (or upstream history
@@ -82,6 +226,37 @@ Saves happen in the order events, polls, state, so an interrupted run is
 harmless: the next run detects the same changes again and skips the ones
 already recorded. A corrupt `state.json` stops the monitor with an error
 rather than silently starting over.
+
+## Data versioning and provenance
+
+Every piece of data the monitor hands on can be traced to an exact upstream
+version and reproduced:
+
+- **Upstream versions are pinned.** Each event names an exact commit SHA or
+  release tag. Each manifest entry's `source_uri` points at a raw file at a
+  fixed commit (release tags are resolved to their commit, since tags can be
+  moved), so downloading it later returns the same bytes.
+- **Content identity.** Each document version carries `blob_sha`, git's hash
+  of its content; ingestion adds its own `content_hash` of what it downloaded.
+- **Stable ids.** `event_id` is a hash of stream and ref, so the same change
+  always has the same id, whichever command records it. `document_key`
+  (`repository:path`) groups all versions of one file; ingestion marks the
+  one with the latest `committed_at` as current.
+- **Dataset snapshots.** Each manifest is an immutable, timestamped file:
+  the exact set of document versions given to ingestion in that run.
+  `manifest_state.json` records the last version of each document handed
+  over. So the data a `rag` ingestion used is precisely the manifest it was
+  given.
+- **Code versions.** The container image is built from a git commit; ingestion
+  records the embedding model and `chunker_version` with every document.
+
+We don't use DVC: the monitor's data consists of references to upstream git
+content that is already content-addressed (commit SHAs, blob hashes), so
+pinning those gives the same reproducibility without copying gigabytes of
+specs. The monitor's own records (`events.jsonl`, `polls.jsonl`) are
+append-only, so earlier records never change.
+
+Example inputs, outputs and logs from real runs: [`examples/`](examples/).
 
 ## Tests
 

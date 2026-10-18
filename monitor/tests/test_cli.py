@@ -9,7 +9,7 @@ touches the network.
 import pytest
 
 from bridgewatch_monitor import cli
-from bridgewatch_monitor.github import Commit, GitHubError, ListResult, RateLimitExceeded, Release
+from bridgewatch_monitor.github import Commit, GitHubError, HistoryResult, ListResult, RateLimitExceeded, Release
 from bridgewatch_monitor.models import Source, Stream
 from bridgewatch_monitor.registry import RegistryError
 
@@ -201,3 +201,130 @@ def test_missing_command_is_a_usage_error(capsys):
         cli.main([])
     assert caught.value.code == 2
     assert "usage: bridgewatch-monitor" in capsys.readouterr().err
+
+
+# -- backfill ----------------------------------------------------------------
+
+
+class FakeHistoryClient(FakeGitHub):
+    """Adds the history methods backfill uses; ``answers`` hold HistoryResults."""
+
+    def __init__(self, answers):
+        super().__init__(answers)
+        self.since = []
+
+    def history_commits(self, repository, path, *, since=None):
+        self.since.append(since)
+        return self._answer(repository)
+
+    def history_releases(self, repository, *, since=None):
+        self.since.append(since)
+        return self._answer(repository)
+
+
+def run_backfill_command(monkeypatch, tmp_path, answers, *extra_args):
+    monkeypatch.setattr(cli, "load_sources", lambda: [STRIPE, OPENAI])
+    github = FakeHistoryClient(answers)
+    monkeypatch.setattr(cli.GitHubClient, "from_env", classmethod(lambda cls: github))
+    code = cli.main(["backfill", "--data-dir", str(tmp_path), *extra_args])
+    return code, github
+
+
+def test_backfill_reports_each_stream(monkeypatch, tmp_path, capsys):
+    answers = {
+        "stripe/openapi": HistoryResult((commit("c2"), commit("c1")), complete=False, requests=1, bytes=10),
+        "openai/openai-python": HistoryResult((release(1, "v1.0.0"),), complete=True, requests=1, bytes=10),
+    }
+    code, github = run_backfill_command(monkeypatch, tmp_path, answers, "--since", "2025-01-01")
+    out = capsys.readouterr().out
+
+    assert code == cli.EXIT_OK  # incomplete history is a warning, not a failure
+    assert github.since == ["2025-01-01T00:00:00Z"] * 2  # date turned into the stored format
+    assert "stripe-openapi:commits:latest/openapi.spec3.json  2 new  (2 in history)  (incomplete" in out
+    assert "openai-python:releases                            1 new  (1 in history)" in out
+    assert "2 streams backfilled: 3 new events recorded, 0 errors." in out
+
+
+def test_backfill_error_exits_1(monkeypatch, tmp_path, capsys):
+    answers = {
+        "stripe/openapi": GitHubError("server error", 502),
+        "openai/openai-python": HistoryResult((), complete=True, requests=1, bytes=10),
+    }
+    code, _ = run_backfill_command(monkeypatch, tmp_path, answers)
+    assert code == cli.EXIT_FAILED
+    assert "ERROR  server error" in capsys.readouterr().out
+
+
+def test_backfill_rejects_a_bad_date(capsys):
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["backfill", "--since", "Jan 2025"])
+    assert caught.value.code == 2
+    assert "'Jan 2025' is not a date like 2025-01-01" in capsys.readouterr().err
+
+
+def test_backfill_unknown_only_exits_2(monkeypatch, tmp_path, capsys):
+    code, github = run_backfill_command(monkeypatch, tmp_path, {}, "--only", "nope")
+    assert code == cli.EXIT_CONFIG
+    assert github.calls == 0
+    assert "unknown source id(s) nope" in capsys.readouterr().err
+
+
+# -- manifest ----------------------------------------------------------------
+
+
+def test_manifest_command_reports_and_writes(monkeypatch, tmp_path, capsys):
+    from bridgewatch_monitor.check import make_event
+    from bridgewatch_monitor.github import RepoFile
+    from bridgewatch_monitor.models import DocumentRule
+    from bridgewatch_monitor.store import Store
+
+    stripe = Source(
+        id="stripe-openapi", integration="stripe", source_kind="openapi_spec", repository="stripe/openapi",
+        streams=(
+            Stream("commits", "latest/openapi.spec3.json",
+                   documents=(DocumentRule("latest", ("openapi.spec3.json",), "openapi_json"),)),
+            Stream("commits", "openapi/spec3.json"),
+        ),
+    )
+    monkeypatch.setattr(cli, "load_sources", lambda: [stripe])
+    Store(tmp_path).append_events([make_event(stripe, stripe.streams[0], commit("c9"), detected_at="2026-10-17T20:00:00Z")])
+
+    class Repo(FakeGitHub):
+        def list_directory(self, repository, path, ref):
+            self.calls += 1
+            return (RepoFile("openapi.spec3.json", "latest/openapi.spec3.json", "file", "blob9", 4_663_536),)
+
+    repo = Repo({})
+    monkeypatch.setattr(cli.GitHubClient, "from_env", classmethod(lambda cls: repo))
+
+    assert cli.main(["manifest", "--data-dir", str(tmp_path)]) == cli.EXIT_OK
+    out = capsys.readouterr().out
+    assert "stripe-openapi:commits:latest/openapi.spec3.json  1 document  (1 version checked, 0 unchanged)" in out
+    assert "stripe-openapi:commits:openapi/spec3.json         watch only (no documents configured)" in out
+    assert "Wrote 1 document version to " in out
+
+    assert cli.main(["manifest", "--data-dir", str(tmp_path)]) == cli.EXIT_OK
+    assert "Nothing new for ingestion; no manifest written." in capsys.readouterr().out
+
+
+def test_manifest_error_exits_1(monkeypatch, tmp_path, capsys):
+    from bridgewatch_monitor.check import make_event
+    from bridgewatch_monitor.models import DocumentRule
+    from bridgewatch_monitor.store import Store
+
+    stripe = Source(
+        id="stripe-openapi", integration="stripe", source_kind="openapi_spec", repository="stripe/openapi",
+        streams=(Stream("commits", "latest/x.json", documents=(DocumentRule("latest", ("x.json",), "openapi_json"),)),),
+    )
+    monkeypatch.setattr(cli, "load_sources", lambda: [stripe])
+    Store(tmp_path).append_events([make_event(stripe, stripe.streams[0], commit("c9"), detected_at="2026-10-17T20:00:00Z")])
+
+    class Repo(FakeGitHub):
+        def list_directory(self, repository, path, ref):
+            raise GitHubError("server error", 502)
+
+    monkeypatch.setattr(cli.GitHubClient, "from_env", classmethod(lambda cls: Repo({})))
+    assert cli.main(["manifest", "--data-dir", str(tmp_path)]) == cli.EXIT_FAILED
+    out = capsys.readouterr().out
+    assert "ERROR  server error" in out
+    assert "1 stream failed; rerun later" in out

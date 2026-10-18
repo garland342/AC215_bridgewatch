@@ -20,6 +20,7 @@ from bridgewatch_monitor import github as github_module
 from bridgewatch_monitor.github import (
     API_VERSION,
     COMMITS_PER_PAGE,
+    HISTORY_PER_PAGE,
     MAX_COMMIT_PAGES,
     Commit,
     GitHubClient,
@@ -449,3 +450,219 @@ def test_item_missing_a_field_is_an_error():
 def test_retry_delays_match_the_documented_policy():
     """Two retries, waiting longer each time (decided in the step 3 design)."""
     assert github_module.RETRY_DELAYS == (1.0, 2.0)
+
+
+# -- history (backfill) ------------------------------------------------------
+
+
+def test_history_commits_reads_every_page_with_since():
+    history = FakeCommitHistory(shas(250))
+    client, _ = make_client(history)
+    result = client.history_commits("o/r", "p", since="2025-01-01T00:00:00Z")
+
+    assert [request.url.params["page"] for request in history.requests] == ["1", "2", "3"]
+    first = history.requests[0]
+    assert first.url.params["per_page"] == str(HISTORY_PER_PAGE)
+    assert first.url.params["since"] == "2025-01-01T00:00:00Z"  # GitHub filters by date
+    assert "If-None-Match" not in first.headers  # no ETags for history
+    assert len(result.items) == 250
+    assert result.complete
+    assert result.requests == 3
+    assert result.bytes == history.bytes_sent
+
+
+def test_history_commits_without_since_reads_all_history():
+    history = FakeCommitHistory(shas(5))
+    client, _ = make_client(history)
+    result = client.history_commits("o/r", "p")
+
+    assert "since" not in history.requests[0].url.params
+    assert [commit.sha for commit in result.items] == shas(5)
+
+
+def test_history_commits_stops_at_page_cap():
+    history = FakeCommitHistory(shas(500))
+    client, _ = make_client(history)
+    result = client.history_commits("o/r", "p", max_pages=2)
+
+    assert len(history.requests) == 2
+    assert len(result.items) == 2 * HISTORY_PER_PAGE
+    assert not result.complete  # older commits exist but weren't read
+
+
+class FakeReleaseHistory:
+    """Serves releases page by page; ``releases`` is a list of (id, published_at), newest first."""
+
+    def __init__(self, releases, per_page=2):
+        self.releases = releases
+        self.per_page = per_page  # small pages keep the tests short
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        page = int(request.url.params["page"])
+        chunk = self.releases[(page - 1) * self.per_page : page * self.per_page]
+        body = [
+            {**release_json(release_id, f"v{release_id}"), "published_at": published}
+            for release_id, published in chunk
+        ]
+        headers = {}
+        if page * self.per_page < len(self.releases):
+            headers["link"] = f'<https://api.github.com/next?page={page + 1}>; rel="next"'
+        return streamed(200, body, headers)
+
+
+RELEASE_HISTORY = [
+    (6, "2026-06-01T00:00:00Z"),
+    (5, "2026-03-01T00:00:00Z"),
+    (4, "2025-12-01T00:00:00Z"),
+    (3, "2025-06-01T00:00:00Z"),
+    (2, "2025-01-01T00:00:00Z"),
+    (1, "2024-06-01T00:00:00Z"),
+]
+
+
+def test_history_releases_without_since_reads_everything():
+    fake = FakeReleaseHistory(RELEASE_HISTORY)
+    client, _ = make_client(fake)
+    result = client.history_releases("o/r")
+
+    assert [release.id for release in result.items] == [6, 5, 4, 3, 2, 1]
+    assert len(fake.requests) == 3
+    assert fake.requests[0].url.params["per_page"] == str(HISTORY_PER_PAGE)
+    assert result.complete
+
+
+def test_history_releases_keeps_reading_past_a_partly_old_page():
+    """Pages are [6, 5] [4, 3] [2, 1]. With since 2025-09-01, page 2 holds one
+    release inside the window (4) and one before it (3). Release order can
+    differ slightly from publish order, so a mixed page doesn't stop reading;
+    only the old releases are dropped."""
+    fake = FakeReleaseHistory(RELEASE_HISTORY)
+    client, _ = make_client(fake)
+    result = client.history_releases("o/r", since="2025-09-01T00:00:00Z")
+
+    assert [release.id for release in result.items] == [6, 5, 4]
+    assert len(fake.requests) == 3  # page 3 read, found entirely too old
+    assert result.complete
+
+
+def test_history_releases_stops_early_when_older_pages_remain():
+    long_history = RELEASE_HISTORY + [(0, "2024-01-01T00:00:00Z"), (-1, "2023-06-01T00:00:00Z")]
+    fake = FakeReleaseHistory(long_history)
+    client, _ = make_client(fake)
+    result = client.history_releases("o/r", since="2025-09-01T00:00:00Z")
+
+    assert len(fake.requests) == 3  # page 4 exists but is never requested
+    assert [release.id for release in result.items] == [6, 5, 4]
+
+
+def test_history_errors_are_raised():
+    handler, _ = flaky([streamed(404, {"message": "Not Found"})], streamed(200, []))
+    client, _ = make_client(handler)
+    with pytest.raises(GitHubError, match="404"):
+        client.history_commits("o/missing", "p")
+
+
+# -- folder listings (manifest) ----------------------------------------------
+
+
+def test_parses_recorded_directory_listing():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return recorded("directory_listing.json")
+
+    client, _ = make_client(handler)
+    ref = "8eb34aece21c55830f8029c5da69b3058ae7d8b7"
+    files = client.list_directory("github/rest-api-description", "descriptions/api.github.com", ref)
+
+    assert sent[0].url.path == "/repos/github/rest-api-description/contents/descriptions/api.github.com"
+    assert sent[0].url.params["ref"] == ref
+    by_name = {entry.name: entry for entry in files}
+    assert len(files) == 8
+    spec = by_name["api.github.com.json"]
+    assert spec.path == "descriptions/api.github.com/api.github.com.json"
+    assert spec.type == "file"
+    assert spec.sha.startswith("aa5103f01e")  # the hash seen when designing this
+    assert spec.size > 10_000_000  # a 13 MB spec, listed without downloading it
+    assert by_name["CHANGELOG.md"].sha.startswith("8ab4479a0e")
+    assert by_name["dereferenced"].type == "dir"
+
+
+def test_lists_a_repositorys_top_folder_at_a_tag():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return recorded("directory_listing_root_at_tag.json")
+
+    client, _ = make_client(handler)
+    files = client.list_directory("twilio/twilio-oai", "", "2.10.0")
+
+    assert sent[0].url.path == "/repos/twilio/twilio-oai/contents/"
+    assert sent[0].url.params["ref"] == "2.10.0"
+    names = {entry.name for entry in files}
+    assert {"CHANGES.md", "UPGRADE.md", "spec"} <= names
+
+
+def test_listing_a_file_instead_of_a_folder_is_an_error():
+    a_file = {"name": "CHANGES.md", "path": "CHANGES.md", "type": "file", "sha": "abc", "size": 10, "content": "..."}
+    client, _ = make_client(lambda request: streamed(200, a_file))
+    with pytest.raises(GitHubError, match="is a file, not a folder"):
+        client.list_directory("twilio/twilio-oai", "CHANGES.md", "2.10.0")
+
+
+def test_missing_folder_at_ref_is_a_404_error():
+    """E.g. Stripe's latest/ folder didn't exist before January 2026."""
+    client, sleeps = make_client(lambda request: streamed(404, {"message": "Not Found"}))
+    with pytest.raises(GitHubError) as caught:
+        client.list_directory("stripe/openapi", "latest", "0123abc")
+    assert caught.value.status == 404
+    assert sleeps == []  # not retried
+
+
+def test_listing_entry_missing_a_field_is_an_error():
+    broken = [{"name": "x", "path": "x", "type": "file", "size": 1}]  # no sha
+    client, _ = make_client(lambda request: streamed(200, broken))
+    with pytest.raises(GitHubError, match="sha"):
+        client.list_directory("o/r", "", "main")
+
+
+# -- tag -> commit (manifest) ------------------------------------------------
+
+SHA = "d9775142962ea67d5f3d50c5021a23ae6d330c5b"
+
+
+def test_resolve_commit_sha_asks_for_the_plain_sha():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, text=SHA + "\n")
+
+    client, _ = make_client(handler)
+    assert client.resolve_commit_sha("twilio/twilio-oai", "2.10.0") == SHA
+    assert sent[0].url.path == "/repos/twilio/twilio-oai/commits/2.10.0"
+    assert sent[0].headers["Accept"] == "application/vnd.github.sha"  # just the SHA, not the full commit
+
+
+def test_other_requests_keep_the_json_media_type():
+    history = FakeCommitHistory(shas(1))
+    client, _ = make_client(history)
+    client.list_commits("o/r", "p")
+    assert history.requests[0].headers["Accept"] == "application/vnd.github+json"
+
+
+def test_resolve_commit_sha_rejects_a_reply_that_is_not_a_sha():
+    client, _ = make_client(lambda request: httpx.Response(200, text='{"sha": "..."}'))
+    with pytest.raises(GitHubError, match="expected a commit SHA"):
+        client.resolve_commit_sha("o/r", "v1.0.0")
+
+
+def test_resolve_commit_sha_unknown_ref_is_an_error():
+    client, _ = make_client(lambda request: streamed(422, {"message": "No commit found for SHA: nope"}))
+    with pytest.raises(GitHubError) as caught:
+        client.resolve_commit_sha("o/r", "nope")
+    assert caught.value.status == 422

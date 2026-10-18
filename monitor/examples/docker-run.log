@@ -1,0 +1,83 @@
+# Container runs of the monitor, 2026-10-17 (Docker 29.7, fresh `monitor-data` volume).
+# Commands run from the repository root. Docker's own progress lines removed.
+
+$ docker compose up monitor
+# First run on an empty volume: every stream records a baseline; no events yet, so no manifest.
+stripe-openapi:commits:latest/openapi.spec3.json     baseline recorded
+stripe-openapi:commits:openapi/spec3.json            baseline recorded
+github-rest-api:commits:descriptions/api.github.com  baseline recorded
+twilio-oai:releases                                  baseline recorded
+openai-python:releases                               baseline recorded
+5 streams checked: 0 new events, 0 errors.
+GitHub requests left this hour: 4994.
+stripe-openapi:commits:latest/openapi.spec3.json     no events recorded yet
+stripe-openapi:commits:openapi/spec3.json            watch only (no documents configured)
+github-rest-api:commits:descriptions/api.github.com  no events recorded yet
+twilio-oai:releases                                  no events recorded yet
+openai-python:releases                               no events recorded yet
+Nothing new for ingestion; no manifest written.
+monitor-1 exited with code 0
+
+$ docker compose run --rm monitor backfill
+# Fill the history from GitHub (all available history).
+stripe-openapi:commits:latest/openapi.spec3.json     11 new  (11 in history)
+stripe-openapi:commits:openapi/spec3.json            1228 new  (1228 in history)
+github-rest-api:commits:descriptions/api.github.com  899 new  (899 in history)
+twilio-oai:releases                                  174 new  (174 in history)
+openai-python:releases                               443 new  (443 in history)
+5 streams backfilled: 2755 new events recorded, 0 errors.
+
+$ docker compose up monitor
+# check (no new changes since the baseline), then manifest: the current version of every document.
+stripe-openapi:commits:latest/openapi.spec3.json     not modified
+stripe-openapi:commits:openapi/spec3.json            not modified
+github-rest-api:commits:descriptions/api.github.com  not modified
+twilio-oai:releases                                  not modified
+openai-python:releases                               not modified
+5 streams checked: 0 new events, 0 errors.
+GitHub requests left this hour: 4964.
+stripe-openapi:commits:latest/openapi.spec3.json     1 document  (1 version checked, 0 unchanged)
+stripe-openapi:commits:openapi/spec3.json            watch only (no documents configured)
+github-rest-api:commits:descriptions/api.github.com  2 documents  (1 version checked, 0 unchanged)
+twilio-oai:releases                                  62 documents  (1 version checked, 0 unchanged)
+openai-python:releases                               1 document  (1 version checked, 0 unchanged)
+Wrote 66 document versions to /data/monitor/manifests/2026-10-17T224102Z.json
+monitor-1 exited with code 0
+
+$ docker compose up monitor
+# Run again: nothing changed upstream, so all 304s and no manifest.
+stripe-openapi:commits:latest/openapi.spec3.json     not modified
+stripe-openapi:commits:openapi/spec3.json            not modified
+github-rest-api:commits:descriptions/api.github.com  not modified
+twilio-oai:releases                                  not modified
+openai-python:releases                               not modified
+5 streams checked: 0 new events, 0 errors.
+GitHub requests left this hour: 4956.
+stripe-openapi:commits:latest/openapi.spec3.json     0 documents  (0 versions checked, 0 unchanged)
+stripe-openapi:commits:openapi/spec3.json            watch only (no documents configured)
+github-rest-api:commits:descriptions/api.github.com  0 documents  (0 versions checked, 0 unchanged)
+twilio-oai:releases                                  0 documents  (0 versions checked, 0 unchanged)
+openai-python:releases                               0 documents  (0 versions checked, 0 unchanged)
+Nothing new for ingestion; no manifest written.
+monitor-1 exited with code 0
+
+$ docker compose run --rm -e GITHUB_TOKEN=not-a-real-token monitor
+# Deliberately wrong token: check fails on every stream, manifest still runs, the container exits 1.
+WARNING: stripe-openapi:commits:latest/openapi.spec3.json: check failed: GET /repos/stripe/openapi/commits returned 401: Bad credentials
+WARNING: stripe-openapi:commits:openapi/spec3.json: check failed: GET /repos/stripe/openapi/commits returned 401: Bad credentials
+WARNING: github-rest-api:commits:descriptions/api.github.com: check failed: GET /repos/github/rest-api-description/commits returned 401: Bad credentials
+WARNING: twilio-oai:releases: check failed: GET /repos/twilio/twilio-oai/releases returned 401: Bad credentials
+WARNING: openai-python:releases: check failed: GET /repos/openai/openai-python/releases returned 401: Bad credentials
+stripe-openapi:commits:latest/openapi.spec3.json     ERROR  GET /repos/stripe/openapi/commits returned 401: Bad credentials
+stripe-openapi:commits:openapi/spec3.json            ERROR  GET /repos/stripe/openapi/commits returned 401: Bad credentials
+github-rest-api:commits:descriptions/api.github.com  ERROR  GET /repos/github/rest-api-description/commits returned 401: Bad credentials
+twilio-oai:releases                                  ERROR  GET /repos/twilio/twilio-oai/releases returned 401: Bad credentials
+openai-python:releases                               ERROR  GET /repos/openai/openai-python/releases returned 401: Bad credentials
+5 streams checked: 0 new events, 5 errors.
+stripe-openapi:commits:latest/openapi.spec3.json     0 documents  (0 versions checked, 0 unchanged)
+stripe-openapi:commits:openapi/spec3.json            watch only (no documents configured)
+github-rest-api:commits:descriptions/api.github.com  0 documents  (0 versions checked, 0 unchanged)
+twilio-oai:releases                                  0 documents  (0 versions checked, 0 unchanged)
+openai-python:releases                               0 documents  (0 versions checked, 0 unchanged)
+Nothing new for ingestion; no manifest written.
+exit=1

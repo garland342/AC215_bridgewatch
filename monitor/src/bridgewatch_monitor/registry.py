@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Any, get_args
 
-from bridgewatch_monitor.models import Source, SourceKind, Stream, StreamType
+from bridgewatch_monitor.models import DocumentFormat, DocumentRule, Source, SourceKind, Stream, StreamType
 
 # monitor/sources.json, found relative to this file:
 # monitor/src/bridgewatch_monitor/registry.py -> parents[2] is monitor/.
@@ -27,6 +27,7 @@ DEFAULT_SOURCES_PATH = Path(__file__).resolve().parents[2] / "sources.json"
 # single place to add a new stream type or source kind.
 STREAM_TYPES = set(get_args(StreamType))
 SOURCE_KINDS = set(get_args(SourceKind))
+DOCUMENT_FORMATS = set(get_args(DocumentFormat))
 
 # GitHub owner/repository names: letters, digits, '-', '_' and '.'.
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -36,7 +37,8 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 SOURCE_KEYS = {"id", "integration", "source_kind", "repository", "streams", "notes"}
-STREAM_KEYS = {"type", "path", "notes"}
+STREAM_KEYS = {"type", "path", "notes", "documents"}
+DOCUMENT_KEYS = {"folder", "files", "format"}
 
 
 class RegistryError(ValueError):
@@ -157,7 +159,60 @@ def _parse_stream(entry: Any, where: str) -> Stream:
         # Releases belong to the whole repository and cannot be filtered by path.
         raise RegistryError(f"{where}: releases streams must not have a 'path'")
 
-    return Stream(type=stream_type, path=path, notes=_optional_string(entry, "notes", where))
+    documents = _parse_documents(entry.get("documents"), stream_type, path, f"{where}.documents")
+    return Stream(type=stream_type, path=path, notes=_optional_string(entry, "notes", where), documents=documents)
+
+
+def _parse_documents(raw: Any, stream_type: str, path: str | None, where: str) -> tuple[DocumentRule, ...]:
+    """Validate a stream's optional ``documents`` list (which files ``manifest`` collects).
+
+    Each rule is ``{"folder": ..., "files": [...], "format": ...}``. For a
+    commits stream every document must lie inside the watched ``path``:
+    the stream only notices commits touching that path, so a file outside
+    it could change without ``manifest`` ever looking.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not raw:
+        raise RegistryError(f"{where}: must be a non-empty list if given")
+
+    rules = []
+    for i, entry in enumerate(raw):
+        here = f"{where}[{i}]"
+        if not isinstance(entry, dict):
+            raise RegistryError(f"{here}: each document rule must be an object")
+        _reject_unknown_keys(entry, DOCUMENT_KEYS, here)
+
+        # "" (the repository's top folder) is allowed, so not _required_string.
+        folder = entry.get("folder")
+        if not isinstance(folder, str) or folder != folder.strip("/") or "//" in folder:
+            raise RegistryError(f"{here}: 'folder' must be a string without leading/trailing '/' (\"\" for the top folder)")
+
+        files = entry.get("files")
+        if (
+            not isinstance(files, list)
+            or not files
+            or not all(isinstance(name, str) and name.strip() and "/" not in name for name in files)
+        ):
+            raise RegistryError(f"{here}: 'files' must be a non-empty list of file names (no '/'; wildcards like *.json allowed)")
+
+        fmt = _required_string(entry, "format", here)
+        if fmt not in DOCUMENT_FORMATS:
+            raise RegistryError(f"{here}: format {fmt!r} must be one of {sorted(DOCUMENT_FORMATS)}")
+
+        if stream_type == "commits":
+            assert path is not None  # checked by _parse_stream
+            for name in files:
+                full = f"{folder}/{name}" if folder else name
+                # Exactly the watched file, or anything under the watched folder.
+                # (A wildcard naming the watched file, like latest/*.json for
+                # latest/openapi.spec3.json, is rejected: it would also match
+                # files the stream doesn't watch.)
+                if not (full == path or full.startswith(path + "/")):
+                    raise RegistryError(f"{here}: {full!r} is outside the watched path {path!r}")
+
+        rules.append(DocumentRule(folder=folder, files=tuple(files), format=fmt))
+    return tuple(rules)
 
 
 def _reject_unknown_keys(entry: dict, allowed: set[str], where: str) -> None:

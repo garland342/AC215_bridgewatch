@@ -1,0 +1,101 @@
+[   0.4s] Question embedded in 0.44s
+[   1.1s] Database connection and search: 0.67s
+
+1. Stripe: Create a customer
+Type: external
+Source: https://docs.stripe.com/api/customers/create.md
+Cosine distance: 0.1792
+Section: Create a customer > Parameters
+
+## Parameters
+
+- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)
+  The customer’s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).
+
+- `balance` (integer, optional)
+  An integer amount in the smallest currency unit that represents the customer’s current balance, which affect the customer’s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.
+
+- `business_name` (string, optional)
+  The customer’s business name. This may be up to *150 characters*.
+
+  The maximum length is 150 characters.
+
+- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)
+  Balance information and default balance settings for this customer.
+
+- `description` (string, optional)
+  An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.
+
+- `email` (string, optional)
+  Customer’s email address. It’s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.
+
+  The maximum length is 512 characters.
+
+- `individual_name` (string, optional)
+  The customer’s full name. This may be up to *150 characters*.
+
+  The maximum length is 150 characters.
+
+- `invoice_prefix` (string, optional)
+  The prefix for the customer used to generate unique invoice numbers. Must be 1–12 uppercase letters or numbers.
+
+- [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)
+  Default invoice settings for this customer.
+
+- `metadata` (map, optional)
+  Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.
+
+- `name` (string, optional)
+  The customer’s full name or business name.
+
+  The maximum length is 256 characters.
+
+- `next_invoice_sequence` (integer, optional)
+  The sequence to be used on the customer’s next invoice. Defaults to 1.
+
+- `payment_method` (string, optional)
+  The ID of the PaymentMethod to attach to the customer.
+
+- `phone` (string, optional)
+  The customer’s phone number.
+
+  The maximum length is 20 characters.
+
+- `preferred_locales` (array of strings, optional)
+  Customer’s preferred languages, ordered by preference.
+
+- [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)
+  The customer’s shipping information. Appears on invoices emailed to this customer.
+
+2. Stripe: Create a customer
+Type: external
+Source: https://docs.stripe.com/api/customers/create.md
+Cosine distance: 0.2191
+Section: Create a customer > Parameters
+
+- `source` (string, optional)
+  When using payment sources created via the Token or Sources APIs, passing `source` will create a new source object, make it the new customer default source, and delete the old customer default if one exists. If you want to add additional sources instead of replacing the existing default, use the [card creation API](https://docs.stripe.com/api.md#create_card). Whenever you attach a card to a customer, Stripe will automatically validate the card.
+
+- [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)
+  Tax details about the customer.
+
+- `tax_exempt` (enum, optional)
+  The customer’s tax exemption. One of `none`, `exempt`, or `reverse`.
+Possible enum values:
+  - `exempt`
+  - `none`
+  - `reverse`
+
+- [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)
+  The customer’s tax IDs.
+
+- `test_clock` (string, optional)
+  ID of the test clock to attach to the customer.
+
+3. Stripe: Create a customer
+Type: external
+Source: https://docs.stripe.com/api/customers/create.md
+Cosine distance: 0.2608
+Section: Create a customer
+
+# Create a customer

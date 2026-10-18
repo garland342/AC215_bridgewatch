@@ -19,6 +19,8 @@ in its data folder (see ``store.py``):
 - ``ChangeEvent``: one line of ``events.jsonl``, one detected upstream change.
 - ``PollRecord``: one line of ``polls.jsonl``, one check of one stream,
   whether or not anything changed.
+- ``ManifestEntry``: one item of a manifest file, one document version for
+  ingestion; ``ManifestState`` is ``manifest``'s memory between runs.
 
 All timestamps are UTC strings in ISO 8601 form, e.g. ``2026-10-17T15:30:00Z``,
 the same format GitHub's API uses, so values from both compare cleanly.
@@ -34,10 +36,43 @@ from typing import Literal
 #   releases: new published GitHub releases
 StreamType = Literal["commits", "releases"]
 
+# How an event was recorded.
+#   check:    noticed live by a scheduled/manual check; detected_at is real
+#   backfill: reconstructed later from GitHub's history; detected_at is only
+#             when it was recorded, so it says nothing about detection delay
+EventOrigin = Literal["check", "backfill"]
+
 # What the repository contains. This tells downstream consumers (e.g. the
 # ingestion pipeline) how to treat the content, and keeps API specifications
 # separate from SDK code. Add new kinds here when new sources need them.
 SourceKind = Literal["openapi_spec", "sdk_source"]
+
+
+# How a document's text is structured, which decides how ingestion chunks it.
+#   markdown:     changelogs, upgrade guides; ingestion's chunker handles these
+#   openapi_json: OpenAPI specs; need a spec-aware chunker (Matthew's, planned),
+#                 so ingestion skips them until it exists
+DocumentFormat = Literal["markdown", "openapi_json"]
+
+
+@dataclass(frozen=True)
+class DocumentRule:
+    """Which files of a stream ``manifest`` hands to ingestion (from ``sources.json``).
+
+    Example: ``folder="spec/json", files=("*.json",), format="openapi_json"``
+    selects every JSON spec in Twilio's ``spec/json`` folder.
+
+    Attributes:
+        folder: Folder inside the repository; ``""`` for the top folder.
+        files: File names in that folder. Patterns like ``*.json`` are allowed
+            (shell-style wildcards). A name without a wildcard must exist in
+            the stream's newest version, or ``manifest`` reports an error.
+        format: How the files are structured (see ``DocumentFormat``).
+    """
+
+    folder: str
+    files: tuple[str, ...]
+    format: DocumentFormat
 
 
 @dataclass(frozen=True)
@@ -50,11 +85,15 @@ class Stream:
             commits endpoint filters by a single path per request, so each
             commits stream watches exactly one path. ``None`` for releases.
         notes: Free-text explanation of why this stream is watched.
+        documents: Files whose new versions ``manifest`` hands to ingestion.
+            Empty for streams watched only for their timing (e.g. Stripe's
+            legacy spec, whose content duplicates ``latest/``).
     """
 
     type: StreamType
     path: str | None = None
     notes: str | None = None
+    documents: tuple[DocumentRule, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -173,10 +212,15 @@ class ChangeEvent:
         occurred_at: When the change happened upstream: the commit's
             *committer* date (when it landed on the branch, not when it was
             first written) or the release's ``published_at``.
-        detected_at: When the monitor noticed it. ``detected_at - occurred_at``
-            is the detection delay used to compare polling schedules.
+        detected_at: When the monitor recorded it. For ``origin == "check"``,
+            ``detected_at - occurred_at`` is the detection delay used to
+            compare polling schedules; for backfilled events it isn't.
         url: Link to the commit or release on GitHub.
         prerelease: ``True``/``False`` for releases; ``None`` for commits.
+        origin: ``"check"`` (noticed live) or ``"backfill"`` (reconstructed
+            from history). Anything measuring detection delay must keep only
+            ``"check"`` events. Lines written before this field existed have
+            no ``origin`` and load as ``"check"``, which is what they were.
     """
 
     event_id: str
@@ -192,6 +236,14 @@ class ChangeEvent:
     detected_at: str
     url: str
     prerelease: bool | None
+    # Has a default so older events.jsonl lines, which lack it, still load.
+    origin: EventOrigin = "check"
+
+    @property
+    def stream_key(self) -> str:
+        """The key of the stream this event came from (same format as ``Source.stream_key``)."""
+        key = f"{self.source_id}:{self.stream}"
+        return f"{key}:{self.path}" if self.path is not None else key
 
 
 @dataclass(frozen=True)
@@ -230,3 +282,100 @@ class PollRecord:
     baseline: bool
     gap: bool
     error: str | None
+
+
+# ---------------------------------------------------------------------------
+# What manifest produces
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ManifestEntry:
+    """One document version for ingestion (one item of a manifest file).
+
+    A manifest file is a JSON list of these, read by
+    ``rag/scripts/ingest.py --manifest``. The first seven fields are the
+    format ingestion already uses for ``docs/sources.json``; the rest are
+    provenance, which ingestion stores in ``documents.metadata`` unchanged.
+    Ingestion downloads ``source_uri`` and sets ``retrieved_at`` and
+    ``content_hash`` itself, so they are not here.
+
+    Attributes:
+        source_type: Always ``"external"``: upstream documentation.
+        provider: The integration, e.g. ``"stripe"``.
+        title: Human-readable label, e.g.
+            ``"stripe/openapi: latest/openapi.spec3.json (2026-09-30)"``.
+        source_uri: Raw file URL pinned to ``commit_sha``, so it always
+            returns exactly this version.
+        api_version: Always ``None``: a spec commit is not proof of a
+            deployed API version (agreed with ingestion).
+        sdk_version: The release tag without a leading ``v`` (``"3.33.0"``)
+            for release streams; ``None`` for commit streams.
+        symbol: ``None``; whole files aren't about one endpoint. A spec
+            chunker would set symbols per chunk.
+        integration, source_kind, repository: Copied from the source.
+        path: The file's path inside the repository.
+        commit_sha: The commit this version is pinned to (release tags are
+            resolved to their commit, because tags can be moved).
+        committed_at: When this version appeared upstream: commit date, or
+            release publish date. Ingestion marks, per ``document_key``, the
+            version with the latest ``committed_at`` as current.
+        change_event_id: The ``ChangeEvent`` this version came from.
+        document_key: ``repository:path``; identical for every version of
+            the same file, so ingestion can group versions.
+        blob_sha: Git's hash of the file content; ``manifest`` compares it to
+            skip versions whose content didn't change.
+        format: ``"markdown"`` or ``"openapi_json"``; ingestion skips formats
+            it can't chunk yet.
+    """
+
+    source_type: str
+    provider: str
+    title: str
+    source_uri: str
+    api_version: str | None
+    sdk_version: str | None
+    symbol: str | None
+    integration: str
+    source_kind: str
+    repository: str
+    path: str
+    commit_sha: str
+    committed_at: str
+    change_event_id: str
+    document_key: str
+    blob_sha: str
+    format: DocumentFormat
+
+
+@dataclass(frozen=True)
+class StreamProgress:
+    """The newest event of one stream that ``manifest`` has processed.
+
+    The next run looks only at that stream's events after this one.
+    """
+
+    last_event_id: str
+    last_event_at: str
+
+
+@dataclass(frozen=True)
+class DocumentVersion:
+    """The last version of one document that ``manifest`` handed to ingestion."""
+
+    blob_sha: str
+    commit_sha: str
+    committed_at: str
+
+
+@dataclass(frozen=True)
+class ManifestState:
+    """What ``manifest`` remembers between runs (``manifest_state.json``).
+
+    Attributes:
+        streams: Progress per stream key.
+        documents: Last version handed to ingestion, per ``document_key``.
+    """
+
+    streams: dict[str, StreamProgress]
+    documents: dict[str, DocumentVersion]
