@@ -56,6 +56,29 @@ services:
       - monitor-data:/data/monitor
     restart: "no"
 
+  # On-demand read-only agent. The agent profile keeps normal `docker compose
+  # up` behavior unchanged; invoke it explicitly with `--profile agent run`.
+  # ADC is mounted at runtime by the verification commands documented in
+  # agent/README.md and is never copied into the image.
+  agent:
+    build:
+      context: ./agent
+    image: bridgewatch-agent
+    profiles:
+      - agent
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      BRIDGEWATCH_WORKSPACE_ROOT: ${BRIDGEWATCH_WORKSPACE_ROOT:-}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-${GCP_PROJECT:-}}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-${GCP_REGION:-us-central1}}
+      GOOGLE_GENAI_USE_VERTEXAI: ${GOOGLE_GENAI_USE_VERTEXAI:-True}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+    volumes:
+      - repo-data:/data/repos:ro
+    restart: "no"
+
 volumes:
   repo-data:
   monitor-data:

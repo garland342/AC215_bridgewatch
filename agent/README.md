@@ -152,3 +152,73 @@ evidence, test results, unresolved issues, and the proposed diff or patch.
 - unrestricted GitHub or cloud access;
 - arbitrary host execution;
 - changes to independent validation tests to manufacture a passing result.
+
+## Docker integration
+
+The agent has an on-demand Docker Compose service under the `agent` profile.
+Normal `docker compose up` does not start it. The image follows the monitor
+conventions: Python 3.12, `uv`, locked dependencies, `/opt/venv`, and a
+non-root `app` user.
+
+The container receives the named `repo-data` volume read-only at `/data/repos`.
+Set `BRIDGEWATCH_WORKSPACE_ROOT` to one repository beneath that mount, such as
+`/data/repos/<repo-id>`. The agent does not default to the BridgeWatch checkout.
+
+### Build
+
+From the repository root:
+
+```bash
+docker compose --profile agent build agent
+```
+
+### Runtime credentials
+
+For local development, use existing Application Default Credentials. Do not copy
+or commit the credential file. Set the host path explicitly before each Docker
+demonstration:
+
+```bash
+export BRIDGEWATCH_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
+test -r "$BRIDGEWATCH_ADC_FILE" || {
+  echo "Missing readable ADC file: $BRIDGEWATCH_ADC_FILE" >&2
+  exit 2
+}
+```
+
+The credential is mounted read-only only for that container invocation. The
+entrypoint checks the mounted path and reports a clear error if it is missing or
+unreadable.
+
+### Self-contained Gemini smoke test
+
+This verifies that the container can authenticate to Vertex AI and run the
+minimal ADK agent:
+
+```bash
+docker compose --profile agent run --rm --no-deps \
+  -v "$BRIDGEWATCH_ADC_FILE:/run/adc/application_default_credentials.json:ro" \
+  agent bridgewatch-agent-smoke
+```
+
+### Gemini inspection through the shared volume
+
+First ensure a repository exists under `repo-data` (for example, upload one
+through the existing RAG `/repos` flow and note its returned `repo_id`). Then:
+
+```bash
+export BRIDGEWATCH_WORKSPACE_ROOT="/data/repos/<repo-id>"
+
+docker compose --profile agent run --rm --no-deps \
+  -e BRIDGEWATCH_WORKSPACE_ROOT \
+  -v "$BRIDGEWATCH_ADC_FILE:/run/adc/application_default_credentials.json:ro" \
+  agent bridgewatch-agent-volume-inspection
+```
+
+This is an end-to-end demonstration: Gemini runs through ADK and Vertex AI,
+selects the read-only repository tools, and inspects the repository through the
+read-only `/data/repos` mount. The command validates that tool calls completed
+and that the final response contains expected repository evidence.
+
+The agent service does not write to `repo-data`, expose a port, or start a
+FastAPI server.

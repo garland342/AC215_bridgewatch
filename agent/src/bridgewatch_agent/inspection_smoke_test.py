@@ -69,7 +69,10 @@ async def run_inspection_demo() -> tuple[set[str], set[str], str]:
 
 
 def validate_inspection_result(
-    tool_calls: set[str], completed_tools: set[str], response: str
+    tool_calls: set[str],
+    completed_tools: set[str],
+    response: str,
+    expected_phrases: tuple[str, ...] = ("src/client.py", "customer.create"),
 ) -> None:
     """Fail the demonstration unless tools ran and the answer has key evidence."""
 
@@ -83,7 +86,7 @@ def validate_inspection_result(
             f"Tool calls without completed responses: {sorted(tool_calls - completed_tools)}"
         )
     answer = response.casefold()
-    for phrase in ("src/client.py", "customer.create"):
+    for phrase in expected_phrases:
         if phrase not in answer:
             raise RuntimeError(f"Gemini response omitted expected evidence: {phrase}")
 
