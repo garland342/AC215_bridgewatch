@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BridgeWatch Wireframe</title>
+<!--
+  Milestone 2 wireframe of the full BridgeWatch app. Static HTML, no build step:
+  open this file in a browser. Each screen is also reachable directly, e.g.
+  index.html#changes (used to render the PNGs in this folder).
+  Sample repository and code are illustrative; monitor data (versions, dates,
+  detection delay) is real, from monitor/examples/.
+-->
+<style>
+  :root {
+    --ink: #1f2328; --muted: #656d76; --faint: #8c959f;
+    --line: #d0d7de; --fill: #f6f8fa; --page: #ffffff; --bg: #eef1f4;
+    --built: #1a7f37; --built-bg: #dafbe1;
+    --data: #9a6700; --data-bg: #fff8c5;
+    --plan: #57606a; --plan-bg: #eaeef2;
+    --bad: #cf222e; --bad-bg: #ffebe9;
+    --accent: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+  .topbar { background: var(--page); border-bottom: 1px solid var(--line); padding: 10px 20px;
+            display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 16px; }
+  .topbar nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  .topbar nav a { color: var(--muted); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
+  .topbar nav a.active { background: var(--fill); color: var(--ink); font-weight: 600; }
+  .legend { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .screen { display: none; max-width: 1180px; margin: 18px auto; padding: 0 16px 24px; }
+  .screen.active { display: block; }
+  .screen-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 0 2px; }
+  .screen-title h1 { font-size: 20px; margin: 0; }
+  .lede { color: var(--muted); margin: 0 0 14px; }
+
+  .card { background: var(--page); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: 1.1fr 1.2fr 1.1fr; gap: 14px; }
+  @media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+  .chip { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .built { color: var(--built); background: var(--built-bg); }
+  .data  { color: var(--data);  background: var(--data-bg); }
+  .plan  { color: var(--plan);  background: var(--plan-bg); }
+  .bad   { color: var(--bad);   background: var(--bad-bg); }
+
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--fill); border-radius: 6px;
+         padding: 5px 12px; font-weight: 600; color: var(--ink); }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .placeholder { border: 2px dashed var(--line); border-radius: 8px; padding: 18px; text-align: center; color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--fill); padding: 7px 8px; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
+  .note { font-size: 12px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 8px; margin-top: 10px; }
+
+  pre { background: var(--fill); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 0; overflow-x: auto; }
+  .add { color: var(--built); } .del { color: var(--bad); }
+  .evidence { border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; margin-bottom: 8px; background: var(--page); }
+  .evidence .src { font-size: 12px; color: var(--accent); }
+  .bar { height: 8px; background: var(--fill); border-radius: 4px; overflow: hidden; min-width: 80px; }
+  .bar span { display: block; height: 100%; background: var(--faint); }
+  .pr { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .pr-head { background: var(--fill); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .pr-body { padding: 12px 14px; }
+  .state { font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand">BridgeWatch</span>
+  <nav id="nav">
+    <a href="#connect">1 Connect</a>
+    <a href="#overview">2 Repository</a>
+    <a href="#changes">3 Upstream changes</a>
+    <a href="#detail">4 Change detail</a>
+    <a href="#outcome">5 Outcome</a>
+    <a href="#monitoring">6 Monitoring</a>
+  </nav>
+  <div class="legend">
+    <span class="chip built">Built (M2 skeleton)</span>
+    <span class="chip data">Data exists, UI planned</span>
+    <span class="chip plan">Planned</span>
+  </div>
+</div>
+
+<p style="max-width:1180px; margin:10px auto 0; padding:0 16px; font-size:12px; color:var(--muted)">
+  Wireframe for Milestone 2. The repository <b>acme-billing</b>, its code and the proposed fix are illustrative examples;
+  upstream versions, dates, detection delay and monitoring statistics are real monitor data.
+</p>
+
+<!-- 1 ------------------------------------------------------------------- -->
+<section class="screen" id="connect">
+  <div class="screen-title"><h1>1 · Connect a repository</h1><span class="chip built">Upload is built</span></div>
+  <p class="lede">A developer connects the Python project BridgeWatch should keep working as its APIs and SDKs change.</p>
+  <div class="grid2">
+    <div class="card">
+      <h2>Connect with GitHub <span class="chip plan">Planned</span></h2>
+      <p class="muted">Install the BridgeWatch GitHub App on a repository. Fixes arrive as pull requests there.</p>
+      <span class="btn primary">Install GitHub App</span>
+      <div class="note">GitHub-integrated experience preferred by the team: setup and review here, changes delivered as PRs.</div>
+    </div>
+    <div class="card">
+      <h2>Upload a repository <span class="chip built">Built</span></h2>
+      <div class="placeholder">Drop a .zip or tarball, e.g. <code>git archive --format=zip -o repo.zip HEAD</code></div>
+      <p style="margin:10px 0 0"><span class="btn">Upload</span> <span class="faint">progress bar · stored in the RAG container</span></p>
+      <div class="note">Today: <code>POST /api/repos</code> unpacks the archive; the dashboard lists uploaded repositories and their files.</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Your repositories <span class="chip built">Built (list)</span></h2>
+    <table>
+      <tr><th>Repository</th><th>Uploaded</th><th>Files</th><th>Integrations found</th><th>Open changes</th></tr>
+      <tr><td><b>acme-billing</b></td><td>Oct 20, 09:12</td><td>214</td><td>stripe, openai, twilio <span class="chip plan">Planned</span></td><td><span class="chip bad">1 affects you</span></td></tr>
+      <tr><td><b>support-bot</b></td><td>Oct 19, 16:40</td><td>88</td><td>openai <span class="chip plan">Planned</span></td><td><span class="chip built">Up to date</span></td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- 2 ------------------------------------------------------------------- -->
+<section class="screen" id="overview">
+  <div class="screen-title"><h1>2 · acme-billing</h1><span class="chip plan">Planned: dependency extraction</span></div>
+  <p class="lede">Integrations found in <code>requirements.txt</code> and in the code (SDK imports, direct HTTP calls), compared with what upstream has released.</p>
+  <div class="card">
+    <h2>Integrations</h2>
+    <table>
+      <tr><th>Integration</th><th>Used as</th><th>Pinned</th><th>Latest upstream</th><th>Status</th><th>Used in</th></tr>
+      <tr><td><b>openai</b></td><td>SDK <code>openai</code></td><td class="mono">3.32.0</td><td class="mono">3.34.0 <span class="faint">(Oct 17)</span></td>
+          <td><span class="chip bad">Change affects you</span></td><td class="mono">app/assistant.py, app/images.py</td></tr>
+      <tr><td><b>stripe</b></td><td>SDK + REST API</td><td class="mono">API 2026-08-27</td><td class="mono">2026-09-30.endive</td>
+          <td><span class="chip data">Update available</span></td><td class="mono">billing/customers.py</td></tr>
+      <tr><td><b>twilio</b></td><td>REST API (Messaging)</td><td class="mono">spec 2.9.0</td><td class="mono">2.10.0 <span class="faint">(Oct 12)</span></td>
+          <td><span class="chip built">Not affected</span></td><td class="mono">notify/sms.py</td></tr>
+      <tr><td><b>github</b></td><td>REST API</td><td class="mono">—</td><td class="mono">spec Oct 16</td>
+          <td><span class="chip plan">Not used</span></td><td class="faint">—</td></tr>
+    </table>
+    <div class="note">“Affects you” comes from impact analysis: the changed endpoint or SDK symbol is actually called in this repository. Cosmetic and unused changes never become PRs.</div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Policy <span class="chip plan">Planned</span></h2>
+      <p class="muted" style="margin:0">Auto-propose fixes for: <b>breaking changes</b> · Optional upgrades: <b>weekly digest</b> · Prereleases: <b>ignore</b></p></div>
+    <div class="card"><h2>Validation environment <span class="chip plan">Planned</span></h2>
+      <p class="muted" style="margin:0">Python 3.12 · <code>pip install -r requirements.txt</code> · tests: <code>pytest</code> (protected; the agent can't edit them)</p></div>
+  </div>
+</section>
+
+<!-- 3 ------------------------------------------------------------------- -->
+<section class="screen" id="changes">
+  <div class="screen-title"><h1>3 · Upstream changes</h1><span class="chip data">Monitor data exists</span></div>
+  <p class="lede">Every change the monitor recorded for this repository's integrations, with whether it matters here.</p>
+  <div class="card">
+    <h2>Recent changes <span class="faint" style="font-weight:400">from monitor/data/events.jsonl</span></h2>
+    <table>
+      <tr><th>Upstream</th><th>Change</th><th>Released</th><th>Detected</th><th>Relevance here</th><th></th></tr>
+      <tr><td><b>openai-python</b><br><span class="faint">GitHub release</span></td><td class="mono">v3.34.0</td><td>Oct 17, 20:34 UTC</td>
+          <td>21:00 UTC <span class="faint">(26 min)</span></td><td><span class="chip bad">Affects you</span></td><td><span class="btn primary">Review fix</span></td></tr>
+      <tr><td><b>twilio-oai</b><br><span class="faint">GitHub release</span></td><td class="mono">2.10.0 · 25 files changed</td><td>Oct 12</td>
+          <td>backfilled</td><td><span class="chip built">Not affected</span></td><td><span class="btn">Details</span></td></tr>
+      <tr><td><b>GitHub REST spec</b><br><span class="faint">commit, api.github.com</span></td><td class="mono">8eb34ae</td><td>Oct 16</td>
+          <td>backfilled</td><td><span class="chip plan">Not used</span></td><td></td></tr>
+      <tr><td><b>Stripe OpenAPI</b><br><span class="faint">commit, latest/</span></td><td class="mono">969d8c3 · “Update OpenAPI for 2026-09-30.endive”</td><td>Sep 30</td>
+          <td>backfilled</td><td><span class="chip data">Optional upgrade</span></td><td><span class="btn">Details</span></td></tr>
+    </table>
+    <div class="note">Real monitor data: these events, dates and the 26-minute detection delay are in <code>monitor/examples/</code>. Relevance labels are planned (impact analysis).</div>
+  </div>
+</section>
+
+<!-- 4 ------------------------------------------------------------------- -->
+<section class="screen" id="detail">
+  <div class="screen-title"><h1>4 · openai 3.32.0 → 3.34.0</h1><span class="chip plan">Planned: impact, repair, validation</span><span class="chip built">Retrieval built</span></div>
+  <p class="lede">Why this change matters here, the evidence behind the fix, and whether the fix passes tests.</p>
+  <div class="grid3">
+    <div class="card">
+      <h2>1 · Affected code</h2>
+      <p class="mono" style="margin:0 0 6px">app/images.py:42</p>
+<pre>result = client.images.generate(
+    model="gpt-image-1",
+    prompt=prompt,
+<span class="del">    user=customer_id,</span>
+)</pre>
+      <div class="note">Found by matching the changed SDK symbols against calls in the repository (example code).</div>
+    </div>
+    <div class="card">
+      <h2>2 · Evidence <span class="chip built">RAG retrieval built</span></h2>
+      <div class="evidence">
+        <div class="src">openai/openai-python · CHANGELOG.md @ b7c5e5d (v3.33.0)</div>
+        <div>“<b>api:</b> add safety identifiers to image requests and responses …”</div>
+      </div>
+      <div class="evidence">
+        <div class="src">openai/openai-python · CHANGELOG.md · Section: 3.34.0</div>
+        <div class="faint">retrieved passage (current version)</div>
+      </div>
+      <div class="evidence">
+        <div class="src">docs fallback: web search <span class="chip plan">Planned</span></div>
+        <div class="faint">only when stored evidence is missing or stale</div>
+      </div>
+      <div class="note">Each passage cites its document, version and commit (manifest → ingestion → pgvector).</div>
+    </div>
+    <div class="card">
+      <h2>3 · Proposed fix + validation</h2>
+<pre>  result = client.images.generate(
+      model="gpt-image-1",
+      prompt=prompt,
+<span class="del">-     user=customer_id,</span>
+<span class="add">+     safety_identifier=customer_id,</span>
+  )
+<span class="del">- openai==3.32.0</span>
+<span class="add">+ openai==3.34.0</span></pre>
+      <table style="margin-top:8px">
+        <tr><td>Dependency resolution</td><td><span class="chip built">passed</span></td></tr>
+        <tr><td>Existing tests (42)</td><td><span class="chip built">passed</span></td></tr>
+        <tr><td>Revision rounds</td><td class="mono">1 of 3</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="card" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+    <span class="btn primary">Open pull request</span><span class="btn">Mark as blocker</span><span class="btn">Ignore this change</span>
+    <span class="faint" style="margin-left:auto">Illustrative example: the parameter rename is a sample scenario, not a confirmed openai change.</span>
+  </div>
+</section>
+
+<!-- 5 ------------------------------------------------------------------- -->
+<section class="screen" id="outcome">
+  <div class="screen-title"><h1>5 · Outcome</h1><span class="chip plan">Planned</span></div>
+  <p class="lede">Every analyzed change ends in exactly one reviewable result. Merging stays with the developer.</p>
+  <div class="grid2">
+    <div class="pr">
+      <div class="pr-head"><span class="state" style="color:var(--built)">● Open</span> · <b>BridgeWatch: upgrade openai to 3.34.0</b> <span class="faint">#57 on github.com/acme/acme-billing</span></div>
+      <div class="pr-body">
+        <p style="margin-top:0"><b>Why:</b> openai 3.34.0 changes the image request parameters used in <code>app/images.py</code>.</p>
+        <p><b>Evidence:</b> CHANGELOG.md @ b7c5e5d (v3.33.0, “add safety identifiers…”), with links to each cited passage.</p>
+        <p><b>Validation:</b> dependency resolution passed; 42/42 tests passed in an isolated environment.</p>
+        <p class="faint" style="margin-bottom:0">Files changed: requirements.txt, app/images.py</p>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2><span class="chip bad">Blocker report</span></h2>
+        <p class="muted" style="margin:0">When evidence conflicts or tests still fail after the revision budget: what was tried, which tests failed, and the cited sources, so a person can decide.</p>
+      </div>
+      <div class="card">
+        <h2><span class="chip built">No change needed</span></h2>
+        <p class="muted" style="margin:0">e.g. twilio-oai 2.10.0: the changed specs (Content, Conversations, …) aren't used by <code>notify/sms.py</code>. Recorded, no PR.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 ------------------------------------------------------------------- -->
+<section class="screen" id="monitoring">
+  <div class="screen-title"><h1>6 · Monitoring</h1><span class="chip data">Monitor built, page planned</span></div>
+  <p class="lede">What BridgeWatch watches upstream, how often it checks, and how quickly it notices changes.</p>
+  <div class="card">
+    <h2>Watched streams <span class="faint" style="font-weight:400">monitor/sources.json · state.json · polls.jsonl</span></h2>
+    <table>
+      <tr><th>Stream</th><th>Last change</th><th>Updates / week</th><th>Hourly checks finding nothing</th><th>Next check</th></tr>
+      <tr><td><b>GitHub REST spec</b><br><span class="faint">commits · descriptions/api.github.com</span></td><td>Oct 16</td>
+          <td><div class="bar"><span style="width:100%"></span></div><span class="mono">2.9</span></td><td class="mono">98.3%</td><td>hourly</td></tr>
+      <tr><td><b>openai-python</b><br><span class="faint">releases</span></td><td>Oct 17</td>
+          <td><div class="bar"><span style="width:66%"></span></div><span class="mono">1.9</span></td><td class="mono">98.9%</td><td>hourly</td></tr>
+      <tr><td><b>Stripe spec (openapi/)</b><br><span class="faint">commits · legacy v1, timing only</span></td><td>Sep 30</td>
+          <td><div class="bar"><span style="width:17%"></span></div><span class="mono">0.5</span></td><td class="mono">99.7%</td><td>hourly</td></tr>
+      <tr><td><b>twilio-oai</b><br><span class="faint">releases</span></td><td>Oct 12</td>
+          <td><div class="bar"><span style="width:14%"></span></div><span class="mono">0.4</span></td><td class="mono">99.8%</td><td>hourly</td></tr>
+      <tr><td><b>Stripe spec (latest/)</b><br><span class="faint">commits</span></td><td>Sep 30</td>
+          <td><div class="bar"><span style="width:7%"></span></div><span class="mono">0.2</span></td><td class="mono">99.9%</td><td>hourly</td></tr>
+    </table>
+    <div class="note">Real numbers from <code>monitor/examples/summary.csv</code> (last 365 days). Checks run hourly today (launchd / container); unchanged streams answer 304 at no cost.</div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Scheduler <span class="chip plan">Planned: ML</span></h2>
+      <p class="muted" style="margin:0">Next check per stream from a learned update probability (e.g. Twilio releases only Tue–Thu), compared against fixed-interval and historical-frequency baselines; kept only if it cuts checks without raising detection delay.</p></div>
+    <div class="card"><h2>Detection delay <span class="chip data">Data exists</span></h2>
+      <p class="muted" style="margin:0">Live: openai-python v3.34.0 detected <b>26 min</b> after release. Median / p95 per stream once more live events accumulate.</p></div>
+  </div>
+</section>
+
+<script>
+  // Show one screen at a time; the URL hash selects it (index.html#detail).
+  const screens = [...document.querySelectorAll('.screen')]
+  function show() {
+    const id = location.hash.slice(1) || 'connect'
+    const target = document.getElementById(id) ? id : 'connect'
+    screens.forEach((s) => s.classList.toggle('active', s.id === target))
+    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + target))
+    window.scrollTo(0, 0)
+  }
+  window.addEventListener('hashchange', show)
+  show()
+</script>
+</body>
+</html>
