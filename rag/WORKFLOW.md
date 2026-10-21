@@ -11,7 +11,6 @@ compose.rag.yaml                 RAG-only batch job and Cloud SQL proxy
 docs/sources.json               Selected external/internal source manifest
 docs/internal/*.md              Internal documents consumed by ingestion
 rag/
-  .env.example                  Variable names for the root .env
   Dockerfile.pipeline           Container with /workspace/{rag,docs} layout
   Dockerfile.pipeline.dockerignore  Excludes credentials and local environments
   pyproject.toml, uv.lock        Dependencies and locked versions

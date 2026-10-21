@@ -13,9 +13,10 @@ bucket, and Google Cloud permissions for the database proxy, embeddings, and
 bucket objects. The pipeline does not provision or resize cloud resources.
 
 1. Run `gcloud auth application-default login` if ADC is not configured.
-2. Create/update the repository root `.env` using the variable names in
-   [`.env.example`](.env.example). Preserve an existing `.env` rather than
-   overwriting it. Set `CLOUD_SQL_CONNECTION_NAME` to your existing instance.
+2. Create/update the repository root `.env` using the variable names in the
+   `rag/` section of [`../.env.example`](../.env.example). Preserve an
+   existing `.env` rather than overwriting it. Set `CLOUD_SQL_CONNECTION_NAME`
+   to your existing instance.
 3. From the repository root, run:
 
 ```bash
