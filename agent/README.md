@@ -102,7 +102,6 @@ agent/
 │       └── execution.py
 ├── tests/
 ├── pyproject.toml
-├── .env.example
 └── README.md
 ```
 
@@ -131,6 +130,9 @@ project, region, credentials, RAG URL, workspace root, and execution limits must
 be configurable through environment variables. The selected model and quota must
 be verified against the team's actual GCP project; this repository does not yet
 contain those credentials or a confirmed model choice.
+
+Set these in the repository root `.env`; the variable names are in the
+`agent/` section of [`../.env.example`](../.env.example).
 
 ## Structured result
 

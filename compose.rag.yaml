@@ -1,0 +1,47 @@
+# One-command RAG batch job: schema init -> ingestion -> cached ingestion ->
+# external retrieval -> internal retrieval -> live verification.
+# Run from the repository root (see rag/README.md):
+#   SOURCE_COMMIT="$(git rev-parse HEAD)" docker compose -f compose.rag.yaml up --build \
+#     --abort-on-container-exit --exit-code-from rag-pipeline
+# Separate from compose.yaml: it never starts the dashboard, rag API, or monitor.
+name: bridgewatch-rag-m2
+
+x-adc: &adc
+  # Local Application Default Credentials, mounted read-only and never copied into an image.
+  type: bind
+  source: ${GOOGLE_ADC_FILE:-${HOME}/.config/gcloud/application_default_credentials.json}
+  target: /run/adc/application_default_credentials.json
+  read_only: true
+
+services:
+  # Cloud SQL Auth Proxy, reachable only inside this Compose network (no host port).
+  sql-proxy:
+    image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.18.2
+    command: ["--address", "0.0.0.0", "--port", "5432", "${CLOUD_SQL_CONNECTION_NAME:?set CLOUD_SQL_CONNECTION_NAME in .env}"]
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+    volumes:
+      - *adc
+
+  rag-pipeline:
+    build:
+      context: .
+      dockerfile: rag/Dockerfile.pipeline
+      args:
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-unknown}
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      # Connect through the proxy service instead of the host proxy in .env.
+      PGHOST: sql-proxy
+      PGPORT: "5432"
+      SOURCE_COMMIT: ${SOURCE_COMMIT:-unknown}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+    volumes:
+      - *adc
+      # Each run writes a new rag/artifacts/runs/<UTC-time>/ folder on the host.
+      - ./rag/artifacts/runs:/workspace/rag/artifacts/runs
+    depends_on:
+      - sql-proxy
+    restart: "no"

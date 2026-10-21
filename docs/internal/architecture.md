@@ -7,15 +7,17 @@ Bridgewatch is a platform to assess and repair API and SDK dependency upgrades.
 The dashboard uses React, TypeScript and Vite.
 Its source is in dashboard/src.
 
-The current page calls /api/health and displays backend health.
-Upload and upgrade-analysis interfaces are not implemented yet.
+The page calls /api/health and displays backend health. Users upload a
+repository archive, which is sent to POST /api/repos. The page lists the
+repositories stored in the rag container, read from GET /api/repos, and
+shows each one's extracted files. Upgrade analysis is not implemented yet.
 
 ## Backend
 
 The backend uses Python and FastAPI.
 Its entry point is rag/src/bridgewatch_rag/main.py.
 
-The current backend exposes health and repository-upload endpoints.
+The current backend exposes health, repository-upload, and repository-listing endpoints.
 The upload handler does not yet perform dependency extraction or analysis.
 
 ## Networking
