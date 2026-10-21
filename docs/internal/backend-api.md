@@ -16,7 +16,25 @@ The handler generates a UUID repository ID, creates a directory under
 REPO_STORAGE_DIR, saves the uploaded archive, and extracts it into a
 src subdirectory.
 
-Returns a JSON object containing repo_id.
+Only the base name of the uploaded filename is used. If the archive cannot be
+unpacked, the repository directory is removed and the endpoint returns 400.
+
+Returns a JSON object containing repo_id, archive, and file_count.
 
 The current handler stops after archive extraction.
 Dependency extraction, retrieval, and upgrade analysis are TODOs.
+
+## GET /repos
+
+Lists the repositories found under REPO_STORAGE_DIR, newest first. Returns
+container (the RAG container's hostname), storage_dir, and repos. Each repo
+has repo_id, archive, path, uploaded_at, file_count, and total_bytes.
+
+The dashboard uses this endpoint to show which uploads are stored in the RAG
+container.
+
+## GET /repos/{repo_id}
+
+Returns one repository's summary plus files: the extracted files under src,
+each with a relative path and size. At most 1000 files are listed; truncated
+is true when more exist. Unknown or malformed IDs return 404.
