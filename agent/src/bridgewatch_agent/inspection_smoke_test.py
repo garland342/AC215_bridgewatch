@@ -76,7 +76,9 @@ def validate_inspection_result(
 ) -> None:
     """Fail the demonstration unless tools ran and the answer has key evidence."""
 
-    known_tools = {"list_files", "read_file", "search_code"}
+    # search_documentation is always registered, and Gemini may reasonably
+    # look up documentation for the API it finds; that is not a failure.
+    known_tools = {"list_files", "read_file", "search_code", "search_documentation"}
     if not tool_calls:
         raise RuntimeError("Gemini did not invoke a repository inspection tool")
     if not tool_calls <= known_tools:

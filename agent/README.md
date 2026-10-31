@@ -47,24 +47,24 @@ serialized fields without modifying the monitor. Relevant fields include:
 
 ### RAG retrieval
 
-The existing RAG corpus and pgvector implementation remain the source of truth
-for documentation retrieval. The agent will use a retrieval adapter with a
-version-aware interface such as:
+The RAG corpus and pgvector database remain the source of truth for
+documentation. The agent's `search_documentation` tool
+(`src/bridgewatch_agent/tools/retrieval.py`) sends `POST {BRIDGEWATCH_RAG_URL}/search`
+to the RAG service; the agent holds no database credentials. It is always
+registered, since it needs no repository workspace:
 
 ```python
-search_documentation(
-    query: str,
-    *,
-    provider: str | None = None,
-    api_version: str | None = None,
-    sdk_version: str | None = None,
-    source_type: str | None = None,
-)
+search_documentation(query: str, provider: str = "", max_results: int = 5) -> dict
 ```
 
-The current RAG service exposes health and repository-upload endpoints, but no
-HTTP search endpoint. The adapter must not duplicate the vector database. The
-transport will be finalized with the RAG owner; an HTTP endpoint is preferred.
+The tool always searches external documentation, returns at most 10 passages
+(each capped at 6,000 characters) with citation fields (`title`, `provider`,
+`source_uri`, `commit_sha`, `committed_at`, `sdk_version`, `api_version`), and
+drops ranking diagnostics the model does not need. Failures come back as
+`{"error": ...}` dicts. There is no version parameter: versions appear in chunk
+text (e.g. `Section: Changelog > 3.34.0 > Features`), not per-chunk metadata,
+so the query should name the version and the RAG service's keyword matching
+finds it.
 
 ### Repository workspace
 
@@ -97,7 +97,7 @@ agent/
 │   └── tools/
 │       ├── __init__.py
 │       ├── repository.py
-│       ├── retrieval.py
+│       ├── retrieval.py      (implemented: search_documentation)
 │       ├── web.py
 │       └── execution.py
 ├── tests/
@@ -115,7 +115,8 @@ shows that fewer modules are clearer.
    course GCP project.
 3. Implement and test read-only repository inspection tools.
 4. Add narrowly scoped patching and diff reporting.
-5. Connect the RAG adapter after its service interface is agreed.
+5. Connect the RAG adapter after its service interface is agreed. (Done:
+   `search_documentation` → `POST /search`.)
 6. Add authoritative web-search fallback with untrusted-content handling.
 7. Connect bounded isolated test execution and failure feedback.
 8. Demonstrate one end-to-end API or SDK migration.
@@ -224,3 +225,25 @@ and that the final response contains expected repository evidence.
 
 The agent service does not write to `repo-data`, expose a port, or start a
 FastAPI server.
+
+### Gemini answering from retrieved documentation
+
+Start the RAG API with search enabled (root README, `compose.search.yaml`),
+then:
+
+```bash
+docker compose --profile agent run --rm --no-deps \
+  -e BRIDGEWATCH_AGENT_MODEL=gemini-3.5-flash -e GOOGLE_CLOUD_LOCATION=global \
+  -v "$BRIDGEWATCH_ADC_FILE:/run/adc/application_default_credentials.json:ro" \
+  agent bridgewatch-agent-retrieval-smoke
+```
+
+It asks what changed in openai-python 3.34.0 and passes only if Gemini called
+`search_documentation`, received passages, and cited one of their
+commit-pinned `source_uri`s. Compose may warn about an orphan `sql-proxy`
+container because this command omits the overlay file; do not pass
+`--remove-orphans`, which would stop the proxy.
+
+The model and location overrides are needed because the configured default,
+`gemini-2.5-flash` in `us-central1`, returns 404 NOT_FOUND for the team project
+as of 2026-10-31; `gemini-3.5-flash` works with `GOOGLE_CLOUD_LOCATION=global`.
