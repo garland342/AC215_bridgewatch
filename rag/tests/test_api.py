@@ -58,3 +58,123 @@ def test_upload_filename_cannot_escape_storage(client, tmp_path):
 def test_unknown_or_malformed_repo_id_is_404(client):
     assert client.get("/repos/" + "0" * 32).status_code == 404
     assert client.get("/repos/..").status_code == 404
+
+
+# POST /search. The database connection and embedder are replaced through
+# FastAPI's dependency overrides, so these tests make no cloud calls.
+
+import psycopg
+
+from bridgewatch_rag import retrieval
+from bridgewatch_rag.main import get_embedder, get_search_connection
+
+SEARCH_ROW = {
+    "score": 0.0328, "vector_rank": 1, "keyword_rank": 1, "distance": 0.2,
+    "content": "Section: Changelog > [3.34.0](...) (2026-10-17) > Features\n\n* add things",
+    "repo_id": "upstream-monitor", "source_type": "external",
+    "source_uri": "https://raw.githubusercontent.com/openai/openai-python/3eb0837/CHANGELOG.md",
+    "metadata": {"title": "openai/openai-python: CHANGELOG.md (v3.34.0, 2026-10-17)",
+                 "provider": "openai", "commit_sha": "3eb0837", "sdk_version": "3.34.0"},
+}
+
+
+class FakeSearchConnection:
+    """Returns canned rows, records statements and whether it was closed."""
+
+    def __init__(self, rows=(SEARCH_ROW,)):
+        self.rows, self.calls, self.closed = list(rows), [], False
+
+    def cursor(self, row_factory=None):
+        connection = self
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql, params):
+                connection.calls.append(params)
+                return self
+
+            def fetchall(self):
+                return connection.rows
+
+        return Cursor()
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def search_api():
+    """A client whose /search uses a fake connection and embedder."""
+    connection = FakeSearchConnection()
+
+    def fake_connection():
+        try:
+            yield connection
+        finally:
+            connection.close()
+
+    app.dependency_overrides[get_search_connection] = fake_connection
+    app.dependency_overrides[get_embedder] = lambda: (lambda text: [0.1] * config.EMBEDDING_DIMENSIONS)
+    yield TestClient(app), connection
+    app.dependency_overrides.clear()
+
+
+def test_search_returns_results_with_citations_and_applies_defaults(search_api):
+    client, connection = search_api
+    response = client.post("/search", json={"query": "openai 3.34.0 features", "provider": "openai"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["query"] == "openai 3.34.0 features"
+    (result,) = body["results"]
+    assert result["rank"] == 1 and result["commit_sha"] == "3eb0837" and result["sdk_version"] == "3.34.0"
+    assert result["content"].startswith("Section: Changelog > [3.34.0]")
+    (params,) = connection.calls
+    assert params["source_type"] == "external" and params["limit"] == retrieval.DEFAULT_LIMIT
+    assert params["provider"] == "openai"
+    assert connection.closed
+
+
+@pytest.mark.parametrize("body", [
+    {"query": ""},
+    {"query": "   "},
+    {"query": "x", "limit": retrieval.MAX_LIMIT + 1},
+    {"query": "x", "limit": 0},
+    {"query": "x", "source_type": "public"},
+    {"provider": "openai"},
+])
+def test_search_rejects_invalid_requests(search_api, body):
+    client, connection = search_api
+    assert client.post("/search", json=body).status_code == 422
+    assert connection.calls == []
+
+
+def test_search_reports_unavailable_database(monkeypatch):
+    def refuse():
+        raise psycopg.OperationalError("connection refused at 10.0.0.5")
+
+    monkeypatch.setattr(retrieval, "connect", refuse)
+    app.dependency_overrides[get_embedder] = lambda: (lambda text: [0.1] * config.EMBEDDING_DIMENSIONS)
+    try:
+        response = TestClient(app).post("/search", json={"query": "stripe customers"})
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 503
+    assert response.json() == {"detail": "documentation database unavailable"}  # no internal details
+
+
+def test_search_reports_unavailable_embedding(search_api):
+    client, connection = search_api
+
+    def expired_login(text):
+        raise RuntimeError("invalid_grant")
+
+    app.dependency_overrides[get_embedder] = lambda: expired_login
+    response = client.post("/search", json={"query": "stripe customers"})
+    assert response.status_code == 503
+    assert response.json() == {"detail": "query embedding unavailable"}
+    assert connection.calls == [] and connection.closed

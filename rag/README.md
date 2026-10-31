@@ -102,8 +102,9 @@ Entries whose `format` has no chunker yet (`openapi_json`) are skipped and
 logged. Manifest entries carry a `document_key` (`repository:path`); among the
 versions of one key, the latest `committed_at` is current, even if an older
 version is ingested later. Hand-written sources keep one current version per
-`source_uri`. Search and `verify.py` read one scope, so these documents only
-appear when selecting that scope:
+`source_uri`. `scripts/search.py` and `verify.py` read one scope, so these
+documents only appear there when selecting that scope (the API's `POST /search`
+searches both collections by default; see below):
 
 ```bash
 uv run --env-file ../.env python scripts/search.py \
@@ -117,11 +118,48 @@ large for the budget is rejected rather than silently changing the code.
 Unchanged passages use a stable `document_key` in their embedding input, so a
 different release label in the title does not invalidate the embedding cache.
 
+## Search API
+
+`POST /search` (in `src/bridgewatch_rag/main.py`, logic in
+`src/bridgewatch_rag/retrieval.py`) is the search used by the agent and, later,
+the dashboard. Unlike `scripts/search.py`, which is vector-only and kept
+unchanged for `verify.py`, it runs **hybrid search**: the 50 nearest chunks by
+cosine distance and the 50 best keyword matches (Postgres full-text search on
+`chunks.search_text`, query words OR'd) are merged by Reciprocal Rank Fusion
+(score = Σ 1/(60 + rank)). Keyword matching makes exact strings such as version
+numbers (`3.34.0`) count; dotted names are single tokens, so `images.generate`
+does not keyword-match `client.images.generate`.
+
+Request body:
+
+| Field | Type | Default |
+| --- | --- | --- |
+| `query` | string, 1–2000 characters | required |
+| `provider` | string or null (e.g. `"openai"`) | null: all providers |
+| `source_type` | `"external"`, `"internal"` or null | `"external"` |
+| `limit` | integer 1–20 | 5 |
+
+The response is `{"query": ..., "results": [...]}`; each result has `rank`,
+`score`, `vector_rank`, `keyword_rank`, `distance`, `content` (starting with its
+`Section:` path), `title`, `provider`, `source_type`, `collection`,
+`source_uri`, `document_key`, `commit_sha`, `committed_at`, `sdk_version` and
+`api_version` (provenance fields are null for hand-written sources).
+Invalid input is 422; an unreachable database or failed query embedding is 503
+with a generic message (details are logged, not returned). Each request uses
+its own read-only database session.
+
+Searched collections come from `SEARCH_COLLECTIONS` (default
+`<REPO_ID>,upstream-monitor`). A collection is a value of the
+`documents.repo_id` column set by `ingest.py --repo-id`, not an uploaded
+repository. To run the API with search in Docker, see the root README
+(`compose.search.yaml`).
+
 ## Configuration
 
 The root `.env` contains `GCP_PROJECT`, `GCP_REGION`, `DOCS_BUCKET`,
 `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`,
-`EMBEDDING_MODEL`, `TENANT_ID`, and `REPO_ID`. Keep it untracked.
+`EMBEDDING_MODEL`, `TENANT_ID`, and `REPO_ID`, and optionally
+`SEARCH_COLLECTIONS` for the API's search. Keep it untracked.
 Use `gemini-embedding-001`; the schema and scripts use 768 dimensions.
 Authenticate Python through `gcloud auth application-default login`.
 The project must enable `aiplatform.googleapis.com`.

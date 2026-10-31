@@ -13,10 +13,12 @@ def test_agent_registers_repository_tools_for_explicit_workspace(tmp_path: Path)
         "list_files",
         "read_file",
         "search_code",
+        "search_documentation",
     }
 
 
-def test_agent_has_no_repository_tools_without_workspace() -> None:
+def test_agent_has_only_documentation_search_without_workspace() -> None:
+    # Documentation search needs no repository; repository tools still do.
     agent = create_agent(load_config({}))
 
-    assert agent.tools == []
+    assert [tool.__name__ for tool in agent.tools] == ["search_documentation"]

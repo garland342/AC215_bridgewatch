@@ -1,0 +1,45 @@
+# Opt-in overlay: lets the rag service answer POST /search inside Docker.
+#
+#   docker compose -f compose.yaml -f compose.search.yaml up --build -d rag dashboard
+#
+# Compose merges this file on top of compose.yaml. It adds a Cloud SQL Auth
+# Proxy and gives the rag service database and Vertex AI access. Kept separate
+# so plain `docker compose up` still works without Google Cloud credentials
+# (/search then answers 503 "documentation database unavailable").
+#
+# Needs in .env: CLOUD_SQL_CONNECTION_NAME, PGDATABASE, PGUSER, PGPASSWORD,
+# GCP_PROJECT, GCP_REGION; and a local ADC file from
+# `gcloud auth application-default login` (override its path with GOOGLE_ADC_FILE).
+
+x-adc: &adc
+  # Local Application Default Credentials, mounted read-only and never copied
+  # into an image (same pattern as compose.rag.yaml).
+  type: bind
+  source: ${GOOGLE_ADC_FILE:-${HOME}/.config/gcloud/application_default_credentials.json}
+  target: /run/adc/application_default_credentials.json
+  read_only: true
+
+services:
+  # Cloud SQL Auth Proxy, reachable only inside the Compose network as
+  # sql-proxy:5432 (no host port, so it never clashes with a proxy on the Mac).
+  sql-proxy:
+    image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.18.2
+    command: ["--address", "0.0.0.0", "--port", "5432", "${CLOUD_SQL_CONNECTION_NAME:?set CLOUD_SQL_CONNECTION_NAME in .env}"]
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+    volumes:
+      - *adc
+    restart: unless-stopped
+
+  rag:
+    environment:
+      # Replace .env's host-proxy address (127.0.0.1:5433), which inside a
+      # container would mean the container itself.
+      PGHOST: sql-proxy
+      PGPORT: "5432"
+      # Vertex AI embeddings for search queries use the mounted ADC.
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+    volumes:
+      - *adc
+    depends_on:
+      - sql-proxy
