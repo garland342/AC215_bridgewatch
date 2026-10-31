@@ -56,6 +56,27 @@ services:
       - monitor-data:/data/monitor
     restart: "no"
 
+  # Fixed security cadence is independent of ordinary/adaptive release checks.
+  # Start with: docker compose up --build -d security-monitor
+  security-monitor:
+    build:
+      context: ./monitor
+    image: bridgewatch-monitor
+    command: ["security-watch", "--repos-dir", "/data/repos", "--interval", "300"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - repo-data:/data/repos:ro
+      - monitor-data:/data/monitor
+    healthcheck:
+      test: ["CMD", "bridgewatch-monitor", "security-status", "--max-age", "900"]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 15m
+    restart: unless-stopped
+
   # On-demand read-only agent. The agent profile keeps normal `docker compose
   # up` behavior unchanged; invoke it explicitly with `--profile agent run`.
   # ADC is mounted at runtime by the verification commands documented in

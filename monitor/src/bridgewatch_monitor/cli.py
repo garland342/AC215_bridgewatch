@@ -96,6 +96,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_common_options(manifest, "process")
     manifest.set_defaults(handler=_run_manifest_command)
+    from bridgewatch_monitor.security.cli import add_commands
+    add_commands(commands)
     return parser
 
 

@@ -175,7 +175,21 @@ Locally, from `monitor/`: `uv sync --locked`, then
 into the RAG scope `upstream-monitor` is described in
 [rag/README.md](rag/README.md#monitored-upstream-documents).
 
-## 5. Run the agent
+## 5. Run emergency security monitoring
+
+For independent emergency vulnerability checks, start the security worker:
+
+```bash
+docker compose up --build -d security-monitor
+```
+
+It scans uploaded repositories every five minutes using CVE, OSV, GitHub
+advisories, and CISA KEV, with persistent emergency events and an upgrade gate
+that preserves validation checks. Initial CVE bootstrap downloads the full
+catalog. Setup, coverage, health monitoring, and scheduler integration are in
+[monitor/SECURITY.md](monitor/SECURITY.md).
+
+## 6. Run the agent
 
 On demand only (Compose profile `agent`); see [agent/README.md](agent/README.md#docker-integration)
 for the credential mount and the smoke test. To inspect an uploaded repository,

@@ -3,7 +3,13 @@
 Detects changes to the upstream API specifications and SDKs that Bridgewatch
 tracks. Each run asks GitHub what changed since the last run and records it.
 
-Three commands: `check` records what changed since the last run,
+An independent fixed-cadence security worker detects vulnerabilities and emits
+emergency scheduler events. See [Emergency vulnerability monitoring](SECURITY.md)
+for `security-check`, `security-watch`, health/events, CVE synchronization, and
+the upgrade waiting/validation gate. Ordinary release commands below retain
+their original behavior.
+
+Three release-monitoring commands: `check` records what changed since the last run,
 `backfill` records each stream's past changes from GitHub's history, and
 `manifest` turns recorded changes into a list of document versions for the
 RAG ingestion pipeline (`rag/scripts/ingest.py --manifest`). The monitor
