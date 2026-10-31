@@ -143,14 +143,31 @@ The container is a one-shot job: with no arguments it runs `check` and then
 
 ## Running hourly on macOS
 
-`launchd` (macOS's job manager) can run `check` every hour on the hour. If
-the Mac is asleep at that time, it runs once on wake; missed hours are not
-replayed. Checks only happen while you're logged in, so expect gaps when the
-laptop is closed; each poll record has its real `checked_at`.
+`launchd` (macOS's job manager) runs the whole documentation pipeline every
+hour on the hour with [`scripts/run-pipeline.sh`](scripts/run-pipeline.sh):
 
-Save this as `~/Library/LaunchAgents/com.bridgewatch.monitor-check.plist`,
-replacing the three paths with your own (`command -v uv` prints uv's path;
-launchd does not load your shell's `PATH`):
+1. `check` records new upstream changes;
+2. `manifest` turns new events into a manifest (it writes nothing and makes no
+   requests when nothing is new);
+3. every manifest not yet listed in `data/ingested_manifests.txt` is ingested
+   into the RAG collection `upstream-monitor` (`rag/scripts/ingest.py`), oldest
+   first. A manifest is added to that ledger only after it was ingested, so a
+   failed ingestion (Docker not running, expired Google login, network) is
+   retried on the next run.
+
+Ingestion reaches Cloud SQL through the proxy at `PGHOST:PGPORT` from `.env`.
+If none is running there, the script starts a temporary proxy container and
+removes it afterwards; when nothing is pending (most hours), Docker is not
+needed. Ingestion also needs `gcloud auth application-default login`; on
+networks where Google's IPv6 routes stall, set `BRIDGEWATCH_FORCE_IPV4=1` in
+`.env`. The script can be run by hand the same way.
+
+If the Mac is asleep on the hour, launchd runs the job once on wake; missed
+hours are not replayed. Runs only happen while you're logged in, so expect
+gaps when the laptop is closed; each poll record has its real `checked_at`.
+
+Save this as `~/Library/LaunchAgents/com.bridgewatch.monitor-pipeline.plist`,
+replacing `/PATH/TO` with your checkout's location:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -158,39 +175,42 @@ launchd does not load your shell's `PATH`):
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.bridgewatch.monitor-check</string>
+    <string>com.bridgewatch.monitor-pipeline</string>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/sh</string>
-        <string>-c</string>
-        <string>echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ)"; exec /PATH/TO/uv run --env-file ../.env bridgewatch-monitor check</string>
+        <string>/PATH/TO/ac215_bridgewatch/monitor/scripts/run-pipeline.sh</string>
     </array>
-    <key>WorkingDirectory</key>
-    <string>/PATH/TO/ac215_bridgewatch/monitor</string>
     <key>StartCalendarInterval</key>
     <dict>
         <key>Minute</key>
         <integer>0</integer>
     </dict>
     <key>StandardOutPath</key>
-    <string>/PATH/TO/ac215_bridgewatch/monitor/data/logs/check.log</string>
+    <string>/PATH/TO/ac215_bridgewatch/monitor/data/logs/pipeline.log</string>
     <key>StandardErrorPath</key>
-    <string>/PATH/TO/ac215_bridgewatch/monitor/data/logs/check.log</string>
+    <string>/PATH/TO/ac215_bridgewatch/monitor/data/logs/pipeline.log</string>
 </dict>
 </plist>
 ```
 
 ```bash
 mkdir -p data/logs
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bridgewatch.monitor-check.plist   # turn on
-launchctl kickstart gui/$(id -u)/com.bridgewatch.monitor-check                                # run once now
-launchctl print gui/$(id -u)/com.bridgewatch.monitor-check | grep -E "runs|last exit"         # status
-tail -n 20 data/logs/check.log                                                                # recent runs
-launchctl bootout gui/$(id -u)/com.bridgewatch.monitor-check                                  # turn off
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bridgewatch.monitor-pipeline.plist   # turn on
+launchctl kickstart gui/$(id -u)/com.bridgewatch.monitor-pipeline                                # run once now
+launchctl print gui/$(id -u)/com.bridgewatch.monitor-pipeline | grep -E "runs|last exit"         # status
+tail -n 30 data/logs/pipeline.log                                                                # recent runs
+launchctl bootout gui/$(id -u)/com.bridgewatch.monitor-pipeline                                  # turn off
 ```
 
-Don't run `check` by hand on the same data folder while a scheduled run is
-in progress; runs are not coordinated. For experiments, use `--data-dir`.
+Replacing the earlier check-only job (`com.bridgewatch.monitor-check`): turn it
+off with `launchctl bootout gui/$(id -u)/com.bridgewatch.monitor-check`, then
+delete its plist, so `check` is not run by two jobs. Its old log,
+`data/logs/check.log`, is kept as history.
+
+Don't run `check` or the pipeline by hand on the same data folder while a
+scheduled run is in progress; runs are not coordinated. For experiments, use
+`--data-dir`.
 
 ## Data files
 
@@ -202,6 +222,7 @@ Written to `monitor/data/` (gitignored), one run at a time:
 | `events.jsonl` | Appended | One line per upstream change. Each run appends oldest first, but backfilled history lands after live events, so sort by `occurred_at`. Read by `fetch` and the scheduling model |
 | `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
 | `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
+| `ingested_manifests.txt` | Appended by `scripts/run-pipeline.sh` after each successful ingestion | Names of manifests already ingested; any manifest not listed is ingested on the next run |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated
