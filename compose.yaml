@@ -75,6 +75,9 @@ services:
       GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-${GCP_REGION:-us-central1}}
       GOOGLE_GENAI_USE_VERTEXAI: ${GOOGLE_GENAI_USE_VERTEXAI:-True}
       GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+      # search_documentation calls the rag service by its Compose name; .env's
+      # localhost URL would mean the agent container itself.
+      BRIDGEWATCH_RAG_URL: http://rag:8000
     volumes:
       - repo-data:/data/repos:ro
     restart: "no"

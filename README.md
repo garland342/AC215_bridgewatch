@@ -41,6 +41,10 @@ How the pieces connect:
 - **Documentation retrieval.** A separate batch job (`compose.rag.yaml`) ingests
   the sources in [`docs/sources.json`](docs/sources.json). Upstream changes found
   by the monitor are ingested from its manifests into their own scope.
+- **Documentation search.** `POST /search` on the RAG API runs hybrid (vector +
+  keyword) search over the ingested documentation. The agent's
+  `search_documentation` tool calls it at `http://rag:8000`; the agent never
+  connects to the database itself.
 
 ## Prerequisites
 
@@ -99,6 +103,31 @@ docker compose down
 
 The dashboard and RAG API run without Google Cloud credentials; uploads do not
 use the database yet.
+
+### Documentation search (`POST /search`)
+
+Searching needs the database and Vertex AI, so it is opt-in: the overlay
+[`compose.search.yaml`](compose.search.yaml) adds a Cloud SQL Auth Proxy and
+gives the rag service your credentials (read-only). It needs
+`CLOUD_SQL_CONNECTION_NAME`, `PG*`, `GCP_PROJECT` and `GCP_REGION` in `.env`,
+plus `gcloud auth application-default login`:
+
+```bash
+docker compose -f compose.yaml -f compose.search.yaml up --build -d rag dashboard
+```
+
+```bash
+curl -X POST http://localhost:8000/search -H 'Content-Type: application/json' \
+  -d '{"query": "openai 3.34.0 features", "provider": "openai", "limit": 3}'
+```
+
+Without the overlay, `/search` answers 503 "documentation database unavailable".
+The request and response are described in [rag/README.md](rag/README.md#search-api);
+`http://localhost:8000/docs` has an interactive form.
+
+If the rag container is recreated while the dashboard keeps running, restart
+the dashboard (`docker compose restart dashboard`): nginx resolves `rag` once
+at startup and otherwise keeps sending `/api` requests to the old address.
 
 ### Dashboard development (hot reload)
 
@@ -180,7 +209,9 @@ into the RAG scope `upstream-monitor` is described in
 On demand only (Compose profile `agent`); see [agent/README.md](agent/README.md#docker-integration)
 for the credential mount and the smoke test. To inspect an uploaded repository,
 take its `repo_id` from the dashboard and set
-`BRIDGEWATCH_WORKSPACE_ROOT=/data/repos/<repo_id>`.
+`BRIDGEWATCH_WORKSPACE_ROOT=/data/repos/<repo_id>`. With the search overlay
+running, `bridgewatch-agent-retrieval-smoke` checks that the agent answers
+from retrieved documentation (see the agent README).
 
 ## Tests
 
