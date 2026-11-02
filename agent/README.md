@@ -36,14 +36,29 @@ agents.
 
 ### Monitor input
 
-The monitor already defines a stable `ChangeEvent` shape in
-`monitor/src/bridgewatch_monitor/models.py`. The agent should consume its
-serialized fields without modifying the monitor. Relevant fields include:
+The monitor hands the agent one upstream change at a time as a **change event
+envelope**, defined in [`../contracts/`](../contracts/README.md)
+(`change_event.v1.schema.json`): the `ChangeEvent` exactly as the monitor
+recorded it, plus the document versions it produced, pinned to upstream
+commits, as evidence. `src/bridgewatch_agent/events.py` validates it with
+Pydantic models that mirror the schema (unknown properties are ignored; any
+`contract_version` other than `"1"` is rejected) and turns it into the agent's
+first message. Third-party text from the change (release names, commit
+messages, document titles) is placed in a delimited block the message calls
+data, so it cannot pose as instructions.
 
-- upstream integration and source kind;
-- repository and watched path;
-- change reference, title, timestamp, and URL;
-- deterministic event ID for reproducibility.
+```bash
+bridgewatch-monitor envelope <event_id> | bridgewatch-agent-handle-event -
+bridgewatch-agent-handle-event envelope.json --print-prompt   # show the task; no Gemini call
+```
+
+`bridgewatch-agent-handle-event` refuses backfilled events, skips prereleases
+unless `--allow-prerelease`, and needs `BRIDGEWATCH_WORKSPACE_ROOT` (the
+repository to investigate). It prints the agent's report to stdout and the
+tools it used to stderr; exit 0 means handled or skipped, 1 a failed agent
+run, 2 invalid input. The report is free text for now (see "Structured
+result"). Which repositories an event affects is not decided yet: whoever
+runs the command chooses the workspace.
 
 ### RAG retrieval
 
@@ -247,3 +262,25 @@ container because this command omits the overlay file; do not pass
 The model and location overrides are needed because the configured default,
 `gemini-2.5-flash` in `us-central1`, returns 404 NOT_FOUND for the team project
 as of 2026-10-31; `gemini-3.5-flash` works with `GOOGLE_CLOUD_LOCATION=global`.
+
+#### Model location and 429 errors
+
+`GOOGLE_CLOUD_LOCATION` (read by the `google-genai` client that ADK uses) picks
+where Vertex AI serves the model. A region (`us-central1`) processes requests in
+that data center but does not offer every model; `global` routes each request to
+any region with capacity, offers more models, and is shared best-effort
+capacity. With `global`, runs sometimes fail with `429 RESOURCE_EXHAUSTED`
+(3 of 5 first attempts on 2026-11-01/02; every retry a minute later succeeded).
+`bridgewatch-agent-handle-event` then exits 1.
+
+Options, cheapest first (not decided yet):
+
+1. Retry model calls with backoff in the agent's model configuration, so a
+   busy signal becomes a short delay instead of a failed run.
+2. Use a regional location that offers the chosen model, which may have
+   steadier capacity than `global`; only `us-central1` has been tested (404).
+3. Reserved capacity (Vertex AI provisioned throughput), likely overkill here.
+
+Note that `config.py` reads `GCP_REGION` into `AgentConfig.region`, but nothing
+passes it to ADK; the location actually used is `GOOGLE_CLOUD_LOCATION`.
+`GCP_REGION` (`us-east1`) is the RAG service's embedding and Cloud SQL region.
