@@ -260,26 +260,40 @@ container because this command omits the overlay file; do not pass
 `--remove-orphans`, which would stop the proxy.
 
 The model and location overrides are needed because the configured default,
-`gemini-2.5-flash` in `us-central1`, returns 404 NOT_FOUND for the team project
-as of 2026-10-31; `gemini-3.5-flash` works with `GOOGLE_CLOUD_LOCATION=global`.
+`gemini-2.5-flash`, is no longer offered: it returned 404 NOT_FOUND for the team
+project in every location tested on 2026-11-02 (seven US regions, `us`, `eu`,
+`global`). `gemini-3.5-flash` works; the commands here use it with
+`GOOGLE_CLOUD_LOCATION=global`.
 
 #### Model location and 429 errors
 
 `GOOGLE_CLOUD_LOCATION` (read by the `google-genai` client that ADK uses) picks
-where Vertex AI serves the model. A region (`us-central1`) processes requests in
-that data center but does not offer every model; `global` routes each request to
-any region with capacity, offers more models, and is shared best-effort
-capacity. With `global`, runs sometimes fail with `429 RESOURCE_EXHAUSTED`
-(3 of 5 first attempts on 2026-11-01/02; every retry a minute later succeeded).
-`bridgewatch-agent-handle-event` then exits 1.
+where Vertex AI serves the model:
 
-Options, cheapest first (not decided yet):
+| Location | `gemini-3.5-flash` (tested 2026-11-02) |
+| --- | --- |
+| Single regions: `us-east1`, `us-east4`, `us-east5`, `us-south1`, `us-central1`, `us-west1`, `us-west4` | 404, not offered |
+| `us` (US multi-region: any US data center, processing stays in the US) | works |
+| `eu` (EU multi-region) | works |
+| `global` (any region with capacity, worldwide) | works |
 
-1. Retry model calls with backoff in the agent's model configuration, so a
-   busy signal becomes a short delay instead of a failed run.
-2. Use a regional location that offers the chosen model, which may have
-   steadier capacity than `global`; only `us-central1` has been tested (404).
-3. Reserved capacity (Vertex AI provisioned throughput), likely overkill here.
+Both `global` and the multi-regions are shared capacity. During agent runs on
+`global`, 3 of 5 first attempts failed with `429 RESOURCE_EXHAUSTED` (every
+retry a minute later succeeded), and `bridgewatch-agent-handle-event` then
+exits 1. A later burst test (3 rounds of 10 concurrent one-line requests to
+each of `us` and `global`) got no 429s on either, so it could not tell them
+apart: limits may count tokens per minute, which large agent prompts reach and
+tiny test requests do not, and busy periods come and go.
+
+Suggested (not decided yet):
+
+1. Model `gemini-3.5-flash` with location `us`: it works and keeps processing
+   in the US; no reliability difference from `global` was measured.
+2. Retry model calls with backoff in the agent's model configuration,
+   whatever the location, so a busy signal becomes a short delay instead of a
+   failed run.
+3. Reserved capacity (Vertex AI provisioned throughput) only if 429s persist;
+   likely overkill here.
 
 Note that `config.py` reads `GCP_REGION` into `AgentConfig.region`, but nothing
 passes it to ADK; the location actually used is `GOOGLE_CLOUD_LOCATION`.
