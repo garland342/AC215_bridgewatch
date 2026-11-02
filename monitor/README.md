@@ -113,6 +113,22 @@ uv run --env-file ../.env python scripts/ingest.py \
   --manifest ../monitor/data/manifests/<file>.json --repo-id upstream-monitor
 ```
 
+## Envelopes for the agent
+
+`envelope` prints what the agent receives for one change: the event from
+`events.jsonl` plus the document versions the manifests recorded for it, in
+the format defined in [`../contracts/`](../contracts/README.md)
+(`change_event.v1.schema.json`). It reads local files only.
+
+```bash
+uv run bridgewatch-monitor envelope f39c4c3b          # full id or a unique prefix of 8+ characters
+uv run bridgewatch-monitor envelope f39c4c3b | bridgewatch-agent-handle-event -
+```
+
+Backfilled events are refused (exit 1): history never starts agent work. The
+tests check that the event dataclass and the schema match, so changing
+`ChangeEvent` means changing the contract too.
+
 ## Running in Docker
 
 From the repository root (the `monitor` service in `compose.yaml`):

@@ -1,0 +1,33 @@
+{
+  "contract_version": "1",
+  "event": {
+    "event_id": "f39c4c3bf43df3ea6a352c795541fb32205f69ded95a51d59b289f1493dac229",
+    "source_id": "openai-python",
+    "integration": "openai",
+    "source_kind": "sdk_source",
+    "repository": "openai/openai-python",
+    "stream": "releases",
+    "path": null,
+    "ref": "v3.42.0",
+    "title": "v3.42.0",
+    "occurred_at": "2026-10-31T00:26:41Z",
+    "detected_at": "2026-10-31T06:00:06Z",
+    "url": "https://github.com/openai/openai-python/releases/tag/v3.42.0",
+    "prerelease": false,
+    "origin": "check"
+  },
+  "documents": [
+    {
+      "document_key": "openai/openai-python:CHANGELOG.md",
+      "title": "openai/openai-python: CHANGELOG.md (v3.42.0, 2026-10-31)",
+      "provider": "openai",
+      "format": "markdown",
+      "path": "CHANGELOG.md",
+      "source_uri": "https://raw.githubusercontent.com/openai/openai-python/0dcd904bc2fed26c737d9740bca5f6b0ecc4cb7f/CHANGELOG.md",
+      "commit_sha": "0dcd904bc2fed26c737d9740bca5f6b0ecc4cb7f",
+      "committed_at": "2026-10-31T00:26:41Z",
+      "sdk_version": "3.42.0",
+      "api_version": null
+    }
+  ]
+}

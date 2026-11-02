@@ -1,0 +1,33 @@
+{
+  "contract_version": "1",
+  "event": {
+    "event_id": "086335f58af275433a29adf8936e2f062bddec9a5533fe47c5f3b7f6f3e11260",
+    "source_id": "github-rest-api",
+    "integration": "github",
+    "source_kind": "openapi_spec",
+    "repository": "github/rest-api-description",
+    "stream": "commits",
+    "path": "descriptions/api.github.com",
+    "ref": "e85aa3d17265bc8a2dd9c1e5357705ee206e9d71",
+    "title": "Update OpenAPI 3.0 Descriptions",
+    "occurred_at": "2026-10-31T00:28:36Z",
+    "detected_at": "2026-10-31T06:00:05Z",
+    "url": "https://github.com/github/rest-api-description/commit/e85aa3d17265bc8a2dd9c1e5357705ee206e9d71",
+    "prerelease": null,
+    "origin": "check"
+  },
+  "documents": [
+    {
+      "document_key": "github/rest-api-description:descriptions/api.github.com/api.github.com.json",
+      "title": "github/rest-api-description: descriptions/api.github.com/api.github.com.json (2026-10-31)",
+      "provider": "github",
+      "format": "openapi_json",
+      "path": "descriptions/api.github.com/api.github.com.json",
+      "source_uri": "https://raw.githubusercontent.com/github/rest-api-description/e85aa3d17265bc8a2dd9c1e5357705ee206e9d71/descriptions/api.github.com/api.github.com.json",
+      "commit_sha": "e85aa3d17265bc8a2dd9c1e5357705ee206e9d71",
+      "committed_at": "2026-10-31T00:28:36Z",
+      "sdk_version": null,
+      "api_version": null
+    }
+  ]
+}
