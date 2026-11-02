@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/garland342/ac215_bridgewatch/contracts/change_event.v1.schema.json",
+  "title": "BridgeWatch change event envelope, version 1",
+  "description": "What the upstream monitor hands the agent for one detected upstream change: the change itself and the document versions it produced, as evidence. Produced by `bridgewatch-monitor envelope`; consumed by `bridgewatch-agent-handle-event`. See contracts/README.md for the guarantees and the versioning rules. Consumers must ignore properties they do not know, so optional properties can be added within version 1.",
+  "type": "object",
+  "required": ["contract_version", "event", "documents"],
+  "properties": {
+    "contract_version": {
+      "description": "Contract version. A consumer that does not support this version must reject the envelope rather than guess.",
+      "const": "1"
+    },
+    "event": { "$ref": "#/$defs/ChangeEvent" },
+    "documents": {
+      "description": "Document versions the monitor's manifests recorded for this event (manifest entries whose change_event_id is event.event_id). Empty when the change produced no tracked document, e.g. a watch-only stream or a version whose content did not change.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/EvidenceDocument" }
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "description": "UTC time in ISO 8601 with a Z suffix and whole seconds, as GitHub reports it.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "ChangeEvent": {
+      "description": "One detected upstream change: one line of the monitor's events.jsonl, unchanged. It records that something changed upstream, not that the change matters to any repository; deciding that is the consumer's job.",
+      "type": "object",
+      "required": [
+        "event_id", "source_id", "integration", "source_kind", "repository", "stream",
+        "path", "ref", "title", "occurred_at", "detected_at", "url", "prerelease", "origin"
+      ],
+      "properties": {
+        "event_id": {
+          "description": "SHA-256 of the stream key and ref. The same change always has the same id, however often it is detected or delivered, so consumers can use it to skip duplicates.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source_id": {
+          "description": "The watched source in monitor/sources.json, e.g. \"openai-python\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "integration": {
+          "description": "The upstream product, e.g. \"openai\", \"stripe\", \"github\", \"twilio\". Matches the provider of the documents.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source_kind": {
+          "description": "What the source repository contains, e.g. \"openapi_spec\" or \"sdk_source\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "repository": {
+          "description": "The upstream GitHub repository that changed, as owner/name (e.g. \"openai/openai-python\"): the cause of the change, from monitor/sources.json. Not the repository the agent investigates or maintains.",
+          "type": "string",
+          "pattern": "^[^/\\s]+/[^/\\s]+$"
+        },
+        "stream": {
+          "description": "\"commits\": a commit touched the watched path. \"releases\": a release was published.",
+          "enum": ["commits", "releases"]
+        },
+        "path": {
+          "description": "The watched path inside the repository for commits streams; null for releases streams.",
+          "type": ["string", "null"]
+        },
+        "ref": {
+          "description": "The commit SHA (commits streams) or the release tag, e.g. \"v3.42.0\" (releases streams).",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "description": "First line of the commit message, or the release name.",
+          "type": "string"
+        },
+        "occurred_at": {
+          "description": "When the change happened upstream: the commit's committer date or the release's publish date.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "detected_at": {
+          "description": "When the monitor recorded it. For origin \"check\", detected_at - occurred_at is the detection delay.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "url": {
+          "description": "The commit or release page on GitHub.",
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "prerelease": {
+          "description": "For releases streams, whether GitHub marks the release as a prerelease; null for commits streams.",
+          "type": ["boolean", "null"]
+        },
+        "origin": {
+          "description": "\"check\": noticed live by a scheduled check. \"backfill\": reconstructed from history for research. The monitor never puts a backfill event in an envelope.",
+          "enum": ["check", "backfill"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "stream": { "const": "commits" } } },
+          "then": { "properties": { "path": { "type": "string" }, "prerelease": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "stream": { "const": "releases" } } },
+          "then": { "properties": { "path": { "type": "null" }, "prerelease": { "type": "boolean" } } }
+        }
+      ]
+    },
+    "EvidenceDocument": {
+      "description": "One document version produced by the change, pinned to an upstream commit. A subset of the monitor's manifest entry.",
+      "type": "object",
+      "required": [
+        "document_key", "title", "provider", "format", "path", "source_uri",
+        "commit_sha", "committed_at", "sdk_version", "api_version"
+      ],
+      "properties": {
+        "document_key": {
+          "description": "repository:path; the same for every version of one file.",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": { "description": "Human-readable label including the version.", "type": "string" },
+        "provider": { "description": "Same as the event's integration.", "type": "string", "minLength": 1 },
+        "format": {
+          "description": "\"markdown\" or \"openapi_json\". Only formats the RAG service can chunk are searchable through search_documentation.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": { "description": "The file's path inside the repository.", "type": "string", "minLength": 1 },
+        "source_uri": {
+          "description": "Raw file URL pinned to commit_sha; always returns exactly this version. Cite this as evidence.",
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "commit_sha": { "description": "The upstream commit this version is pinned to.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "committed_at": { "description": "When this version appeared upstream.", "$ref": "#/$defs/timestamp" },
+        "sdk_version": {
+          "description": "Release version without a leading v (e.g. \"3.42.0\") for releases streams; null otherwise.",
+          "type": ["string", "null"]
+        },
+        "api_version": {
+          "description": "Always null for now: a spec commit is not proof of a deployed API version.",
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}
