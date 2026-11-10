@@ -3,7 +3,7 @@
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
 prints a short report and returns an exit code. Commands: ``check``,
-``backfill`` and ``manifest``.
+``backfill``, ``manifest`` and ``envelope``.
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
@@ -16,11 +16,15 @@ is all a scheduler sees:
   ``state.json``, unknown ``--only`` id). Also what argparse uses for a
   mistyped command.
 
+``envelope`` is not a monitoring run: it prints one event's envelope (the
+JSON the agent receives) and exits 1 if that event can't be sent.
+
 The report goes to stdout; warnings (missing token, retries, gaps) go to
 stderr, so the report can be saved or piped without them.
 """
 
 import argparse
+import json
 import logging
 import sys
 from datetime import datetime
@@ -28,6 +32,7 @@ from pathlib import Path
 
 from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_backfill
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
+from bridgewatch_monitor.envelope import EnvelopeError, build_envelope
 from bridgewatch_monitor.github import GitHubClient
 from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
@@ -98,6 +103,29 @@ def _build_parser() -> argparse.ArgumentParser:
     manifest.set_defaults(handler=_run_manifest_command)
     from bridgewatch_monitor.security.cli import add_commands
     add_commands(commands)
+
+    envelope = commands.add_parser(
+        "envelope",
+        help="print the JSON envelope the agent receives for one change",
+        description=(
+            "Print the change event envelope (contracts/change_event.v1.schema.json) for one "
+            "event: the event from events.jsonl plus the document versions the manifests "
+            "recorded for it. Pipe it to the agent: "
+            "bridgewatch-monitor envelope <event_id> | bridgewatch-agent-handle-event -. "
+            "Backfilled events are refused. Reads local files only."
+        ),
+    )
+    envelope.add_argument(
+        "event_id",
+        help="the event's id from events.jsonl, or a unique prefix of at least 8 characters",
+    )
+    envelope.add_argument(
+        "--data-dir",
+        type=Path,
+        metavar="PATH",
+        help="data folder to read (default: $MONITOR_DATA_DIR, else monitor/data)",
+    )
+    envelope.set_defaults(handler=_run_envelope_command)
     return parser
 
 
@@ -190,6 +218,20 @@ def _run_manifest_command(args: argparse.Namespace) -> int:
 
     _print_manifest_report(summary, total_streams)
     return EXIT_FAILED if summary.errors or summary.rate_limited else EXIT_OK
+
+
+def _run_envelope_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor envelope``: JSON to stdout, problems to stderr."""
+    try:
+        envelope = build_envelope(args.event_id, Store(args.data_dir))
+    except StoreError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    except EnvelopeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(json.dumps(envelope, indent=2, ensure_ascii=False))
+    return EXIT_OK
 
 
 # -- report ------------------------------------------------------------------

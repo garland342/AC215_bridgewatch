@@ -1,16 +1,22 @@
+import logging
 import re
 import shutil
 import socket
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+import psycopg
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
 
-from bridgewatch_rag import config
+from bridgewatch_rag import config, retrieval
 from bridgewatch_rag.security_reports import read_reports
 
 app = FastAPI(title="Bridgewatch RAG")
+logger = logging.getLogger(__name__)
 
 REPO_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 # Cap the file listing so a huge repository does not produce a huge response.
@@ -84,6 +90,96 @@ def get_repo(repo_id: str) -> dict:
         ],
         "truncated": len(files) > MAX_LISTED_FILES,
     }
+
+
+class SearchRequest(BaseModel):
+    """Body of ``POST /search``. FastAPI rejects invalid bodies with a 422.
+
+    The document collections searched are deliberately not a field: they come from
+    server configuration (``SEARCH_COLLECTIONS``), so callers such as the agent
+    never need to know internal collection names.
+    """
+
+    query: str = Field(min_length=1, max_length=retrieval.MAX_QUERY_CHARS)
+    provider: str | None = None
+    source_type: Literal["external", "internal"] | None = "external"
+    limit: int = Field(default=retrieval.DEFAULT_LIMIT, ge=1, le=retrieval.MAX_LIMIT)
+
+
+class SearchResponse(BaseModel):
+    query: str
+    results: list[retrieval.SearchResult]
+
+
+class _EmbeddingFailed(Exception):
+    """Marks a failure inside the embedder, so it is reported as such."""
+
+
+def get_search_connection() -> Iterator[psycopg.Connection]:
+    """Provide a read-only database connection for one request, then close it.
+
+    Used through ``Depends`` so tests can replace it. A connection per request
+    is simple and survives proxy restarts; the handshake costs little next to
+    embedding the query.
+    """
+    try:
+        connection = retrieval.connect()
+    except psycopg.Error as error:
+        logger.warning("Search database connection failed: %s", error)
+        raise HTTPException(503, "documentation database unavailable") from error
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def get_embedder() -> retrieval.Embedder:
+    """Provide the query embedder (Vertex AI); replaced by a fake in tests."""
+    return retrieval.embed_query
+
+
+@app.post("/search")
+def search_docs(
+    request: SearchRequest,
+    connection: psycopg.Connection = Depends(get_search_connection),
+    embed: retrieval.Embedder = Depends(get_embedder),
+) -> SearchResponse:
+    """Hybrid (vector + keyword) search over the ingested documentation.
+
+    Returns the most relevant chunks, best first, each with the citation
+    fields needed to point at its source (see ``retrieval.SearchResult``).
+    A plain ``def``: the database and Vertex AI clients block, so FastAPI runs
+    this in a worker thread and other requests are not held up.
+
+    Error details are logged here but not returned, so callers never see
+    internal hostnames or credentials problems.
+    """
+
+    def guarded_embed(text: str):
+        try:
+            return embed(text)
+        except Exception as error:
+            raise _EmbeddingFailed from error
+
+    try:
+        results = retrieval.search(
+            request.query,
+            connection=connection,
+            embed=guarded_embed,
+            provider=request.provider,
+            source_type=request.source_type,
+            limit=request.limit,
+        )
+    except ValueError as error:
+        # Input Pydantic cannot catch, such as a query of only spaces.
+        raise HTTPException(422, str(error)) from error
+    except _EmbeddingFailed as error:
+        logger.exception("Query embedding failed")
+        raise HTTPException(503, "query embedding unavailable") from error
+    except psycopg.Error as error:
+        logger.exception("Search query failed")
+        raise HTTPException(503, "documentation database unavailable") from error
+    return SearchResponse(query=request.query, results=results)
 
 
 def _repo_dir(repo_id: str) -> Path:

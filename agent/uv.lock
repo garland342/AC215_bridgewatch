@@ -75,10 +75,12 @@ source = { editable = "." }
 dependencies = [
     { name = "google-adk" },
     { name = "google-genai" },
+    { name = "httpx" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "jsonschema" },
     { name = "pytest" },
 ]
 
@@ -86,10 +88,14 @@ dev = [
 requires-dist = [
     { name = "google-adk", specifier = ">=1.17.0" },
     { name = "google-genai", specifier = ">=1.30.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+dev = [
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "pytest", specifier = ">=9.1.1" },
+]
 
 [[package]]
 name = "certifi"

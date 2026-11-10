@@ -17,3 +17,22 @@ REPO_STORAGE_DIR = Path(os.getenv("REPO_STORAGE_DIR", "/data/repos"))
 # Monitor report volume is mounted read-only in the RAG container.
 MONITOR_DATA_DIR = Path(os.getenv("MONITOR_DATA_DIR", "/data/monitor"))
 SECURITY_REPORT_MAX_AGE_SECONDS = 900
+
+# Documentation search (bridgewatch_rag.retrieval). TENANT_ID matches the
+# ingestion scripts.
+#
+# SEARCH_COLLECTIONS lists the document collections searched by default. A
+# "collection" is a value of the documents.repo_id column, which ingest.py
+# sets with --repo-id. Despite the column's name, these are NOT uploaded
+# repositories (the 32-hex repo_id of POST /repos is a separate concept);
+# they label groups of ingested documentation:
+#   - "bridgewatch" (REPO_ID): the hand-curated docs in docs/sources.json;
+#   - "upstream-monitor": the documents the upstream monitor's manifests list.
+TENANT_ID = os.getenv("TENANT_ID", "local-demo")
+SEARCH_COLLECTIONS = tuple(
+    collection.strip()
+    for collection in os.getenv(
+        "SEARCH_COLLECTIONS", f"{os.getenv('REPO_ID', 'bridgewatch')},upstream-monitor"
+    ).split(",")
+    if collection.strip()
+)

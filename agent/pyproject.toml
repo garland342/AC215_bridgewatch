@@ -7,14 +7,18 @@ requires-python = ">=3.12"
 dependencies = [
     "google-adk>=1.17.0",
     "google-genai>=1.30.0",
+    "httpx>=0.28.1",
 ]
 
 [project.scripts]
 bridgewatch-agent-smoke = "bridgewatch_agent.smoke_test:main"
 bridgewatch-agent-volume-inspection = "bridgewatch_agent.volume_inspection_smoke_test:main"
+bridgewatch-agent-retrieval-smoke = "bridgewatch_agent.retrieval_smoke_test:main"
+bridgewatch-agent-handle-event = "bridgewatch_agent.handle_event:main"
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26.0",
     "pytest>=9.1.1",
 ]
 

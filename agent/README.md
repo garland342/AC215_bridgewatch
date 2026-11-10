@@ -36,35 +36,50 @@ agents.
 
 ### Monitor input
 
-The monitor already defines a stable `ChangeEvent` shape in
-`monitor/src/bridgewatch_monitor/models.py`. The agent should consume its
-serialized fields without modifying the monitor. Relevant fields include:
+The monitor hands the agent one upstream change at a time as a **change event
+envelope**, defined in [`../contracts/`](../contracts/README.md)
+(`change_event.v1.schema.json`): the `ChangeEvent` exactly as the monitor
+recorded it, plus the document versions it produced, pinned to upstream
+commits, as evidence. `src/bridgewatch_agent/events.py` validates it with
+Pydantic models that mirror the schema (unknown properties are ignored; any
+`contract_version` other than `"1"` is rejected) and turns it into the agent's
+first message. Third-party text from the change (release names, commit
+messages, document titles) is placed in a delimited block the message calls
+data, so it cannot pose as instructions.
 
-- upstream integration and source kind;
-- repository and watched path;
-- change reference, title, timestamp, and URL;
-- deterministic event ID for reproducibility.
+```bash
+bridgewatch-monitor envelope <event_id> | bridgewatch-agent-handle-event -
+bridgewatch-agent-handle-event envelope.json --print-prompt   # show the task; no Gemini call
+```
+
+`bridgewatch-agent-handle-event` refuses backfilled events, skips prereleases
+unless `--allow-prerelease`, and needs `BRIDGEWATCH_WORKSPACE_ROOT` (the
+repository to investigate). It prints the agent's report to stdout and the
+tools it used to stderr; exit 0 means handled or skipped, 1 a failed agent
+run, 2 invalid input. The report is free text for now (see "Structured
+result"). Which repositories an event affects is not decided yet: whoever
+runs the command chooses the workspace.
 
 ### RAG retrieval
 
-The existing RAG corpus and pgvector implementation remain the source of truth
-for documentation retrieval. The agent will use a retrieval adapter with a
-version-aware interface such as:
+The RAG corpus and pgvector database remain the source of truth for
+documentation. The agent's `search_documentation` tool
+(`src/bridgewatch_agent/tools/retrieval.py`) sends `POST {BRIDGEWATCH_RAG_URL}/search`
+to the RAG service; the agent holds no database credentials. It is always
+registered, since it needs no repository workspace:
 
 ```python
-search_documentation(
-    query: str,
-    *,
-    provider: str | None = None,
-    api_version: str | None = None,
-    sdk_version: str | None = None,
-    source_type: str | None = None,
-)
+search_documentation(query: str, provider: str = "", max_results: int = 5) -> dict
 ```
 
-The current RAG service exposes health and repository-upload endpoints, but no
-HTTP search endpoint. The adapter must not duplicate the vector database. The
-transport will be finalized with the RAG owner; an HTTP endpoint is preferred.
+The tool always searches external documentation, returns at most 10 passages
+(each capped at 6,000 characters) with citation fields (`title`, `provider`,
+`source_uri`, `commit_sha`, `committed_at`, `sdk_version`, `api_version`), and
+drops ranking diagnostics the model does not need. Failures come back as
+`{"error": ...}` dicts. There is no version parameter: versions appear in chunk
+text (e.g. `Section: Changelog > 3.34.0 > Features`), not per-chunk metadata,
+so the query should name the version and the RAG service's keyword matching
+finds it.
 
 ### Repository workspace
 
@@ -97,7 +112,7 @@ agent/
 │   └── tools/
 │       ├── __init__.py
 │       ├── repository.py
-│       ├── retrieval.py
+│       ├── retrieval.py      (implemented: search_documentation)
 │       ├── web.py
 │       └── execution.py
 ├── tests/
@@ -115,7 +130,8 @@ shows that fewer modules are clearer.
    course GCP project.
 3. Implement and test read-only repository inspection tools.
 4. Add narrowly scoped patching and diff reporting.
-5. Connect the RAG adapter after its service interface is agreed.
+5. Connect the RAG adapter after its service interface is agreed. (Done:
+   `search_documentation` → `POST /search`.)
 6. Add authoritative web-search fallback with untrusted-content handling.
 7. Connect bounded isolated test execution and failure feedback.
 8. Demonstrate one end-to-end API or SDK migration.
@@ -224,3 +240,61 @@ and that the final response contains expected repository evidence.
 
 The agent service does not write to `repo-data`, expose a port, or start a
 FastAPI server.
+
+### Gemini answering from retrieved documentation
+
+Start the RAG API with search enabled (root README, `compose.search.yaml`),
+then:
+
+```bash
+docker compose --profile agent run --rm --no-deps \
+  -e BRIDGEWATCH_AGENT_MODEL=gemini-3.5-flash -e GOOGLE_CLOUD_LOCATION=global \
+  -v "$BRIDGEWATCH_ADC_FILE:/run/adc/application_default_credentials.json:ro" \
+  agent bridgewatch-agent-retrieval-smoke
+```
+
+It asks what changed in openai-python 3.34.0 and passes only if Gemini called
+`search_documentation`, received passages, and cited one of their
+commit-pinned `source_uri`s. Compose may warn about an orphan `sql-proxy`
+container because this command omits the overlay file; do not pass
+`--remove-orphans`, which would stop the proxy.
+
+The model and location overrides are needed because the configured default,
+`gemini-2.5-flash`, is no longer offered: it returned 404 NOT_FOUND for the team
+project in every location tested on 2026-11-02 (seven US regions, `us`, `eu`,
+`global`). `gemini-3.5-flash` works; the commands here use it with
+`GOOGLE_CLOUD_LOCATION=global`.
+
+#### Model location and 429 errors
+
+`GOOGLE_CLOUD_LOCATION` (read by the `google-genai` client that ADK uses) picks
+where Vertex AI serves the model:
+
+| Location | `gemini-3.5-flash` (tested 2026-11-02) |
+| --- | --- |
+| Single regions: `us-east1`, `us-east4`, `us-east5`, `us-south1`, `us-central1`, `us-west1`, `us-west4` | 404, not offered |
+| `us` (US multi-region: any US data center, processing stays in the US) | works |
+| `eu` (EU multi-region) | works |
+| `global` (any region with capacity, worldwide) | works |
+
+Both `global` and the multi-regions are shared capacity. During agent runs on
+`global`, 3 of 5 first attempts failed with `429 RESOURCE_EXHAUSTED` (every
+retry a minute later succeeded), and `bridgewatch-agent-handle-event` then
+exits 1. A later burst test (3 rounds of 10 concurrent one-line requests to
+each of `us` and `global`) got no 429s on either, so it could not tell them
+apart: limits may count tokens per minute, which large agent prompts reach and
+tiny test requests do not, and busy periods come and go.
+
+Suggested (not decided yet):
+
+1. Model `gemini-3.5-flash` with location `us`: it works and keeps processing
+   in the US; no reliability difference from `global` was measured.
+2. Retry model calls with backoff in the agent's model configuration,
+   whatever the location, so a busy signal becomes a short delay instead of a
+   failed run.
+3. Reserved capacity (Vertex AI provisioned throughput) only if 429s persist;
+   likely overkill here.
+
+Note that `config.py` reads `GCP_REGION` into `AgentConfig.region`, but nothing
+passes it to ADK; the location actually used is `GOOGLE_CLOUD_LOCATION`.
+`GCP_REGION` (`us-east1`) is the RAG service's embedding and Cloud SQL region.
