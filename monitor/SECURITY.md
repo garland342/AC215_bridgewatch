@@ -149,6 +149,42 @@ docker compose exec security-monitor bridgewatch-monitor security-status --repo-
 docker compose exec security-monitor bridgewatch-monitor security-events --after 0
 ```
 
+`security-check`, `security-watch`, and `security-status` now print a readable
+report by default. Add `--format json` for the versioned frontend contract, or
+`--format raw` for the original machine output. `security-events` remains the
+unchanged scheduler outbox. These choices do not change scan policy or exit codes.
+
+For an already-completed CLI scan, no new scan is needed to format it:
+
+```bash
+docker compose build security-monitor
+docker compose run --rm security-monitor security-status --repo-id bridgewatch
+docker compose run --rm security-monitor security-status --repo-id bridgewatch --format json
+```
+
+The display report groups the same advisory/package/version across lockfiles.
+For example, the same `certifi` advisory in `monitor/uv.lock` and `rag/uv.lock`
+appears as **one finding with two locations**. Both locations remain visible.
+The raw scan/outbox still preserves each occurrence. Uncertain applicability
+is shown as `needs_review`, with an action to confirm applicability. Reported
+fixed versions are not automatically recommended upgrades.
+
+The monitor persists this display projection atomically with its latest-run
+metadata, alongside the raw snapshots. Opening `security-status` upgrades older
+saved data to the display contract without fetching feeds. The RAG API reads
+the projection from its existing read-only monitor volume:
+
+```text
+GET /security/reports
+GET /security/reports/{repo_id}
+```
+
+Through the dashboard proxy, use `/api/security/reports`. Build/recreate the
+RAG service to expose the new endpoints (`docker compose up --build -d rag`).
+The frontend contract and rendering guidance are in
+[the backend API documentation](../docs/internal/backend-api.md), with TypeScript
+types in `dashboard/src/types/security.ts`. No monitoring page is wired yet.
+
 The outbox returns at most 1,000 events with a `next_after` cursor. The future
 scheduler should persist that cursor **after** accepting the jobs, deduplicate
 by `event_id`, and keep reading until caught up. For each finding with
@@ -176,7 +212,10 @@ Slack/email/paging delivery is not configured.
 
 ## Upgrade waiting and validation gate
 
-Export current installed and candidate scans using `security-status --repo-id`.
+Export current installed and candidate scans using
+`security-status --repo-id REPO_ID --format raw`. The display JSON is not an
+upgrade-gate input: it intentionally omits the full dependency inventory and
+groups duplicate locations.
 Scan the candidate in a **separate data directory**, using the same repository
 ID. Both reports must be complete and fresh, and the candidate must have no
 unresolved findings. Supported fixed versions in findings are candidates for

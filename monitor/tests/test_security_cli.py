@@ -35,17 +35,17 @@ def test_status_detects_stopped_worker(tmp_path, capsys):
     store = SecurityStore(tmp_path)
     store.put("last_run", {"complete": True, "checked_at": old})
     store.close()
-    assert cli.main(["security-status", "--data-dir", str(tmp_path)]) == 1
+    assert cli.main(["security-status", "--data-dir", str(tmp_path), "--format", "raw"]) == 1
     assert json.loads(capsys.readouterr().out)["stale"] is True
 
 
 def test_status_invalidates_repo_after_worker_failure(tmp_path, capsys):
     now = datetime.now(timezone.utc).isoformat()
     store = SecurityStore(tmp_path)
-    store.put("scan:example", {"complete": True, "checked_at": now})
+    store.put("scan:example", {"repo_id": "example", "complete": True, "checked_at": now})
     store.put("last_run", {"complete": False, "checked_at": now})
     store.close()
-    assert cli.main(["security-status", "--repo-id", "example", "--data-dir", str(tmp_path)]) == 1
+    assert cli.main(["security-status", "--repo-id", "example", "--data-dir", str(tmp_path), "--format", "raw"]) == 1
     assert json.loads(capsys.readouterr().out)["complete"] is False
 
 

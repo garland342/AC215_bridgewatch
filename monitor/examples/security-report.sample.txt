@@ -1,0 +1,15 @@
+Security monitoring | COMPLETE
+Last scan: 2026-11-10T12:00:00+00:00
+Sources: OSV: ok
+
+Repository: demo | COMPLETE
+Findings: 1 unique | Dependency locations: 2
+Emergency: 1 | Expedite: 0 | Investigate: 0 | Review: 0
+
+[EMERGENCY] example-package 1.0 (PyPI)
+  GHSA-example | Severity: critical | Applicability: affected
+  Locations: monitor/uv.lock, rag/uv.lock
+  Reported fixes: 1.1
+  Next: Test a reported fixed version
+
+Reported fixes require validation. No packages were changed.

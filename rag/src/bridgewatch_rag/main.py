@@ -5,9 +5,10 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 
 from bridgewatch_rag import config
+from bridgewatch_rag.security_reports import read_reports
 
 app = FastAPI(title="Bridgewatch RAG")
 
@@ -19,6 +20,20 @@ MAX_LISTED_FILES = 1000
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "rag"}
+
+
+@app.get("/security/reports")
+def security_reports(response: Response) -> dict:
+    """Display reports for all scanned repositories, including CLI scan IDs."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_reports()
+
+
+@app.get("/security/reports/{repo_id}")
+def security_report(repo_id: str, response: Response) -> dict:
+    """Use the repository ID from an upload or a --repo ID=PATH scan."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_reports(repo_id)
 
 
 @app.post("/repos")

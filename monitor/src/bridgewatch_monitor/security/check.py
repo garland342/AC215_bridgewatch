@@ -56,6 +56,7 @@ def observation(source: str, dep: Dependency, record: dict, *, advisory_id: str,
                 affected: bool | None = True, fixed: list | None = None, urgent: bool = False,
                 references: list | None = None, modified: str | None = None) -> dict:
     return {"source": source, "dependency": asdict(dep), "advisory_id": advisory_id,
+            "title": record.get("summary") or record.get("title") or record.get("containers", {}).get("cna", {}).get("title"),
             "aliases": sorted(set([advisory_id, *aliases])), "affected": affected,
             "severity": severity(record), "fixed_versions": sorted(set(fixed or [])),
             "urgent": urgent, "references": sorted(set(references or [])),

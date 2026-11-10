@@ -35,6 +35,9 @@ class SecurityStore:
                 event_id TEXT UNIQUE NOT NULL, repo_id TEXT NOT NULL, detected_at TEXT NOT NULL,
                 kind TEXT NOT NULL, payload TEXT NOT NULL);
         """)
+        # Upgrade existing saved scans without repeating network checks.
+        if self.get("security_report") is None and self.get("last_run") is not None:
+            self.put("last_run", self.get("last_run"))
 
     def close(self):
         self.db.close()
@@ -46,6 +49,11 @@ class SecurityStore:
     def put(self, key: str, value):
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (key, json.dumps(value)))
+            if key == "last_run":
+                from bridgewatch_monitor.security.report import report_snapshot
+                report = report_snapshot(self.scans(), value)
+                self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)",
+                                ("security_report", json.dumps(report)))
 
     def put_cve(self, record: dict, identities: list[str]):
         self.put_cves([(record, identities)])

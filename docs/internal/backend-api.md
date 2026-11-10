@@ -38,3 +38,75 @@ container.
 Returns one repository's summary plus files: the extracted files under src,
 each with a relative path and size. At most 1000 files are listed; truncated
 is true when more exist. Unknown or malformed IDs return 404.
+
+## GET /security/reports
+
+Returns the latest saved security display reports, using `schema_version: 1`.
+The dashboard can fetch `/api/security/reports` through the existing proxy.
+This reads `MONITOR_DATA_DIR/security.sqlite3` (default `/data/monitor`) in
+read-only mode; it does not start scans or query vulnerability services.
+
+The monitor writes the display projection after scans. For existing data from
+before this feature, run `security-status` using the updated monitor image
+once to generate it without re-scanning.
+
+| Field | Frontend use |
+| --- | --- |
+| `status` | Coverage banner: `not_scanned`, `complete`, `incomplete`, or `stale`. A complete scan may still have emergency findings. |
+| `checked_at`, `generated_at`, `freshness` | Last scan timestamp, response timestamp, and freshness expiry. Freshness is recomputed on every request (15-minute limit). |
+| `scan_complete` | Historical scan completion; use `status` for current coverage. |
+| `feeds[]` | Source badges with `status`, `last_success_at`, and any `error`. An `ok` badge describes the last source check; the global stale banner still applies. |
+| `errors[]` | Current worker/source coverage problems, not historical events. |
+| `repositories[]` | Repository reports, including manually assigned CLI IDs. |
+
+Each repository contains `repo_id`, `checked_at`, `status`, `scan_complete`,
+`errors`, inventory counts, a `summary`, and sorted `findings`. Its status can
+also be `inactive` when it was not included in the latest worker run.
+
+`summary.findings`, `summary.by_priority`, and `summary.by_severity` count
+unique advisory/package/version combinations within that repository.
+`summary.finding_occurrences` counts their lockfile locations. Thus the same
+emergency advisory in two lockfiles counts as one emergency finding and two
+occurrences. `summary.known_exploited` counts findings with KEV evidence.
+
+Each finding contains:
+
+- Stable `id`, `advisory_id`, `aliases`, and `title`.
+- `package`: ecosystem, name, and `installed_version`.
+- `severity` and `priority` (`emergency`, `expedite`, `investigate`, `review`).
+- `applicability`: `affected` or `needs_review`. An investigation is not a
+  confirmed vulnerable installation.
+- `known_exploited`, all `locations`, and `occurrence_count`.
+- `reported_fixed_versions`: advisory-provided candidates that require validation.
+- `action`: code, display label, waiting-period bypass, required validation,
+  and `automatic_update: false`.
+- Compact `sources` provenance and deduplicated HTTP(S) `references` for an
+  expandable detail panel. Render source/advisory content as text, not raw HTML.
+
+Findings are ordered by priority, severity, package, advisory ID, and version.
+Use `id` as the UI key. A useful layout is a coverage banner, priority-count
+cards, source badges, and a findings table with package/version, severity,
+applicability, locations, and next action. Keep reference links in row details.
+
+The full TypeScript contract is in
+[`dashboard/src/types/security.ts`](../../dashboard/src/types/security.ts).
+See a complete [synthetic JSON response](../../monitor/examples/security-report.sample.json)
+and its [readable CLI equivalent](../../monitor/examples/security-report.sample.txt).
+The display contract deliberately excludes event histories, raw advisory
+payloads, and upgrade-gate inputs. Use `security-events` for event consumers
+and `security-status --format raw` for the upgrade gate.
+
+With no saved scan, the endpoint returns 200 with `status: "not_scanned"` and
+an empty repository list. This is not a successful scan with zero findings.
+Unreadable, corrupt, unsupported, or legacy unprojected report storage returns
+503. Responses use `Cache-Control: no-store`; polling the API only refreshes
+the saved report and does not schedule work.
+
+## GET /security/reports/{repo_id}
+
+Returns the same envelope with only the requested repository. Accepts both
+uploaded UUID IDs and CLI IDs such as `bridgewatch`; lookup uses a parameterized
+database query/projection filter, never a repository-ID-derived filesystem path.
+Returns 404 if no scan is recorded for that ID, including a newly uploaded
+repository awaiting its first security scan. The frontend should show a pending
+state until the fixed security worker discovers it.
