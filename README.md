@@ -15,6 +15,12 @@ approved RAG evaluation in place of model training for this project. See the
 and the evidence checklist. Execution results are recorded separately from
 configuration so a dry run is never represented as a successful cloud run.
 
+The [selected execution evidence](docs/evidence/milestone3/README.md) includes
+successful DVC experiments, the managed pipeline, the deployed API response,
+and production logging. The authenticated service is
+`https://bridgewatch-rag-730570661910.us-east1.run.app`;
+use the runbook's token-authenticated example to call it.
+
 ```text
                          ┌───────────── compose.yaml (app stack) ─────────────┐
  browser ──▶ dashboard ──/api/*──▶ rag API ──▶ repo-data volume (/data/repos) │

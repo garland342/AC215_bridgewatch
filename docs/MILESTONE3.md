@@ -1,9 +1,14 @@
 # Milestone 3: tracked RAG evaluation and deployment
 
-The TF approved RAG evaluation as the equivalent of model training for this
+We used RAG evaluation as the equivalent of model training for this
 project. This workflow evaluates retrieval quality using frozen inputs; it does
 not claim to train the hosted embedding or Gemini models. The API serves the
 same retrieval implementation evaluated here.
+
+Selected runs, actual screenshots, deployed responses and limitations are in
+[the evidence folder](evidence/milestone3/README.md). The live authenticated API
+is `https://bridgewatch-rag-730570661910.us-east1.run.app`. The successful managed
+run is [m3-20261109-integration-2](https://console.cloud.google.com/vertex-ai/locations/us-east1/pipelines/runs/m3-20261109-integration-2?project=bridgewatch-511901).
 
 ## Changes since Milestone 2
 
@@ -135,6 +140,7 @@ export PROJECT=bridgewatch-511901
 export REGION=us-east1
 export DOCS_BUCKET=bridgewatch-511901-bridgewatch-docs
 export SQL_CONNECTION=bridgewatch-511901:us-east1:bridgewatch-pg
+export SERVICE_URL=https://bridgewatch-rag-730570661910.us-east1.run.app
 export SOURCE_COMMIT="$(git rev-parse HEAD)"
 export EVAL_IMAGE="$REGION-docker.pkg.dev/$PROJECT/bridgewatch/evaluation:m3"
 export API_IMAGE="$REGION-docker.pkg.dev/$PROJECT/bridgewatch/rag:m3"
@@ -173,6 +179,8 @@ Use the archive SHA printed by this command as `DATASET_SHA256`. Resolve image
 tags to immutable Artifact Registry `@sha256:...` references before submission
 or deployment. Resolve secrets to numbered versions rather than `latest`.
 Set `EVAL_IMAGE_DIGEST`, `API_IMAGE_DIGEST`, and `DATASET_SHA256` accordingly.
+The exact selected deployment values are also recorded in
+[`deploy/milestone3.json`](../deploy/milestone3.json).
 
 ```bash
 export EVAL_IMAGE_DIGEST="$(gcloud artifacts docker images describe "$EVAL_IMAGE" --format='value(image_summary.fully_qualified_digest)')"
@@ -203,6 +211,22 @@ and the output report's `success` before accepting the run. The selected serving
 collection must be the one evaluated. Use a fresh collection for changed inputs
 or ingestion code. For private-only SQL instances, configure the pipeline's
 network option as well as its SQL credentials.
+
+Inspect and collect a completed run without relying on a console screenshot:
+
+```bash
+uv run --project rag --all-groups --locked python -m pipelines.manage status \
+  --resource projects/730570661910/locations/us-east1/pipelineJobs/m3-20261109-integration-2 \
+  --output artifacts/milestone3/pipeline-status.json \
+  --collect artifacts/milestone3/managed-report
+```
+
+The command only accepts a successful evaluator bundle as success evidence.
+On a newly enabled project, the Vertex managed service agent also needs image
+read access to the Artifact Registry repository. `deploy.manage setup` grants
+that access to existing Vertex service agents; rerun setup if a service agent
+is created by the first submission. The Cloud Resource Manager API is required
+by the SDK's bucket-ownership verification and is included in setup/preflight.
 
 ## Cloud Run deployment and API access
 
@@ -243,6 +267,16 @@ response without saving the token. `GET /health` checks only the process;
 `GET /version` identifies code/corpus/model settings. The successful `/search`
 request is the proof of database and model integration. See
 [backend-api.md](internal/backend-api.md) for the request/response contract.
+
+Run the deployed validation, authentication, scope and concurrency checks:
+
+```bash
+uv run --project rag --all-groups --locked python -m deploy.verify \
+  --url "$SERVICE_URL" --corpus-sha256 "$CORPUS_SHA256"
+```
+
+The selected run passed all 17 checks. This is a small functional concurrency
+check rather than a load benchmark.
 
 ## Production monitoring
 

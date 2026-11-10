@@ -1,0 +1,279 @@
+<!doctype html><meta charset='utf-8'><title>Bridgewatch retrieval evaluation</title><style>body{font:16px system-ui;max-width:1100px;margin:3rem auto}pre{white-space:pre-wrap}td,th{padding:.5rem;text-align:left}table{border-collapse:collapse}tr{border-bottom:1px solid #ddd}</style><h1>Bridgewatch retrieval evaluation</h1><p>Run: m3-20261109-integration-2. Success: True.</p><p>Hit@1/@5, MRR and evidence recall score answerable queries only. MRR is truncated at the configured retrieval limit. Evidence recall is the mean fraction of evidence items found in the first five chunks. Unanswerable queries are reported separately; retrieval has no abstention threshold. Retrieval timings exclude embedding time; paired modes reuse the identical query vector.</p><h2>Metrics</h2><pre>{
+  &quot;vector&quot;: {
+    &quot;query_count&quot;: 26,
+    &quot;answerable_count&quot;: 22,
+    &quot;unanswerable_count&quot;: 4,
+    &quot;unanswerable_results_returned&quot;: 4,
+    &quot;hit_at_1&quot;: 0.8636363636363636,
+    &quot;hit_at_5&quot;: 1.0,
+    &quot;mrr&quot;: 0.9318181818181818,
+    &quot;evidence_recall_at_5&quot;: 1.0,
+    &quot;retrieval_seconds_mean&quot;: 0.0031010053846172855
+  },
+  &quot;hybrid&quot;: {
+    &quot;query_count&quot;: 26,
+    &quot;answerable_count&quot;: 22,
+    &quot;unanswerable_count&quot;: 4,
+    &quot;unanswerable_results_returned&quot;: 4,
+    &quot;hit_at_1&quot;: 0.8181818181818182,
+    &quot;hit_at_5&quot;: 1.0,
+    &quot;mrr&quot;: 0.9090909090909091,
+    &quot;evidence_recall_at_5&quot;: 1.0,
+    &quot;retrieval_seconds_mean&quot;: 0.004040817769230478
+  },
+  &quot;embedding_calls&quot;: 26,
+  &quot;embedding_seconds&quot;: 6.358173408000198
+}</pre><h2>Per-query results</h2><table><tr><th>Query</th><th>Mode</th><th>Evidence first ranks</th><th>Retrieval seconds</th></tr><tr><td>test-01</td><td>vector</td><td>[1]</td><td>0.004647182999974575</td></tr><tr><td>test-01</td><td>hybrid</td><td>[1]</td><td>0.008273883000015303</td></tr><tr><td>test-02</td><td>hybrid</td><td>[1]</td><td>0.004648198999973374</td></tr><tr><td>test-02</td><td>vector</td><td>[1]</td><td>0.0031205409999870426</td></tr><tr><td>test-03</td><td>vector</td><td>[1]</td><td>0.003386696999996275</td></tr><tr><td>test-03</td><td>hybrid</td><td>[1]</td><td>0.004494653999984166</td></tr><tr><td>test-04</td><td>hybrid</td><td>[1]</td><td>0.00450602300003311</td></tr><tr><td>test-04</td><td>vector</td><td>[1]</td><td>0.0030669249999846215</td></tr><tr><td>test-05</td><td>vector</td><td>[1]</td><td>0.003651844000046367</td></tr><tr><td>test-05</td><td>hybrid</td><td>[1]</td><td>0.006115466999972341</td></tr><tr><td>test-06</td><td>hybrid</td><td>[1]</td><td>0.006167119999986426</td></tr><tr><td>test-06</td><td>vector</td><td>[1]</td><td>0.004160157999990588</td></tr><tr><td>test-07</td><td>vector</td><td>[1]</td><td>0.0032715500000222164</td></tr><tr><td>test-07</td><td>hybrid</td><td>[1]</td><td>0.0059269980000067335</td></tr><tr><td>test-08</td><td>hybrid</td><td>[2]</td><td>0.005256913000039276</td></tr><tr><td>test-08</td><td>vector</td><td>[2]</td><td>0.0065019680000091284</td></tr><tr><td>test-09</td><td>vector</td><td>[2]</td><td>0.0035515419999683218</td></tr><tr><td>test-09</td><td>hybrid</td><td>[2]</td><td>0.004591349999998329</td></tr><tr><td>test-10</td><td>hybrid</td><td>[2]</td><td>0.0045633669999460835</td></tr><tr><td>test-10</td><td>vector</td><td>[2]</td><td>0.0030446349999806444</td></tr><tr><td>test-11</td><td>vector</td><td>[1]</td><td>0.0036769300000401017</td></tr><tr><td>test-11</td><td>hybrid</td><td>[1]</td><td>0.0040238330000192946</td></tr><tr><td>test-12</td><td>hybrid</td><td>[1]</td><td>0.00322844800001576</td></tr><tr><td>test-12</td><td>vector</td><td>[1]</td><td>0.0028506779999588616</td></tr><tr><td>test-13</td><td>vector</td><td>[1]</td><td>0.0026217210000254454</td></tr><tr><td>test-13</td><td>hybrid</td><td>[1]</td><td>0.0025833610000063345</td></tr><tr><td>test-14</td><td>hybrid</td><td>[2]</td><td>0.0029215700000122524</td></tr><tr><td>test-14</td><td>vector</td><td>[1]</td><td>0.002104273000043122</td></tr><tr><td>test-15</td><td>vector</td><td>[1]</td><td>0.0031839829999853464</td></tr><tr><td>test-15</td><td>hybrid</td><td>[1]</td><td>0.004719879999981913</td></tr><tr><td>test-16</td><td>hybrid</td><td>[1]</td><td>0.0030115690000229733</td></tr><tr><td>test-16</td><td>vector</td><td>[1]</td><td>0.0024268390000088402</td></tr><tr><td>test-17</td><td>vector</td><td>[1]</td><td>0.002580120999994051</td></tr><tr><td>test-17</td><td>hybrid</td><td>[1]</td><td>0.0028589959999862913</td></tr><tr><td>test-18</td><td>hybrid</td><td>[1]</td><td>0.0031305470000120295</td></tr><tr><td>test-18</td><td>vector</td><td>[1]</td><td>0.002317032999997082</td></tr><tr><td>test-19</td><td>vector</td><td>[1]</td><td>0.0025251670000443482</td></tr><tr><td>test-19</td><td>hybrid</td><td>[1]</td><td>0.00272960500001318</td></tr><tr><td>test-20</td><td>hybrid</td><td>[1]</td><td>0.0030014259999688875</td></tr><tr><td>test-20</td><td>vector</td><td>[1]</td><td>0.0021716370000035568</td></tr><tr><td>test-21</td><td>vector</td><td>[1]</td><td>0.0033053489999588237</td></tr><tr><td>test-21</td><td>hybrid</td><td>[1]</td><td>0.0031862550000028023</td></tr><tr><td>test-22</td><td>hybrid</td><td>[1]</td><td>0.002989623000019037</td></tr><tr><td>test-22</td><td>vector</td><td>[1]</td><td>0.0023190640000052554</td></tr><tr><td>out-of-corpus-01</td><td>vector</td><td>[]</td><td>0.0033141260000206785</td></tr><tr><td>out-of-corpus-01</td><td>hybrid</td><td>[]</td><td>0.003698473999975249</td></tr><tr><td>out-of-corpus-02</td><td>hybrid</td><td>[]</td><td>0.0029922049999981937</td></tr><tr><td>out-of-corpus-02</td><td>vector</td><td>[]</td><td>0.002189193000049272</td></tr><tr><td>out-of-corpus-03</td><td>vector</td><td>[]</td><td>0.002433317999987139</td></tr><tr><td>out-of-corpus-03</td><td>hybrid</td><td>[]</td><td>0.002465779999965889</td></tr><tr><td>out-of-corpus-04</td><td>hybrid</td><td>[]</td><td>0.0029757160000372096</td></tr><tr><td>out-of-corpus-04</td><td>vector</td><td>[]</td><td>0.002203664999967714</td></tr></table><h2>Run provenance</h2><pre>{
+  &quot;schema_version&quot;: 1,
+  &quot;run_id&quot;: &quot;m3-20261109-integration-2&quot;,
+  &quot;success&quot;: true,
+  &quot;started_at&quot;: &quot;2026-11-10T02:03:38.708976+00:00&quot;,
+  &quot;split&quot;: &quot;test&quot;,
+  &quot;modes&quot;: [
+    &quot;vector&quot;,
+    &quot;hybrid&quot;
+  ],
+  &quot;collections&quot;: [
+    &quot;m3-serving-v1&quot;
+  ],
+  &quot;tenant_id&quot;: &quot;local-demo&quot;,
+  &quot;embedding_model&quot;: &quot;gemini-embedding-001&quot;,
+  &quot;embedding_dimensions&quot;: 768,
+  &quot;embedding_region&quot;: &quot;us-east1&quot;,
+  &quot;gcp_project&quot;: &quot;bridgewatch-511901&quot;,
+  &quot;ranking&quot;: {
+    &quot;limit&quot;: 5,
+    &quot;candidates&quot;: 50,
+    &quot;rrf_k&quot;: 60
+  },
+  &quot;tracking_enabled&quot;: true,
+  &quot;embedding_calls&quot;: 26,
+  &quot;embedding_seconds&quot;: 6.358173408000198,
+  &quot;timing_policy&quot;: &quot;embedding measured once per unique query; modes rotate execution order by query; retrieval excludes embedding&quot;,
+  &quot;execution_order&quot;: [
+    {
+      &quot;id&quot;: &quot;test-01&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-02&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-03&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-04&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-05&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-06&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-07&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-08&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-09&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-10&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-11&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-12&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-13&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-14&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-15&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-16&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-17&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-18&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-19&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-20&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-21&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-22&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-01&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-02&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-03&quot;,
+      &quot;modes&quot;: [
+        &quot;vector&quot;,
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-04&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;,
+        &quot;vector&quot;
+      ]
+    }
+  ],
+  &quot;source_commit&quot;: &quot;b32d6d2403ae316b30cc3bdaff90d0105469e674&quot;,
+  &quot;code_sha256&quot;: &quot;5c1777fd009e927e063985340095de55b8dcce146a49af4673d1446b56c30507&quot;,
+  &quot;corpus_sha256&quot;: &quot;2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa&quot;,
+  &quot;queries_sha256&quot;: &quot;a6745c7587363aabd263da0635248a0700783a7d43d9bd99fc0b904430daa45e&quot;,
+  &quot;corpus_documents&quot;: 4,
+  &quot;query_count&quot;: 26,
+  &quot;database_corpus&quot;: [
+    {
+      &quot;id&quot;: &quot;f292d39fea31bab8460e69f338a1476aae26a9f4e75a90c1d5d26c5ef12ac49d&quot;,
+      &quot;source_uri&quot;: &quot;docs/internal/architecture.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-serving-v1&quot;,
+      &quot;content_hash&quot;: &quot;bfbc89f307ae765c8a9690a452322ba9b78bd7a6fdd690ec62410fd1e1a7f790&quot;,
+      &quot;chunks&quot;: 6
+    },
+    {
+      &quot;id&quot;: &quot;aeac016381f0b454ddd869c2050f97e6da48867b597b0ec3f1d9e29f7f1c20ce&quot;,
+      &quot;source_uri&quot;: &quot;docs/internal/backend-api.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-serving-v1&quot;,
+      &quot;content_hash&quot;: &quot;3305d2e6d4960aecc01bc9e24b7e06cd6892cd863212eeb351771ef190d238da&quot;,
+      &quot;chunks&quot;: 5
+    },
+    {
+      &quot;id&quot;: &quot;6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053&quot;,
+      &quot;source_uri&quot;: &quot;https://docs.stripe.com/api/customers/create.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-serving-v1&quot;,
+      &quot;content_hash&quot;: &quot;b3af9317e4b832002548c31a63575c1fc9ee494a3dfabacc738e49ca36c09b5b&quot;,
+      &quot;chunks&quot;: 6
+    },
+    {
+      &quot;id&quot;: &quot;20e74be5fb33b7c9c8a5e298d6794bf666913e77a3e1dba9ce0f98fd665847a6&quot;,
+      &quot;source_uri&quot;: &quot;https://docs.stripe.com/api/versioning.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-serving-v1&quot;,
+      &quot;content_hash&quot;: &quot;2fa4b161915805102796aed22cfed1b19339122563b1b55cca7a5948053e3eea&quot;,
+      &quot;chunks&quot;: 3
+    }
+  ],
+  &quot;document_vectors_file&quot;: &quot;document-vectors.json&quot;,
+  &quot;document_vectors_sha256&quot;: &quot;b88d3ba309c4bd42a4916d2b0c516a8863d81aa0181e9898906315f8f9b3c5e9&quot;,
+  &quot;query_vectors_file&quot;: &quot;query-embeddings.json&quot;,
+  &quot;query_vectors_sha256&quot;: &quot;bbfc00c18089841bdb4325ab3f7e174b56aad0ab87297a83f5c3ccf3bdad910b&quot;,
+  &quot;finished_at&quot;: &quot;2026-11-10T02:03:47.790387+00:00&quot;,
+  &quot;seconds&quot;: 9.081442587000026
+}</pre>

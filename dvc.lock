@@ -63,10 +63,10 @@ stages:
     outs:
     - path: rag/artifacts/evaluation/current/metrics.json
       hash: md5
-      md5: 77367d4292db93273afc5123854c347d
-      size: 380
+      md5: 17bb3d1ab81fb4bb39c60eff0b174a37
+      size: 381
     - path: rag/artifacts/evaluation/current/run
       hash: md5
-      md5: 9d697e6a9001f38a9f49f63f648a434e.dir
-      size: 1443084
+      md5: a3c6d457355affab74204131217350bd.dir
+      size: 1442898
       nfiles: 23

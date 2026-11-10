@@ -1,0 +1,7 @@
+{
+  "success": true,
+  "collection": "m3-serving-v1",
+  "run_id": "m3-20261109-integration-2",
+  "dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+  "source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674"
+}

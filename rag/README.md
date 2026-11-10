@@ -202,8 +202,9 @@ source/tenant/repository filtering. It makes a few billable embedding calls
 and does not modify the corpus. It is a smoke check, not a retrieval benchmark
 or an authorization audit.
 
-Current retrieval uses exact cosine search. A PostgreSQL full-text index is
-present, but hybrid ranking and HNSW are not implemented. Unknown API/SDK
-versions remain null. No FastAPI search endpoint is wired up yet.
+The API implements vector-only and hybrid vector/keyword retrieval, with
+hybrid ranking as the local default. HNSW is not implemented. Unknown API/SDK
+versions remain null. The tracked benchmark, managed pipeline and authenticated
+Cloud Run deployment are documented in [the Milestone 3 runbook](../docs/MILESTONE3.md).
 
 Cloud SQL and stored objects may incur charges while scripts are idle.
