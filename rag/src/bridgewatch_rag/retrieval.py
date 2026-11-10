@@ -57,6 +57,7 @@ CANDIDATES_PER_LIST = 50
 # rank 1 and rank 10, so one list's top hit cannot dominate on its own.
 RRF_K = 60
 SOURCE_TYPES = ("external", "internal")
+RETRIEVAL_MODES = ("vector", "hybrid")
 
 # Takes the question text and returns its embedding vector.
 Embedder = Callable[[str], Sequence[float]]
@@ -68,7 +69,7 @@ class SearchResult:
 
     Attributes:
         rank: 1-based position in the final, fused order.
-        score: The RRF score that decided ``rank`` (higher is better).
+        score: RRF score in hybrid mode; cosine similarity in vector mode.
         vector_rank, keyword_rank: The chunk's position in each candidate
             list, or ``None`` if it was not in that list. Shows *why* a chunk
             was returned, which is useful when evaluating retrieval.
@@ -101,12 +102,14 @@ class SearchResult:
     committed_at: str | None
     sdk_version: str | None
     api_version: str | None
+    document_id: str | None = None
+    chunk_position: int | None = None
 
 
 # One statement so the database does all filtering, ranking and fusion.
 # Every filter appears once, in `scoped`, so both lists search exactly the same
 # chunks. A NULL provider/source_type parameter means "no filter".
-SEARCH_SQL = """
+SCOPED_SQL = """
 WITH scoped AS (
     SELECT c.document_id, c.position, c.embedding, c.search_text
     FROM chunks c
@@ -117,7 +120,9 @@ WITH scoped AS (
       AND c.embedding_model = %(model)s
       AND (%(source_type)s::text IS NULL OR d.source_type = %(source_type)s)
       AND (%(provider)s::text IS NULL OR d.metadata->>'provider' = %(provider)s)
-),
+)
+"""
+SEARCH_SQL = SCOPED_SQL + """,
 vector_hits AS (
     SELECT document_id, position, distance,
            ROW_NUMBER() OVER (ORDER BY distance, document_id, position) AS rank
@@ -148,11 +153,27 @@ fused AS (
     FULL OUTER JOIN keyword_hits k USING (document_id, position)
 )
 SELECT f.score, f.vector_rank, f.keyword_rank, f.distance, c.content,
-       d.repo_id, d.source_type, d.source_uri, d.metadata
+       d.repo_id, d.source_type, d.source_uri, d.metadata,
+       c.document_id, c.position AS chunk_position
 FROM fused f
 JOIN chunks c ON c.document_id = f.document_id AND c.position = f.position
 JOIN documents d ON d.id = f.document_id
 ORDER BY f.score DESC, f.vector_rank NULLS LAST, f.document_id, f.position
+LIMIT %(limit)s
+"""
+
+# The baseline uses exactly the same filtered corpus and query embedding as
+# hybrid retrieval, but never executes keyword ranking or rank fusion.
+VECTOR_SEARCH_SQL = SCOPED_SQL + """
+SELECT 1.0 - (s.embedding <=> %(vector)s) AS score,
+       ROW_NUMBER() OVER (ORDER BY s.embedding <=> %(vector)s, s.document_id, s.position) AS vector_rank,
+       NULL::bigint AS keyword_rank, s.embedding <=> %(vector)s AS distance,
+       c.content, d.repo_id, d.source_type, d.source_uri, d.metadata,
+       c.document_id, c.position AS chunk_position
+FROM scoped s
+JOIN chunks c ON c.document_id = s.document_id AND c.position = s.position
+JOIN documents d ON d.id = s.document_id
+ORDER BY distance, s.document_id, s.position
 LIMIT %(limit)s
 """
 
@@ -166,6 +187,9 @@ def search(
     source_type: str | None = "external",
     limit: int = DEFAULT_LIMIT,
     collections: Sequence[str] | None = None,
+    mode: str | None = None,
+    candidates: int | None = None,
+    rrf_k: int | None = None,
 ) -> list[SearchResult]:
     """Return the chunks most relevant to ``query``, best first.
 
@@ -184,12 +208,26 @@ def search(
         collections: Document collections (values of documents.repo_id) to
             search; defaults to
             ``config.SEARCH_COLLECTIONS``.
+        mode: ``vector`` or ``hybrid``; defaults to ``RETRIEVAL_MODE``.
+        candidates: Candidate count per hybrid list (at least ``limit``),
+            defaulting to ``RETRIEVAL_CANDIDATES``.
+        rrf_k: Positive rank-fusion smoothing constant for hybrid mode,
+            defaulting to ``RETRIEVAL_RRF_K``.
 
     Raises:
         ValueError: For an empty or overly long query, an out-of-range limit,
             an unknown source type or an empty collection list. Checked before any
             network call.
     """
+    mode = config.RETRIEVAL_MODE if mode is None else mode
+    candidates = config.RETRIEVAL_CANDIDATES if candidates is None else candidates
+    rrf_k = config.RETRIEVAL_RRF_K if rrf_k is None else rrf_k
+    if mode not in RETRIEVAL_MODES:
+        raise ValueError(f"mode must be one of {RETRIEVAL_MODES}")
+    if isinstance(candidates, bool) or not isinstance(candidates, int) or not limit <= candidates <= 10000:
+        raise ValueError("candidates must be an integer between limit and 10000")
+    if isinstance(rrf_k, bool) or not isinstance(rrf_k, int) or not 1 <= rrf_k <= 10000:
+        raise ValueError("rrf_k must be an integer between 1 and 10000")
     query = query.strip()
     if not query:
         raise ValueError("query must not be empty")
@@ -209,15 +247,15 @@ def search(
         "model": config.EMBEDDING_MODEL,
         "source_type": source_type,
         "provider": provider,
-        "vector": np.asarray(embed(query), dtype=np.float32),
+        "vector": checked_vector(embed(query)),
         "keywords": keyword_query(query),
-        "candidates": CANDIDATES_PER_LIST,
-        "rrf_k": RRF_K,
+        "candidates": candidates,
+        "rrf_k": rrf_k,
         "limit": limit,
     }
     # dict_row regardless of how the caller's connection was configured.
     with connection.cursor(row_factory=dict_row) as cursor:
-        rows = cursor.execute(SEARCH_SQL, params).fetchall()
+        rows = cursor.execute(VECTOR_SEARCH_SQL if mode == "vector" else SEARCH_SQL, params).fetchall()
     return [to_result(rank, row) for rank, row in enumerate(rows, start=1)]
 
 
@@ -263,6 +301,8 @@ def to_result(rank: int, row: dict[str, Any]) -> SearchResult:
         committed_at=metadata.get("committed_at"),
         sdk_version=metadata.get("sdk_version"),
         api_version=metadata.get("api_version"),
+        document_id=row.get("document_id"),
+        chunk_position=row.get("chunk_position"),
     )
 
 

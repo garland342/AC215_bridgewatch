@@ -7,6 +7,14 @@ and repairs the upgrade.
 
 ## Pipeline
 
+Milestone 3 adds frozen evaluation data tracked with DVC, paired vector/hybrid
+retrieval evaluation with DVCLive reports, a managed Vertex AI workflow, and an
+authenticated Cloud Run deployment path with structured request logs. The TF
+approved RAG evaluation in place of model training for this project. See the
+[Milestone 3 runbook](docs/MILESTONE3.md) for reproduction, deployment, logging,
+and the evidence checklist. Execution results are recorded separately from
+configuration so a dry run is never represented as a successful cloud run.
+
 ```text
                          ┌───────────── compose.yaml (app stack) ─────────────┐
  browser ──▶ dashboard ──/api/*──▶ rag API ──▶ repo-data volume (/data/repos) │
@@ -25,7 +33,7 @@ and repairs the upgrade.
 | Component | Folder | What it does | Details |
 | --- | --- | --- | --- |
 | Dashboard | `dashboard/` | React UI: upload a repository, see what is stored in the rag container | this file |
-| RAG API | `rag/src/` | FastAPI: `/health`, `POST /repos` (upload), `GET /repos`, `GET /repos/{id}` | [docs/internal/backend-api.md](docs/internal/backend-api.md) |
+| RAG API | `rag/src/` | FastAPI: `/health`, `/version`, repository upload/list/detail, and `POST /search` | [docs/internal/backend-api.md](docs/internal/backend-api.md) |
 | RAG pipeline | `rag/scripts/` | Ingest docs → chunk → embed (Vertex AI) → store (Cloud SQL pgvector) → retrieve | [rag/README.md](rag/README.md), [rag/WORKFLOW.md](rag/WORKFLOW.md) |
 | Monitor | `monitor/` | Detects upstream API/SDK changes on GitHub and writes ingestion manifests | [monitor/README.md](monitor/README.md) |
 | Agent | `agent/` | Gemini (ADK) agent that inspects an uploaded repository read-only | [agent/README.md](agent/README.md) |

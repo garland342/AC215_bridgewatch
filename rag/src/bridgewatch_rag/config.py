@@ -1,6 +1,17 @@
 import os
 from pathlib import Path
 
+
+def _integer_setting(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except ValueError as error:
+        raise ValueError(f"{name} must be an integer between 1 and 10000") from error
+    if not 1 <= value <= 10000:
+        raise ValueError(f"{name} must be an integer between 1 and 10000")
+    return value
+
+
 GCP_PROJECT = os.getenv("GCP_PROJECT", "")
 GCP_REGION = os.getenv("GCP_REGION", "us-central1")
 
@@ -10,6 +21,9 @@ DEPLOYED_INDEX_ID = os.getenv("DEPLOYED_INDEX_ID", "")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 EMBEDDING_DIMENSIONS = 768
 LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid").strip().lower()
+RETRIEVAL_CANDIDATES = _integer_setting("RETRIEVAL_CANDIDATES", 50)
+RETRIEVAL_RRF_K = _integer_setting("RETRIEVAL_RRF_K", 60)
 
 # Where uploaded repositories are stored inside the container
 REPO_STORAGE_DIR = Path(os.getenv("REPO_STORAGE_DIR", "/data/repos"))
