@@ -15,7 +15,7 @@
     "local_readme_links_resolve": true
   },
   "files": {
-    "01-tracked-evaluation.png": {
+    "screenshots/01-tracked-evaluation.png": {
       "sha256": "4c1fb8ffe24639c02908a1f5f48db85b9a26fd054676fc7b541e8a6f61ea6113",
       "bytes": 160750,
       "dimensions": [
@@ -23,7 +23,7 @@
         1120
       ]
     },
-    "02-dvclive-tracking.png": {
+    "screenshots/02-dvclive-tracking.png": {
       "sha256": "ca399a47f09c437de55ed7774693efb34db23af467efc6d81ecadf1d013c805e",
       "bytes": 83486,
       "dimensions": [
@@ -31,7 +31,7 @@
         1200
       ]
     },
-    "03-dvc-experiment-comparison.png": {
+    "screenshots/03-dvc-experiment-comparison.png": {
       "sha256": "2d3d84b254a10a9afd241333f2f7f2b84bf66d398756f496f5cd1689c0a6157a",
       "bytes": 160299,
       "dimensions": [
@@ -39,7 +39,7 @@
         1140
       ]
     },
-    "04-deployed-response.png": {
+    "screenshots/04-deployed-response.png": {
       "sha256": "874521937a0bd654979435a5a5e80a656475eb68e22204d574a712bf83a24960",
       "bytes": 227963,
       "dimensions": [
@@ -47,7 +47,7 @@
         1490
       ]
     },
-    "05-managed-workflow.png": {
+    "screenshots/05-managed-workflow.png": {
       "sha256": "f6b08f11ea319129389f72d5c39b33473b9ba0943094ef92c1ae2ff71fc31ef0",
       "bytes": 194854,
       "dimensions": [
@@ -56,120 +56,126 @@
       ]
     },
     "README.md": {
-      "sha256": "c0fdf3cd2165cfed1438c8fc5168443fbb37a480dffb04ea1b28955a848f8e00",
-      "bytes": 10018
+      "sha256": "979d0fd56d64df744e0dcf37cc047555fb5926de47701599572229c783de78bb",
+      "bytes": 5783
     },
-    "api-image-build.json": {
+    "records/api-image-build.json": {
       "sha256": "5589adc806469e57fe2ac2a4cdae5dec435cc98c4bfaa9fb2434d0e004c1343d",
       "bytes": 1030
     },
-    "api-integration.json": {
+    "records/api-integration.json": {
       "sha256": "ddc55805a9d1529b88b6563655eeb8dfaafee23cfc1ff5a2648a260a9150452d",
       "bytes": 65433
     },
-    "deployed-request.html": {
+    "reports/deployed-request.html": {
       "sha256": "f83acc3148ac02bd1e8ac4cda51b69b22eac637c49d3ea3e19afba0a3513c361",
       "bytes": 4226
     },
-    "deployed-response.json": {
+    "records/deployed-response.json": {
       "sha256": "c1f2e3af169d73b68a76830e5de04346df93a925d62e22e50322b5ca8123c4d5",
       "bytes": 11342
     },
-    "development-metrics.json": {
+    "records/development-metrics.json": {
       "sha256": "bd954bb48b6778dc62cae5f85f5be83f8236d68862ed03a8491820f1638132f8",
       "bytes": 631
     },
-    "development-report.html": {
+    "reports/development-report.html": {
       "sha256": "442095295780ea685f5b086bd357c26b5d86561e8b92f92bb7f9f81f25a8293f",
       "bytes": 8507
     },
-    "development-run.json": {
+    "records/development-run.json": {
       "sha256": "573a581c408613ab79c76e58080c7d2c4e6f3eabe35eaa3c722a24f3fa940bb4",
       "bytes": 219322
     },
-    "dvc-experiments.json": {
+    "records/dvc-experiments.json": {
       "sha256": "e89f61b3f0929272c06401b53341278ef03aaf91cc9979b5e6031c096fab0e5f",
       "bytes": 8929
     },
-    "dvclive-params.yaml": {
+    "records/dvclive-params.yaml": {
       "sha256": "0fb684ba8a7eecc9996dce5d1763bdb825eb1f4cb03123332d94ae707914676f",
       "bytes": 442
     },
-    "dvclive-report.html": {
+    "reports/dvclive-report.html": {
       "sha256": "81b89611226818120dbc3d640bdf94bc78ff7596ec5ea57140cceefaad8ede45",
       "bytes": 28871
     },
-    "evaluation-image-build.json": {
+    "records/evaluation-image-build.json": {
       "sha256": "9fb043d9d7cac61c3ffea0547c0e31def870585aaaabbcf77ea262269c4ffc8c",
       "bytes": 1044
     },
-    "evaluation-metrics.json": {
+    "records/evaluation-metrics.json": {
       "sha256": "694284affcb9fc3dcd7a9e422953a18c5a53af76773e637ce7e32bc165affcd4",
       "bytes": 381
     },
-    "evaluation-report.html": {
+    "reports/evaluation-report.html": {
       "sha256": "d5c271a5f15d3b18d48fe81229a4ca4a4aac6c6064059cb1cefdf5ed8b53f5db",
       "bytes": 10329
     },
-    "evaluation-run.json": {
+    "records/evaluation-run.json": {
       "sha256": "c6d476c11bc7c8f02957e9205ffa49e5492e82ee3f44895597c93039f2fddac2",
       "bytes": 275174
     },
-    "experiments-bundle.json": {
+    "records/experiments-bundle.json": {
       "sha256": "9638c0340635929f9c949498428ad31d8c6c7c5c5a326100a62223498f1e072d",
       "bytes": 458
     },
-    "local-workflow.json": {
+    "records/local-workflow.json": {
       "sha256": "44fe7942510d63cdc950ce215a811c12d98d59a91cb6061a6ecf63e484016cbd",
       "bytes": 1437
     },
-    "managed-ingestion.json": {
+    "records/managed-ingestion.json": {
       "sha256": "7fefa90446254708a24b7ed066912a83b80c10024190d81975351426e0bb80e7",
       "bytes": 247
     },
-    "managed-metrics.json": {
+    "records/managed-metrics.json": {
       "sha256": "b1f3c8aca95e502dd098fd6c69da2dd2c5a89ff7aef675bd403a34c8ef5c4ce0",
       "bytes": 693
     },
-    "managed-report.html": {
+    "reports/managed-report.html": {
       "sha256": "57acef47dc35424a3dea45ea816164966fb77e86115c7fe9e7a464c94b2c53ec",
       "bytes": 13603
     },
-    "managed-run.json": {
+    "records/managed-run.json": {
       "sha256": "fde940041c8a9faec3cef6ade24fbbaf1ed00c992054eb080951cdccd09d408b",
       "bytes": 535090
     },
-    "managed-workflow.html": {
+    "reports/managed-workflow.html": {
       "sha256": "43a801b8ab21dc4167eded01023994aa071dbd8c680e9756e22fbdd2d46fe6d7",
       "bytes": 3857
     },
-    "pipeline-status.json": {
+    "records/pipeline-status.json": {
       "sha256": "731e60bfc178248bdaa21883d3498096ee5048ffd82aaf1665bfcdb44ee27b5c",
       "bytes": 16493
     },
-    "pipeline-submission.json": {
+    "records/pipeline-submission.json": {
       "sha256": "e4df43fed9d271e51997d73ace06ac7fbacc55665aab0fb3c49f821c2fafba7f",
       "bytes": 1617
     },
-    "production-request-log.json": {
+    "records/production-request-log.json": {
       "sha256": "37ee61d6e3f48935d459a1f47182dd52545d741dde3d1e5735c9d6d14094f593",
       "bytes": 664
     },
-    "tracked-experiments.html": {
+    "reports/tracked-experiments.html": {
       "sha256": "2ae908dbc4daa36df6c2c9dac89e8bae854b84ee33848cc248f3ba331343a751",
       "bytes": 2878
     },
-    "image-source-verification.json": {
+    "records/image-source-verification.json": {
       "sha256": "6b5f210021d830fe62fdc1b583ba7a8f117798b1e4918ea8926ba65b44d4fc5b"
     },
-    "live-tests.xml": {
+    "records/live-tests.xml": {
       "sha256": "73b1e8606e97927df0ca640be2e5ae77b70a68ccda0a2883c8e415a0001d844c"
     },
-    "tests.xml": {
+    "records/tests.xml": {
       "sha256": "1eb2957f5e4581fa7cd594aefdb8da258779e9352ec46858e711e1e67632692c"
     },
-    "validation-summary.json": {
+    "records/validation-summary.json": {
       "sha256": "a9e8d7bc6b2650b8b6c3e9d6b545aa42c2a7ddc8a017b3e06ca9ff7c93ec14c0"
     }
-  }
+  },
+  "layout": {
+    "screenshots": "screenshots/",
+    "rendered_reports": "reports/",
+    "raw_records": "records/"
+  },
+  "organization_note": "Captured artifacts were relocated without modifying their bytes; navigation and this index were updated."
 }
