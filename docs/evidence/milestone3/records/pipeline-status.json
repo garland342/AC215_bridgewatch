@@ -1,0 +1,390 @@
+{
+  "resource_name": "projects/730570661910/locations/us-east1/pipelineJobs/m3-20261109-integration-2",
+  "state": "PIPELINE_STATE_SUCCEEDED",
+  "success": true,
+  "error": null,
+  "tasks": [
+    {
+      "task_id": "-1388533583580233728",
+      "task_name": "ingest",
+      "create_time": "2026-11-10T01:51:42.965327Z",
+      "start_time": "2026-11-10T01:57:30.833858Z",
+      "end_time": "2026-11-10T02:00:24.382425Z",
+      "executor_detail": {
+        "container_detail": {
+          "main_job": "projects/730570661910/locations/us-east1/customJobs/6083887214201143296",
+          "pre_caching_check_job": "",
+          "failed_main_jobs": [],
+          "failed_pre_caching_check_jobs": []
+        }
+      },
+      "state": "SUCCEEDED",
+      "execution": {
+        "name": "projects/730570661910/locations/us-east1/metadataStores/default/executions/16792792185883121832",
+        "display_name": "ingest",
+        "state": "COMPLETE",
+        "etag": "1794276024360",
+        "create_time": "2026-11-10T01:57:30.495Z",
+        "update_time": "2026-11-10T02:00:24.360Z",
+        "schema_title": "system.ContainerExecution",
+        "schema_version": "0.0.1",
+        "metadata": {
+          "input:project": "bridgewatch-511901",
+          "input:docs_bucket": "bridgewatch-511901-bridgewatch-docs",
+          "input:tenant": "local-demo",
+          "input:source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+          "input:db_user": "postgres",
+          "vmlmd_lineage_integration": {
+            "pipeline_run_component": {
+              "project_id": "bridgewatch-511901",
+              "parent_task_names": [
+                "m3-20261109-integration-2"
+              ],
+              "task_name": "ingest",
+              "location_id": "us-east1",
+              "pipeline_run_id": "m3-20261109-integration-2"
+            }
+          },
+          "input:sql_connection_name": "bridgewatch-511901:us-east1:bridgewatch-pg",
+          "input:dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+          "input:image_uri": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/evaluation@sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9",
+          "input:region": "us-east1",
+          "input:run_id": "m3-20261109-integration-2",
+          "input:db_name": "bridgewatch",
+          "input:db_password_secret": "projects/bridgewatch-511901/secrets/bridgewatch-pipeline-db-password/versions/1",
+          "vertex-ai-pipelines-artifact-argument-binding": {
+            "input:dataset": [
+              "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/16035368835903136469"
+            ],
+            "output:state": [
+              "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/155592757287186487"
+            ]
+          },
+          "input:collection": "m3-serving-v1"
+        },
+        "labels": {},
+        "description": ""
+      },
+      "inputs": {
+        "dataset": {
+          "artifacts": [
+            {
+              "name": "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/16035368835903136469",
+              "display_name": "dataset",
+              "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines/730570661910/m3-20261109-integration-2/materialize_2070230930240307200/dataset",
+              "etag": "1794275850175",
+              "create_time": "2026-11-10T01:51:43.426Z",
+              "update_time": "2026-11-10T01:57:30.175Z",
+              "state": "LIVE",
+              "schema_title": "system.Dataset",
+              "schema_version": "0.0.1",
+              "metadata": {},
+              "labels": {},
+              "description": ""
+            }
+          ]
+        }
+      },
+      "outputs": {
+        "state": {
+          "artifacts": [
+            {
+              "name": "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/155592757287186487",
+              "display_name": "state",
+              "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines/730570661910/m3-20261109-integration-2/ingest_-1388533583580233728/state",
+              "etag": "1794276024337",
+              "create_time": "2026-11-10T01:57:30.731Z",
+              "update_time": "2026-11-10T02:00:24.337Z",
+              "state": "LIVE",
+              "schema_title": "system.Artifact",
+              "schema_version": "0.0.1",
+              "metadata": {},
+              "labels": {},
+              "description": ""
+            }
+          ]
+        }
+      },
+      "parent_task_id": "4403095537218224128",
+      "pipeline_task_status": [
+        {
+          "update_time": "2026-11-10T02:00:24.173575828Z",
+          "state": "SUCCEEDED"
+        }
+      ],
+      "task_unique_name": "ingest"
+    },
+    {
+      "task_id": "2070230930240307200",
+      "task_name": "materialize",
+      "create_time": "2026-11-10T01:51:42.965327Z",
+      "start_time": "2026-11-10T01:51:43.606216Z",
+      "end_time": "2026-11-10T01:57:30.220920Z",
+      "executor_detail": {
+        "container_detail": {
+          "main_job": "projects/730570661910/locations/us-east1/customJobs/1573250712412880896",
+          "pre_caching_check_job": "",
+          "failed_main_jobs": [],
+          "failed_pre_caching_check_jobs": []
+        }
+      },
+      "state": "SUCCEEDED",
+      "execution": {
+        "name": "projects/730570661910/locations/us-east1/metadataStores/default/executions/1509288848649267498",
+        "display_name": "materialize",
+        "state": "COMPLETE",
+        "etag": "1794275850199",
+        "create_time": "2026-11-10T01:51:43.140Z",
+        "update_time": "2026-11-10T01:57:30.199Z",
+        "schema_title": "system.ContainerExecution",
+        "schema_version": "0.0.1",
+        "metadata": {
+          "input:source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+          "input:dataset_uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/datasets/2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3.tar.gz",
+          "vmlmd_lineage_integration": {
+            "pipeline_run_component": {
+              "location_id": "us-east1",
+              "parent_task_names": [
+                "m3-20261109-integration-2"
+              ],
+              "task_name": "materialize",
+              "project_id": "bridgewatch-511901",
+              "pipeline_run_id": "m3-20261109-integration-2"
+            }
+          },
+          "input:run_id": "m3-20261109-integration-2",
+          "input:collection": "m3-serving-v1",
+          "input:dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+          "vertex-ai-pipelines-artifact-argument-binding": {
+            "output:dataset": [
+              "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/16035368835903136469"
+            ]
+          },
+          "input:image_uri": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/evaluation@sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9"
+        },
+        "labels": {},
+        "description": ""
+      },
+      "outputs": {
+        "dataset": {
+          "artifacts": [
+            {
+              "name": "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/16035368835903136469",
+              "display_name": "dataset",
+              "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines/730570661910/m3-20261109-integration-2/materialize_2070230930240307200/dataset",
+              "etag": "1794275850175",
+              "create_time": "2026-11-10T01:51:43.426Z",
+              "update_time": "2026-11-10T01:57:30.175Z",
+              "state": "LIVE",
+              "schema_title": "system.Dataset",
+              "schema_version": "0.0.1",
+              "metadata": {},
+              "labels": {},
+              "description": ""
+            }
+          ]
+        }
+      },
+      "parent_task_id": "4403095537218224128",
+      "pipeline_task_status": [
+        {
+          "update_time": "2026-11-10T01:57:30.022387317Z",
+          "state": "SUCCEEDED"
+        }
+      ],
+      "task_unique_name": "materialize",
+      "inputs": {}
+    },
+    {
+      "task_id": "4403095537218224128",
+      "task_name": "m3-20261109-integration-2",
+      "create_time": "2026-11-10T01:51:42.460623Z",
+      "start_time": "2026-11-10T01:51:42.965327Z",
+      "end_time": "2026-11-10T02:04:00.077181Z",
+      "executor_detail": {},
+      "state": "SUCCEEDED",
+      "execution": {
+        "name": "projects/730570661910/locations/us-east1/metadataStores/default/executions/12202443429755070461",
+        "display_name": "m3-20261109-integration-2",
+        "state": "COMPLETE",
+        "etag": "1794276240055",
+        "create_time": "2026-11-10T01:51:42.891Z",
+        "update_time": "2026-11-10T02:04:00.055Z",
+        "schema_title": "system.Run",
+        "schema_version": "0.0.1",
+        "metadata": {
+          "input:project": "bridgewatch-511901",
+          "input:docs_bucket": "bridgewatch-511901-bridgewatch-docs",
+          "input:tenant": "local-demo",
+          "input:source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+          "input:db_user": "postgres",
+          "vmlmd_lineage_integration": {
+            "pipeline_run_component": {
+              "parent_task_names": [],
+              "location_id": "us-east1",
+              "task_name": "m3-20261109-integration-2",
+              "project_id": "bridgewatch-511901",
+              "pipeline_run_id": "m3-20261109-integration-2"
+            }
+          },
+          "input:sql_connection_name": "bridgewatch-511901:us-east1:bridgewatch-pg",
+          "input:dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+          "input:image_uri": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/evaluation@sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9",
+          "input:modes": "vector,hybrid",
+          "input:dataset_uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/datasets/2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3.tar.gz",
+          "input:split": "test",
+          "input:region": "us-east1",
+          "input:run_id": "m3-20261109-integration-2",
+          "input:collection": "m3-serving-v1",
+          "input:db_password_secret": "projects/bridgewatch-511901/secrets/bridgewatch-pipeline-db-password/versions/1",
+          "input:db_name": "bridgewatch"
+        },
+        "labels": {},
+        "description": ""
+      },
+      "pipeline_task_status": [
+        {
+          "update_time": "2026-11-10T02:03:59.930384369Z",
+          "state": "SUCCEEDED"
+        }
+      ],
+      "task_unique_name": "m3-20261109-integration-2",
+      "parent_task_id": "0",
+      "inputs": {},
+      "outputs": {}
+    },
+    {
+      "task_id": "7834838453274542080",
+      "task_name": "evaluate",
+      "create_time": "2026-11-10T01:51:42.965327Z",
+      "start_time": "2026-11-10T02:00:24.964564Z",
+      "end_time": "2026-11-10T02:03:59.904254Z",
+      "executor_detail": {
+        "container_detail": {
+          "main_job": "projects/730570661910/locations/us-east1/customJobs/1411121125827543040",
+          "pre_caching_check_job": "",
+          "failed_main_jobs": [],
+          "failed_pre_caching_check_jobs": []
+        }
+      },
+      "state": "SUCCEEDED",
+      "execution": {
+        "name": "projects/730570661910/locations/us-east1/metadataStores/default/executions/3075651077169993441",
+        "display_name": "evaluate",
+        "state": "COMPLETE",
+        "etag": "1794276239887",
+        "create_time": "2026-11-10T02:00:24.672Z",
+        "update_time": "2026-11-10T02:03:59.887Z",
+        "schema_title": "system.ContainerExecution",
+        "schema_version": "0.0.1",
+        "metadata": {
+          "input:source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+          "input:docs_bucket": "bridgewatch-511901-bridgewatch-docs",
+          "input:tenant": "local-demo",
+          "input:project": "bridgewatch-511901",
+          "input:db_user": "postgres",
+          "vmlmd_lineage_integration": {
+            "pipeline_run_component": {
+              "project_id": "bridgewatch-511901",
+              "location_id": "us-east1",
+              "task_name": "evaluate",
+              "parent_task_names": [
+                "m3-20261109-integration-2"
+              ],
+              "pipeline_run_id": "m3-20261109-integration-2"
+            }
+          },
+          "input:sql_connection_name": "bridgewatch-511901:us-east1:bridgewatch-pg",
+          "input:dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+          "input:image_uri": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/evaluation@sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9",
+          "input:modes": "vector,hybrid",
+          "input:region": "us-east1",
+          "input:split": "test",
+          "input:run_id": "m3-20261109-integration-2",
+          "input:collection": "m3-serving-v1",
+          "input:db_password_secret": "projects/bridgewatch-511901/secrets/bridgewatch-pipeline-db-password/versions/1",
+          "vertex-ai-pipelines-artifact-argument-binding": {
+            "input:dataset": [
+              "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/16035368835903136469"
+            ],
+            "output:report": [
+              "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/4792824057267910254"
+            ],
+            "input:state": [
+              "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/155592757287186487"
+            ]
+          },
+          "input:db_name": "bridgewatch"
+        },
+        "labels": {},
+        "description": ""
+      },
+      "inputs": {
+        "dataset": {
+          "artifacts": [
+            {
+              "name": "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/16035368835903136469",
+              "display_name": "dataset",
+              "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines/730570661910/m3-20261109-integration-2/materialize_2070230930240307200/dataset",
+              "etag": "1794275850175",
+              "create_time": "2026-11-10T01:51:43.426Z",
+              "update_time": "2026-11-10T01:57:30.175Z",
+              "state": "LIVE",
+              "schema_title": "system.Dataset",
+              "schema_version": "0.0.1",
+              "metadata": {},
+              "labels": {},
+              "description": ""
+            }
+          ]
+        },
+        "state": {
+          "artifacts": [
+            {
+              "name": "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/155592757287186487",
+              "display_name": "state",
+              "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines/730570661910/m3-20261109-integration-2/ingest_-1388533583580233728/state",
+              "etag": "1794276024337",
+              "create_time": "2026-11-10T01:57:30.731Z",
+              "update_time": "2026-11-10T02:00:24.337Z",
+              "state": "LIVE",
+              "schema_title": "system.Artifact",
+              "schema_version": "0.0.1",
+              "metadata": {},
+              "labels": {},
+              "description": ""
+            }
+          ]
+        }
+      },
+      "outputs": {
+        "report": {
+          "artifacts": [
+            {
+              "name": "projects/730570661910/locations/us-east1/metadataStores/default/artifacts/4792824057267910254",
+              "display_name": "report",
+              "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines/730570661910/m3-20261109-integration-2/evaluate_7834838453274542080/report",
+              "etag": "1794276239870",
+              "create_time": "2026-11-10T02:00:24.882Z",
+              "update_time": "2026-11-10T02:03:59.870Z",
+              "state": "LIVE",
+              "schema_title": "system.Artifact",
+              "schema_version": "0.0.1",
+              "metadata": {},
+              "labels": {},
+              "description": ""
+            }
+          ]
+        }
+      },
+      "parent_task_id": "4403095537218224128",
+      "pipeline_task_status": [
+        {
+          "update_time": "2026-11-10T02:03:59.713672362Z",
+          "state": "SUCCEEDED"
+        }
+      ],
+      "task_unique_name": "evaluate"
+    }
+  ]
+}

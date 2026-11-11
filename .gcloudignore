@@ -1,0 +1,24 @@
+# Build contexts contain only source and locked configuration.
+**
+!rag/
+!rag/**
+!pipelines/
+!pipelines/**
+!deploy/
+!deploy/**
+!params.yaml
+!docs/
+!docs/internal/
+!docs/internal/**
+!docs/sources.json
+rag/.venv/
+rag/**/__pycache__/
+rag/.pytest_cache/
+rag/artifacts/
+pipelines/__pycache__/
+deploy/__pycache__/
+pipelines/tests/
+deploy/tests/
+**/.env*
+**/.git/**
+**/secrets/**

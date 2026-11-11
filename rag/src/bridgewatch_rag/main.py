@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import shutil
 import socket
@@ -9,13 +10,15 @@ from pathlib import Path
 from typing import Literal
 
 import psycopg
-from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from bridgewatch_rag import config, retrieval
+from bridgewatch_rag.observability import deployment_metadata, log_request
 from bridgewatch_rag.security_reports import read_reports
 
 app = FastAPI(title="Bridgewatch RAG")
+app.middleware("http")(log_request)
 logger = logging.getLogger(__name__)
 
 REPO_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
@@ -42,9 +45,27 @@ def security_report(repo_id: str, response: Response) -> dict:
     return read_reports(repo_id)
 
 
+@app.get("/version")
+def version() -> dict[str, str | int]:
+    """Identify the deployed code and corpus without returning credentials."""
+    return {
+        **deployment_metadata(),
+        "embedding_model": config.EMBEDDING_MODEL,
+        "retrieval_mode": config.RETRIEVAL_MODE,
+        "retrieval_candidates": config.RETRIEVAL_CANDIDATES,
+        "retrieval_rrf_k": config.RETRIEVAL_RRF_K,
+    }
+
+
+def require_repository_storage() -> None:
+    if os.getenv("UPLOADS_ENABLED", "true").lower() not in {"true", "1", "yes"}:
+        raise HTTPException(503, "repository storage is not enabled on this deployment")
+
+
 @app.post("/repos")
 def upload_repo(file: UploadFile = File(...)) -> dict[str, str | int]:
     """Accept a zipped repository and unpack it for dependency extraction."""
+    require_repository_storage()
     repo_id = uuid.uuid4().hex
     repo_dir = config.REPO_STORAGE_DIR / repo_id
     repo_dir.mkdir(parents=True, exist_ok=True)
@@ -66,6 +87,7 @@ def upload_repo(file: UploadFile = File(...)) -> dict[str, str | int]:
 @app.get("/repos")
 def list_repos() -> dict:
     """List uploaded repositories as they exist on this container's storage volume."""
+    require_repository_storage()
     repos = []
     if config.REPO_STORAGE_DIR.is_dir():
         for repo_dir in config.REPO_STORAGE_DIR.iterdir():
@@ -78,6 +100,7 @@ def list_repos() -> dict:
 @app.get("/repos/{repo_id}")
 def get_repo(repo_id: str) -> dict:
     """Return one repository's summary and the extracted files found on disk."""
+    require_repository_storage()
     repo_dir = _repo_dir(repo_id)
     files = _source_files(repo_dir)
     src_dir = repo_dir / "src"
@@ -141,6 +164,7 @@ def get_embedder() -> retrieval.Embedder:
 @app.post("/search")
 def search_docs(
     request: SearchRequest,
+    http_request: Request,
     connection: psycopg.Connection = Depends(get_search_connection),
     embed: retrieval.Embedder = Depends(get_embedder),
 ) -> SearchResponse:
@@ -179,6 +203,7 @@ def search_docs(
     except psycopg.Error as error:
         logger.exception("Search query failed")
         raise HTTPException(503, "documentation database unavailable") from error
+    http_request.state.result_count = len(results)
     return SearchResponse(query=request.query, results=results)
 
 

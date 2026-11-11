@@ -1,0 +1,72 @@
+schema: '2.0'
+stages:
+  evaluate:
+    cmd: uv run --project rag --all-groups --locked python 
+      rag/scripts/run_evaluation.py --params params.yaml --output 
+      rag/artifacts/evaluation/current/run
+    deps:
+    - path: data/rag-eval/corpus
+      hash: md5
+      md5: 44d7c19a2a50ae2771770528153d9e04.dir
+      size: 19944
+      nfiles: 6
+    - path: data/rag-eval/queries.jsonl
+      hash: md5
+      md5: ba943b2ae59cbe72b7d3f03c18ad433f
+      size: 11193
+    - path: rag/pyproject.toml
+      hash: md5
+      md5: 18a294eb385da123ec11fb3b57e6e4e5
+      size: 1023
+    - path: rag/scripts/common.py
+      hash: md5
+      md5: 4b58ff41fd55e2cc1ae0bfdbdf4eb569
+      size: 2966
+    - path: rag/scripts/evaluate.py
+      hash: md5
+      md5: 38db6c79ca3a9015322ae6ca6e7eaed0
+      size: 3699
+    - path: rag/scripts/ingest.py
+      hash: md5
+      md5: fade4c0c46288fa0a9fa695d68cecec0
+      size: 14913
+    - path: rag/scripts/init_db.py
+      hash: md5
+      md5: a5998eeeb367ac24b21961b85573c6df
+      size: 276
+    - path: rag/scripts/run_evaluation.py
+      hash: md5
+      md5: dc6bc25622ca7c5819cb4f30cadf4817
+      size: 7040
+    - path: rag/sql/schema.sql
+      hash: md5
+      md5: 0512539e6fa3c44d09da6b98d1ad0b6d
+      size: 1117
+    - path: rag/src/bridgewatch_rag
+      hash: md5
+      md5: 3da330a3de31d7c22e016ff3658241b6.dir
+      size: 54576
+      nfiles: 7
+    - path: rag/uv.lock
+      hash: md5
+      md5: e94dd5537a238664a159668da942b036
+      size: 773910
+    params:
+      params.yaml:
+        evaluation:
+          split: test
+        retrieval:
+          mode: hybrid
+          limit: 5
+          candidates: 50
+          rrf_k: 60
+    outs:
+    - path: rag/artifacts/evaluation/current/metrics.json
+      hash: md5
+      md5: 17bb3d1ab81fb4bb39c60eff0b174a37
+      size: 381
+    - path: rag/artifacts/evaluation/current/run
+      hash: md5
+      md5: a3c6d457355affab74204131217350bd.dir
+      size: 1442898
+      nfiles: 23

@@ -1,0 +1,2 @@
+# Preserve emitted tracking and evidence HTML byte for byte.
+docs/evidence/milestone3/reports/*.html -whitespace

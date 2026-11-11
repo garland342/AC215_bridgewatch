@@ -19,4 +19,4 @@ is **planned**.
 
 The repository `acme-billing`, its code and the proposed fix are illustrative.
 Upstream versions, dates, the 26-minute detection delay and the monitoring
-statistics are real data from [`monitor/examples/`](../../monitor/examples/).
+statistics are real data from [`monitor/examples/`](../../../monitor/examples/).

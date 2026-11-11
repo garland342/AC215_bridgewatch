@@ -2,3 +2,6 @@
 !.gitignore
 !sample/
 !sample/**
+!evaluation/
+!evaluation/current/
+!evaluation/current/metrics.json

@@ -17,8 +17,10 @@ shows each one's extracted files. Upgrade analysis is not implemented yet.
 The backend uses Python and FastAPI.
 Its entry point is rag/src/bridgewatch_rag/main.py.
 
-The current backend exposes health, repository-upload, and repository-listing endpoints.
-The upload handler does not yet perform dependency extraction or analysis.
+The backend exposes health/version metadata, repository-upload/listing/detail,
+and documentation search endpoints. The upload handler does not yet perform
+dependency extraction or analysis. The [API reference](backend-api.md) owns
+the endpoint contract.
 
 ## Networking
 
@@ -48,5 +50,21 @@ Both external Stripe API documentation and internal Bridgewatch
 documentation use the same database. Queries filter by tenant,
 repository, embedding model, and optionally internal or external source.
 
+The production retrieval module supports vector-only and hybrid vector/keyword
+ranking. The API and labeled evaluator share this implementation. The original
+command-line search remains vector-only for the earlier smoke checks.
+
 Unchanged embedding inputs are reused. Superseded document snapshots
 remain stored, while normal searches select only current snapshots.
+
+## Managed evaluation and cloud serving
+
+DVC versions frozen evaluation snapshots in GCS; Git versions labels and
+configuration. Vertex runs materialization, isolated-scope ingestion, and
+evaluation as separate artifact-linked tasks. Cloud Run serves the selected
+collection through the authenticated search API using a SELECT-only SQL user.
+Secrets come from Secret Manager and requests are recorded in Cloud Logging.
+Cloud repository uploads are disabled until durable storage is configured.
+
+See the [runbook](../RUNBOOK.md) for operational commands and
+[execution evidence](../evidence/milestone3/README.md) for selected results.

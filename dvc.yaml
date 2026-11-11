@@ -1,0 +1,29 @@
+stages:
+  evaluate:
+    cmd: >-
+      uv run --project rag --all-groups --locked python
+      rag/scripts/run_evaluation.py --params params.yaml
+      --output rag/artifacts/evaluation/current/run
+    deps:
+      - data/rag-eval/corpus
+      - data/rag-eval/queries.jsonl
+      - rag/scripts/run_evaluation.py
+      - rag/scripts/evaluate.py
+      - rag/scripts/ingest.py
+      - rag/scripts/init_db.py
+      - rag/scripts/common.py
+      - rag/src/bridgewatch_rag
+      - rag/sql/schema.sql
+      - rag/pyproject.toml
+      - rag/uv.lock
+    params:
+      - retrieval
+      - evaluation
+    outs:
+      - rag/artifacts/evaluation/current/run
+    metrics:
+      - rag/artifacts/evaluation/current/metrics.json:
+          cache: false
+    # SQL ingestion and latency measurements are external side effects. Always
+    # execute them; cached outputs do not demonstrate another live evaluation.
+    always_changed: true

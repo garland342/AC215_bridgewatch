@@ -87,6 +87,37 @@ def test_search_defaults_to_configured_collections(monkeypatch):
     assert connection.calls[0][1]["collections"] == ["bridgewatch", "upstream-monitor"]
 
 
+def test_vector_mode_uses_same_scope_but_no_keyword_ranking(monkeypatch):
+    monkeypatch.setattr(config, "RETRIEVAL_MODE", "vector")
+    connection = FakeConnection([row()])
+    retrieval.search("release", connection=connection, embed=fake_embed, candidates=17, rrf_k=30)
+    sql, params = connection.calls[0]
+    assert sql == retrieval.VECTOR_SEARCH_SQL
+    assert "keyword_hits" not in sql and "ts_rank_cd" not in sql
+    assert params["candidates"] == 17 and params["rrf_k"] == 30
+    retrieval.search("release", connection=connection, embed=fake_embed, mode="hybrid")
+    assert connection.calls[1][0] == retrieval.SEARCH_SQL
+
+
+def test_serving_ranking_defaults_and_explicit_evaluation_overrides(monkeypatch):
+    monkeypatch.setattr(config, "RETRIEVAL_CANDIDATES", 23)
+    monkeypatch.setattr(config, "RETRIEVAL_RRF_K", 31)
+    connection = FakeConnection()
+    retrieval.search("release", connection=connection, embed=fake_embed)
+    assert connection.calls[0][1]["candidates"] == 23
+    assert connection.calls[0][1]["rrf_k"] == 31
+    retrieval.search("release", connection=connection, embed=fake_embed, candidates=17, rrf_k=29)
+    assert connection.calls[1][1]["candidates"] == 17
+    assert connection.calls[1][1]["rrf_k"] == 29
+
+
+@pytest.mark.parametrize("value", ["not-an-int", "1.5", "0", "-2", "10001"])
+def test_invalid_ranking_environment_fails_clearly(monkeypatch, value):
+    monkeypatch.setenv("RETRIEVAL_CANDIDATES", value)
+    with pytest.raises(ValueError, match="RETRIEVAL_CANDIDATES must be an integer"):
+        config._integer_setting("RETRIEVAL_CANDIDATES", 50)
+
+
 @pytest.mark.parametrize("kwargs, message", [
     ({"query": "   "}, "empty"),
     ({"query": "x" * (retrieval.MAX_QUERY_CHARS + 1)}, "at most"),
@@ -94,6 +125,10 @@ def test_search_defaults_to_configured_collections(monkeypatch):
     ({"limit": retrieval.MAX_LIMIT + 1}, "between"),
     ({"source_type": "public"}, "source_type"),
     ({"collections": []}, "collection"),
+    ({"mode": "made-up"}, "mode"),
+    ({"candidates": 2}, "candidates"),
+    ({"candidates": True}, "candidates"),
+    ({"rrf_k": 0}, "rrf_k"),
 ])
 def test_invalid_requests_fail_before_any_network_call(kwargs, message):
     def embed_must_not_run(text):

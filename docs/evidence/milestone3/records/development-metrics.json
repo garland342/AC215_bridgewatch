@@ -1,0 +1,26 @@
+{
+  "vector": {
+    "query_count": 10,
+    "answerable_count": 10,
+    "unanswerable_count": 0,
+    "unanswerable_results_returned": 0,
+    "hit_at_1": 0.7,
+    "hit_at_5": 1.0,
+    "mrr": 0.85,
+    "evidence_recall_at_5": 1.0,
+    "retrieval_seconds_mean": 0.03949908330105245
+  },
+  "hybrid": {
+    "query_count": 10,
+    "answerable_count": 10,
+    "unanswerable_count": 0,
+    "unanswerable_results_returned": 0,
+    "hit_at_1": 0.8,
+    "hit_at_5": 1.0,
+    "mrr": 0.9,
+    "evidence_recall_at_5": 1.0,
+    "retrieval_seconds_mean": 0.04071522899903357
+  },
+  "embedding_calls": 10,
+  "embedding_seconds": 2.939787207636982
+}
