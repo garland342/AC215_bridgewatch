@@ -2,6 +2,10 @@
 
 import copy
 import json
+import os
+import sqlite3
+
+import pytest
 
 from bridgewatch_monitor import cli
 from bridgewatch_monitor.security.report import present_report, render_text, report_snapshot, repository_report
@@ -92,6 +96,36 @@ def test_report_projection_and_old_database_upgrade(tmp_path):
     store = SecurityStore(tmp_path)
     assert store.get("security_report")["schema_version"] == 1
     store.close()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="Root bypasses filesystem write permissions")
+@pytest.mark.parametrize("writer_open", [False, True])
+@pytest.mark.parametrize("legacy_wal", [False, True])
+def test_report_readable_on_read_only_storage(tmp_path, writer_open, legacy_wal):
+    store = SecurityStore(tmp_path)
+    store.save_scan(scan())
+    store.put("last_run", run())
+    if legacy_wal:
+        store.db.execute("PRAGMA journal_mode=WAL")
+        store.close()
+        store = SecurityStore(tmp_path)
+    if not writer_open:
+        store.close()
+    database = tmp_path / "security.sqlite3"
+    database.chmod(0o444)
+    tmp_path.chmod(0o555)
+    try:
+        reader = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+        try:
+            row = reader.execute("SELECT value FROM kv WHERE key='security_report'").fetchone()
+            assert json.loads(row[0])["repositories"][0]["summary"]["findings"] == 1
+        finally:
+            reader.close()
+    finally:
+        tmp_path.chmod(0o700)
+        database.chmod(0o600)
+        if writer_open:
+            store.close()
 
 
 def test_status_json_is_display_contract_raw_preserves_gate_input(tmp_path, capsys, monkeypatch):

@@ -28,7 +28,7 @@ def read_reports(repo_id: str | None = None, *, now: datetime | None = None) -> 
     if path.exists():
         try:
             # mode=ro is required: an API read must never create an empty DB or
-            # change the monitor's state. Keep transactions short for WAL writers.
+            # change the monitor's state. Keep transactions short for the writer.
             with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
                 row = db.execute("SELECT value FROM kv WHERE key=?", ("security_report",)).fetchone()
                 if row:

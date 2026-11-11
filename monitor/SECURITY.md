@@ -262,3 +262,15 @@ Tests use synthetic HTTP responses and temporary databases. They cover
 baseline findings, package matching, aliases, escalation, unknown applicability,
 withdrawals/reintroduction, outages, pagination, CVE checkpoint replay and
 snapshot import, scheduler cursors, stopped-worker detection, and the gate.
+
+To verify the container integration from the repository root:
+
+```bash
+docker compose -f compose.yaml build monitor rag dashboard
+python3 monitor/scripts/check-security-report-containers.py
+```
+
+This uses synthetic findings and isolated temporary containers, a private network,
+and a temporary volume. It checks complete, stale, and incomplete reports through
+the API's read-only mount and the dashboard's `/api` proxy, then removes its test
+resources. It does not call live vulnerability feeds or cloud services.

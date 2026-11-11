@@ -24,7 +24,11 @@ class SecurityStore:
     def __init__(self, directory: Path):
         directory.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(directory / "security.sqlite3", timeout=30)
-        self.db.execute("PRAGMA journal_mode=WAL")
+        # The API reads this database through a read-only volume. WAL readers
+        # need writable sidecar files after the last writer closes; rollback
+        # journaling allows read-only access between scans and worker restarts.
+        # Report reads are short and writes remain protected by transactions.
+        self.db.execute("PRAGMA journal_mode=DELETE")
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS cves (id TEXT PRIMARY KEY, record TEXT NOT NULL);
