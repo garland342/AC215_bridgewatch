@@ -1,0 +1,30 @@
+{
+  "local_checks": {
+    "rag_pipeline_deploy": {
+      "passed": 120,
+      "skipped": 10
+    },
+    "monitor": {
+      "passed": 196
+    },
+    "agent": {
+      "passed": 45
+    },
+    "dashboard_build": "passed",
+    "dashboard_lint": "passed"
+  },
+  "cloud_enabled_pytest": {
+    "passed": 114,
+    "skipped_local_role_tests": 3
+  },
+  "local_postgres_role_tests": {
+    "passed": 3
+  },
+  "deployed_api": {
+    "passed": 17,
+    "total": 17
+  },
+  "clean_checkout_dvc_restore": "passed",
+  "cloud_readonly_role_write_denial": "passed",
+  "managed_pipeline": "PIPELINE_STATE_SUCCEEDED"
+}

@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+FROM gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.18.2 AS proxy
+FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /bin/uv
+COPY --from=proxy /cloud-sql-proxy /usr/local/bin/cloud-sql-proxy
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TIKTOKEN_CACHE_DIR=/opt/tiktoken-cache
+WORKDIR /workspace
+COPY rag/pyproject.toml rag/uv.lock /workspace/rag/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --project rag --locked --no-install-project --no-dev --group tracking --group pipeline
+COPY rag/ /workspace/rag/
+COPY params.yaml /workspace/params.yaml
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --project rag --locked --no-dev --group tracking --group pipeline
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+ARG SOURCE_COMMIT=unknown
+ENV SOURCE_COMMIT=$SOURCE_COMMIT
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT
+RUN useradd --create-home app && chown -R app /workspace
+USER app
+CMD ["python", "rag/scripts/cloud_workflow.py", "--help"]

@@ -1,0 +1,6 @@
+outs:
+- md5: 44d7c19a2a50ae2771770528153d9e04.dir
+  size: 19944
+  nfiles: 6
+  hash: md5
+  path: corpus

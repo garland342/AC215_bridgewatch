@@ -1,0 +1,644 @@
+{
+  "checked_at": "2026-11-10T02:03:19.062199+00:00",
+  "url": "https://bridgewatch-rag-730570661910.us-east1.run.app",
+  "success": true,
+  "checks": [
+    {
+      "name": "unauthenticated_access_denied",
+      "passed": true,
+      "status": 403,
+      "seconds": 0.244,
+      "request_id": null,
+      "body": "\n<html><head>\n<meta http-equiv=\"content-type\" content=\"text/html;charset=utf-8\">\n<title>403 Forbidden</title>\n</head>\n<body text=#000000 bgcolor=#ffffff>\n<h1>Error: Forbidden</h1>\n<h2>Your client does"
+    },
+    {
+      "name": "health",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.07,
+      "request_id": "4550ae10502440748dba5c0fed66050a",
+      "body": {
+        "status": "ok",
+        "service": "rag"
+      }
+    },
+    {
+      "name": "selected_corpus",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.076,
+      "request_id": "3c4a9a8412464c0fad120c3ce285a90e",
+      "body": {
+        "source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+        "corpus_version": "2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa",
+        "revision": "bridgewatch-rag-00001-4tk",
+        "embedding_model": "gemini-embedding-001",
+        "retrieval_mode": "hybrid",
+        "retrieval_candidates": 50,
+        "retrieval_rrf_k": 60
+      }
+    },
+    {
+      "name": "missing_query",
+      "passed": true,
+      "status": 422,
+      "seconds": 0.128,
+      "request_id": "7465c8d626e246c587430cf90d749b37",
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "query"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    },
+    {
+      "name": "blank_query",
+      "passed": true,
+      "status": 422,
+      "seconds": 0.131,
+      "request_id": "e105862909ea45bda400676f62cb8cea",
+      "body": {
+        "detail": "query must not be empty"
+      }
+    },
+    {
+      "name": "oversize_query",
+      "passed": true,
+      "status": 422,
+      "seconds": 0.137,
+      "request_id": "7c4a17aa7fd74d5f9df31e0331db01b0",
+      "body": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "query"
+            ],
+            "msg": "String should have at most 2000 characters",
+            "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "ctx": {
+              "max_length": 2000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid_limit",
+      "passed": true,
+      "status": 422,
+      "seconds": 0.127,
+      "request_id": "d209585196124819b9c09de09d421532",
+      "body": {
+        "detail": [
+          {
+            "type": "less_than_equal",
+            "loc": [
+              "body",
+              "limit"
+            ],
+            "msg": "Input should be less than or equal to 20",
+            "input": 21,
+            "ctx": {
+              "le": 20
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid_source_type",
+      "passed": true,
+      "status": 422,
+      "seconds": 0.123,
+      "request_id": "d742c93b87644c64ae509d37c720d4f8",
+      "body": {
+        "detail": [
+          {
+            "type": "literal_error",
+            "loc": [
+              "body",
+              "source_type"
+            ],
+            "msg": "Input should be 'external' or 'internal'",
+            "input": "other",
+            "ctx": {
+              "expected": "'external' or 'internal'"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ephemeral_repository_storage_disabled",
+      "passed": true,
+      "status": 503,
+      "seconds": 0.082,
+      "request_id": "53f44aeecaef40faa58a99991db6f6c5",
+      "body": {
+        "detail": "repository storage is not enabled on this deployment"
+      }
+    },
+    {
+      "name": "unknown_route",
+      "passed": true,
+      "status": 404,
+      "seconds": 0.097,
+      "request_id": "58dc076dd53d41fbac4d8dc0b21e9e35",
+      "body": {
+        "detail": "Not Found"
+      }
+    },
+    {
+      "name": "external_inference",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.316,
+      "request_id": "bf5b28d2b5ba4d109b27e8b7c4566f31",
+      "body": {
+        "query": "What parameters can I provide when creating a Stripe customer?",
+        "results": [
+          {
+            "rank": 1,
+            "score": 0.03252247488101533,
+            "vector_rank": 1,
+            "keyword_rank": 2,
+            "distance": 0.17755734622218267,
+            "content": "Section: Create a customer > Parameters\n\n## Parameters\n\n- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)\n  The customer\u2019s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).\n\n- `balance` (integer, optional)\n  An integer amount in the smallest currency unit that represents the customer\u2019s current balance, which affect the customer\u2019s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.\n\n- `business_name` (string, optional)\n  The customer\u2019s business name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)\n  Balance information and default balance settings for this customer.\n\n- `description` (string, optional)\n  An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.\n\n- `email` (string, optional)\n  Customer\u2019s email address. It\u2019s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.\n\n  The maximum length is 512 characters.\n\n- `individual_name` (string, optional)\n  The customer\u2019s full name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- `invoice_prefix` (string, optional)\n  The prefix for the customer used to generate unique invoice numbers. Must be 1\u201312 uppercase letters or numbers.\n\n- [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)\n  Default invoice settings for this customer.\n\n- [`marketing_attributions`](https://docs.stripe.com/api/customers/create.md?query=marketing_attributions) (array of objects, optional)\n  Advertising attribution information for this customer. Only one attribution is supported.\n\n- `metadata` (map, optional)\n  Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.\n\n- `name` (string, optional)\n  The customer\u2019s full name or business name.\n\n  The maximum length is 256 characters.\n\n- `next_invoice_sequence` (integer, optional)\n  The sequence to be used on the customer\u2019s next invoice. Defaults to 1.\n\n- `payment_method` (string, optional)\n  ID of the PaymentMethod to attach to the customer\n\n- `phone` (string, optional)\n  The customer\u2019s phone number.\n\n  The maximum length is 20 characters.\n\n- `preferred_locales` (array of strings, optional)\n  Customer\u2019s preferred languages, ordered by preference.\n\n- [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)\n  The customer\u2019s shipping information. Appears on invoices emailed to this customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 3
+          },
+          {
+            "rank": 2,
+            "score": 0.031754032258064516,
+            "vector_rank": 2,
+            "keyword_rank": 4,
+            "distance": 0.21443685821143355,
+            "content": "Section: Create a customer > Parameters\n\n- `source` (string, optional)\n  The source can be a [Token](https://docs.stripe.com/api/customers/create.md#tokens) or a [Source](https://docs.stripe.com/api/customers/create.md#sources), as returned by [Elements](https://docs.stripe.com/elements.md). You must provide a source if the customer does not already have a valid source attached, and you are subscribing the customer to be charged automatically for a plan that is not free.\n\n  Passing `source` will create a new source object, make it the customer default source, and delete the old customer default if one exists. If you want to add an additional source, instead use the [card creation API](https://docs.stripe.com/api/customers/create.md#create_card) to add the card and then the [customer update API](https://docs.stripe.com/api/customers/create.md#update_customer) to set it as the default.\n\n  Whenever you attach a card to a customer, Stripe will automatically validate the card.\n\n- [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)\n  Tax details about the customer.\n\n- `tax_exempt` (enum, optional)\n  The customer\u2019s tax exemption. One of `none`, `exempt`, or `reverse`.\nPossible enum values:\n  - `exempt`\n  - `none`\n  - `reverse`\n\n- [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)\n  The customer\u2019s tax IDs.\n\n- `test_clock` (string, optional)\n  ID of the test clock to attach to the customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 4
+          },
+          {
+            "rank": 3,
+            "score": 0.031099324975891997,
+            "vector_rank": 8,
+            "keyword_rank": 1,
+            "distance": 0.4091754890282804,
+            "content": "Section: Versioning\n\nTo override the API version, assign the version to the `stripe.api_version` property, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-python v6` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-python` (`stripe.api_version` property).\n\n- Starting from `stripe-php v11`, the requests you send using `stripe-php` align with the API version that was current when your version of `stripe-php` was released.\n- On `stripe-php v10` or lower, requests made with `stripe-php` use your Stripe account\u2019s default API version, controlled in [Workbench](https://dashboard.stripe.com/workbench).\n\nYou can [override the API version](https://docs.stripe.com/sdks/set-version.md) in your code in all versions.\n\nTo override the API version, pass the version to the `\\Stripe\\Stripe::setApiVersion()` method, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-php v11` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-php` (`\\Stripe\\Stripe::getApiVersion()` method).\n\nBecause `stripe-java` is strongly typed, requests that you send using it are fixed to the API version that was the latest at the time your version of `stripe-java` was released. To use a newer or older API version, upgrade or downgrade your version of `stripe-java`. Use the [stripe-java changelog](https://github.com/stripe/stripe-java/blob/master/CHANGELOG.md) to find which versions include the API version you need.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). Create a webhook endpoint with an API version equal to the version that\u2019s pinned by your version of `stripe-java`, which you can determine through the `Stripe.API_VERSION` property.\n\n- Starting from `stripe-node v12`, the requests you send using `stripe-node` align with the API version that was current when your version of `stripe-node` was released. This ensures that your TypeScript types are compatible with the API version you use.\n- On `stripe-node v11` or lower, requests made with `stripe-node` use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)).",
+            "title": "Stripe: API versioning",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/versioning.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "20e74be5fb33b7c9c8a5e298d6794bf666913e77a3e1dba9ce0f98fd665847a6",
+            "chunk_position": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "internal_inference",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.322,
+      "request_id": "26228218c9574f9bbfce4618bff32aa9",
+      "body": {
+        "query": "Where are uploaded repositories stored?",
+        "results": [
+          {
+            "rank": 1,
+            "score": 0.03278688524590164,
+            "vector_rank": 1,
+            "keyword_rank": 1,
+            "distance": 0.2296065354384511,
+            "content": "Section: Bridgewatch architecture > Repository storage\n\n## Repository storage\n\nUploaded repositories are stored under REPO_STORAGE_DIR.\nThe default value is /data/repos.\n\nDocker Compose persists this directory using the repo-data volume.",
+            "title": "Bridgewatch architecture",
+            "provider": "bridgewatch",
+            "source_type": "internal",
+            "collection": "m3-serving-v1",
+            "source_uri": "docs/internal/architecture.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "f292d39fea31bab8460e69f338a1476aae26a9f4e75a90c1d5d26c5ef12ac49d",
+            "chunk_position": 4
+          },
+          {
+            "rank": 2,
+            "score": 0.03225806451612903,
+            "vector_rank": 2,
+            "keyword_rank": 2,
+            "distance": 0.3031698294177093,
+            "content": "Section: Bridgewatch backend API > POST /repos\n\n## POST /repos\n\nAccepts a multipart file field named file.\n\nThe handler generates a UUID repository ID, creates a directory under\nREPO_STORAGE_DIR, saves the uploaded archive, and extracts it into a\nsrc subdirectory.\n\nOnly the base name of the uploaded filename is used. If the archive cannot be\nunpacked, the repository directory is removed and the endpoint returns 400.\n\nReturns a JSON object containing repo_id, archive, and file_count.\n\nThe current handler stops after archive extraction.\nDependency extraction, retrieval, and upgrade analysis are TODOs.",
+            "title": "Bridgewatch backend API",
+            "provider": "bridgewatch",
+            "source_type": "internal",
+            "collection": "m3-serving-v1",
+            "source_uri": "docs/internal/backend-api.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "aeac016381f0b454ddd869c2050f97e6da48867b597b0ec3f1d9e29f7f1c20ce",
+            "chunk_position": 2
+          },
+          {
+            "rank": 3,
+            "score": 0.031746031746031744,
+            "vector_rank": 3,
+            "keyword_rank": 3,
+            "distance": 0.31298350800067376,
+            "content": "Section: Bridgewatch backend API > GET /repos\n\n## GET /repos\n\nLists the repositories found under REPO_STORAGE_DIR, newest first. Returns\ncontainer (the RAG container's hostname), storage_dir, and repos. Each repo\nhas repo_id, archive, path, uploaded_at, file_count, and total_bytes.\n\nThe dashboard uses this endpoint to show which uploads are stored in the RAG\ncontainer.",
+            "title": "Bridgewatch backend API",
+            "provider": "bridgewatch",
+            "source_type": "internal",
+            "collection": "m3-serving-v1",
+            "source_uri": "docs/internal/backend-api.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "aeac016381f0b454ddd869c2050f97e6da48867b597b0ec3f1d9e29f7f1c20ce",
+            "chunk_position": 3
+          },
+          {
+            "rank": 4,
+            "score": 0.03125,
+            "vector_rank": 4,
+            "keyword_rank": 4,
+            "distance": 0.33386182855864677,
+            "content": "Section: Bridgewatch architecture > Dashboard\n\n## Dashboard\n\nThe dashboard uses React, TypeScript and Vite.\nIts source is in dashboard/src.\n\nThe page calls /api/health and displays backend health. Users upload a\nrepository archive, which is sent to POST /api/repos. The page lists the\nrepositories stored in the rag container, read from GET /api/repos, and\nshows each one's extracted files. Upgrade analysis is not implemented yet.",
+            "title": "Bridgewatch architecture",
+            "provider": "bridgewatch",
+            "source_type": "internal",
+            "collection": "m3-serving-v1",
+            "source_uri": "docs/internal/architecture.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "f292d39fea31bab8460e69f338a1476aae26a9f4e75a90c1d5d26c5ef12ac49d",
+            "chunk_position": 1
+          },
+          {
+            "rank": 5,
+            "score": 0.03076923076923077,
+            "vector_rank": 5,
+            "keyword_rank": 5,
+            "distance": 0.3410437577254113,
+            "content": "Section: Bridgewatch architecture > Backend\n\n## Backend\n\nThe backend uses Python and FastAPI.\nIts entry point is rag/src/bridgewatch_rag/main.py.\n\nThe current backend exposes health, repository-upload, and repository-listing endpoints.\nThe upload handler does not yet perform dependency extraction or analysis.",
+            "title": "Bridgewatch architecture",
+            "provider": "bridgewatch",
+            "source_type": "internal",
+            "collection": "m3-serving-v1",
+            "source_uri": "docs/internal/architecture.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "f292d39fea31bab8460e69f338a1476aae26a9f4e75a90c1d5d26c5ef12ac49d",
+            "chunk_position": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "provider_scope",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.394,
+      "request_id": "592052243f334713ac05e7e6e6acd2fe",
+      "body": {
+        "query": "customer",
+        "results": []
+      }
+    },
+    {
+      "name": "concurrent_inference_1",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.412,
+      "request_id": "2522255fa14a423ab8759f8da3c9a9f0",
+      "body": {
+        "query": "What parameters can I provide when creating a Stripe customer?",
+        "results": [
+          {
+            "rank": 1,
+            "score": 0.03252247488101533,
+            "vector_rank": 1,
+            "keyword_rank": 2,
+            "distance": 0.17755734622218267,
+            "content": "Section: Create a customer > Parameters\n\n## Parameters\n\n- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)\n  The customer\u2019s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).\n\n- `balance` (integer, optional)\n  An integer amount in the smallest currency unit that represents the customer\u2019s current balance, which affect the customer\u2019s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.\n\n- `business_name` (string, optional)\n  The customer\u2019s business name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)\n  Balance information and default balance settings for this customer.\n\n- `description` (string, optional)\n  An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.\n\n- `email` (string, optional)\n  Customer\u2019s email address. It\u2019s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.\n\n  The maximum length is 512 characters.\n\n- `individual_name` (string, optional)\n  The customer\u2019s full name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- `invoice_prefix` (string, optional)\n  The prefix for the customer used to generate unique invoice numbers. Must be 1\u201312 uppercase letters or numbers.\n\n- [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)\n  Default invoice settings for this customer.\n\n- [`marketing_attributions`](https://docs.stripe.com/api/customers/create.md?query=marketing_attributions) (array of objects, optional)\n  Advertising attribution information for this customer. Only one attribution is supported.\n\n- `metadata` (map, optional)\n  Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.\n\n- `name` (string, optional)\n  The customer\u2019s full name or business name.\n\n  The maximum length is 256 characters.\n\n- `next_invoice_sequence` (integer, optional)\n  The sequence to be used on the customer\u2019s next invoice. Defaults to 1.\n\n- `payment_method` (string, optional)\n  ID of the PaymentMethod to attach to the customer\n\n- `phone` (string, optional)\n  The customer\u2019s phone number.\n\n  The maximum length is 20 characters.\n\n- `preferred_locales` (array of strings, optional)\n  Customer\u2019s preferred languages, ordered by preference.\n\n- [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)\n  The customer\u2019s shipping information. Appears on invoices emailed to this customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 3
+          },
+          {
+            "rank": 2,
+            "score": 0.031754032258064516,
+            "vector_rank": 2,
+            "keyword_rank": 4,
+            "distance": 0.21443685821143355,
+            "content": "Section: Create a customer > Parameters\n\n- `source` (string, optional)\n  The source can be a [Token](https://docs.stripe.com/api/customers/create.md#tokens) or a [Source](https://docs.stripe.com/api/customers/create.md#sources), as returned by [Elements](https://docs.stripe.com/elements.md). You must provide a source if the customer does not already have a valid source attached, and you are subscribing the customer to be charged automatically for a plan that is not free.\n\n  Passing `source` will create a new source object, make it the customer default source, and delete the old customer default if one exists. If you want to add an additional source, instead use the [card creation API](https://docs.stripe.com/api/customers/create.md#create_card) to add the card and then the [customer update API](https://docs.stripe.com/api/customers/create.md#update_customer) to set it as the default.\n\n  Whenever you attach a card to a customer, Stripe will automatically validate the card.\n\n- [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)\n  Tax details about the customer.\n\n- `tax_exempt` (enum, optional)\n  The customer\u2019s tax exemption. One of `none`, `exempt`, or `reverse`.\nPossible enum values:\n  - `exempt`\n  - `none`\n  - `reverse`\n\n- [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)\n  The customer\u2019s tax IDs.\n\n- `test_clock` (string, optional)\n  ID of the test clock to attach to the customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 4
+          },
+          {
+            "rank": 3,
+            "score": 0.031099324975891997,
+            "vector_rank": 8,
+            "keyword_rank": 1,
+            "distance": 0.4091754890282804,
+            "content": "Section: Versioning\n\nTo override the API version, assign the version to the `stripe.api_version` property, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-python v6` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-python` (`stripe.api_version` property).\n\n- Starting from `stripe-php v11`, the requests you send using `stripe-php` align with the API version that was current when your version of `stripe-php` was released.\n- On `stripe-php v10` or lower, requests made with `stripe-php` use your Stripe account\u2019s default API version, controlled in [Workbench](https://dashboard.stripe.com/workbench).\n\nYou can [override the API version](https://docs.stripe.com/sdks/set-version.md) in your code in all versions.\n\nTo override the API version, pass the version to the `\\Stripe\\Stripe::setApiVersion()` method, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-php v11` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-php` (`\\Stripe\\Stripe::getApiVersion()` method).\n\nBecause `stripe-java` is strongly typed, requests that you send using it are fixed to the API version that was the latest at the time your version of `stripe-java` was released. To use a newer or older API version, upgrade or downgrade your version of `stripe-java`. Use the [stripe-java changelog](https://github.com/stripe/stripe-java/blob/master/CHANGELOG.md) to find which versions include the API version you need.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). Create a webhook endpoint with an API version equal to the version that\u2019s pinned by your version of `stripe-java`, which you can determine through the `Stripe.API_VERSION` property.\n\n- Starting from `stripe-node v12`, the requests you send using `stripe-node` align with the API version that was current when your version of `stripe-node` was released. This ensures that your TypeScript types are compatible with the API version you use.\n- On `stripe-node v11` or lower, requests made with `stripe-node` use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)).",
+            "title": "Stripe: API versioning",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/versioning.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "20e74be5fb33b7c9c8a5e298d6794bf666913e77a3e1dba9ce0f98fd665847a6",
+            "chunk_position": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "concurrent_inference_2",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.411,
+      "request_id": "c95b8663e6984948875b8cc59a8e70c4",
+      "body": {
+        "query": "What parameters can I provide when creating a Stripe customer?",
+        "results": [
+          {
+            "rank": 1,
+            "score": 0.03252247488101533,
+            "vector_rank": 1,
+            "keyword_rank": 2,
+            "distance": 0.17755734622218267,
+            "content": "Section: Create a customer > Parameters\n\n## Parameters\n\n- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)\n  The customer\u2019s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).\n\n- `balance` (integer, optional)\n  An integer amount in the smallest currency unit that represents the customer\u2019s current balance, which affect the customer\u2019s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.\n\n- `business_name` (string, optional)\n  The customer\u2019s business name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)\n  Balance information and default balance settings for this customer.\n\n- `description` (string, optional)\n  An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.\n\n- `email` (string, optional)\n  Customer\u2019s email address. It\u2019s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.\n\n  The maximum length is 512 characters.\n\n- `individual_name` (string, optional)\n  The customer\u2019s full name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- `invoice_prefix` (string, optional)\n  The prefix for the customer used to generate unique invoice numbers. Must be 1\u201312 uppercase letters or numbers.\n\n- [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)\n  Default invoice settings for this customer.\n\n- [`marketing_attributions`](https://docs.stripe.com/api/customers/create.md?query=marketing_attributions) (array of objects, optional)\n  Advertising attribution information for this customer. Only one attribution is supported.\n\n- `metadata` (map, optional)\n  Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.\n\n- `name` (string, optional)\n  The customer\u2019s full name or business name.\n\n  The maximum length is 256 characters.\n\n- `next_invoice_sequence` (integer, optional)\n  The sequence to be used on the customer\u2019s next invoice. Defaults to 1.\n\n- `payment_method` (string, optional)\n  ID of the PaymentMethod to attach to the customer\n\n- `phone` (string, optional)\n  The customer\u2019s phone number.\n\n  The maximum length is 20 characters.\n\n- `preferred_locales` (array of strings, optional)\n  Customer\u2019s preferred languages, ordered by preference.\n\n- [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)\n  The customer\u2019s shipping information. Appears on invoices emailed to this customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 3
+          },
+          {
+            "rank": 2,
+            "score": 0.031754032258064516,
+            "vector_rank": 2,
+            "keyword_rank": 4,
+            "distance": 0.21443685821143355,
+            "content": "Section: Create a customer > Parameters\n\n- `source` (string, optional)\n  The source can be a [Token](https://docs.stripe.com/api/customers/create.md#tokens) or a [Source](https://docs.stripe.com/api/customers/create.md#sources), as returned by [Elements](https://docs.stripe.com/elements.md). You must provide a source if the customer does not already have a valid source attached, and you are subscribing the customer to be charged automatically for a plan that is not free.\n\n  Passing `source` will create a new source object, make it the customer default source, and delete the old customer default if one exists. If you want to add an additional source, instead use the [card creation API](https://docs.stripe.com/api/customers/create.md#create_card) to add the card and then the [customer update API](https://docs.stripe.com/api/customers/create.md#update_customer) to set it as the default.\n\n  Whenever you attach a card to a customer, Stripe will automatically validate the card.\n\n- [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)\n  Tax details about the customer.\n\n- `tax_exempt` (enum, optional)\n  The customer\u2019s tax exemption. One of `none`, `exempt`, or `reverse`.\nPossible enum values:\n  - `exempt`\n  - `none`\n  - `reverse`\n\n- [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)\n  The customer\u2019s tax IDs.\n\n- `test_clock` (string, optional)\n  ID of the test clock to attach to the customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 4
+          },
+          {
+            "rank": 3,
+            "score": 0.031099324975891997,
+            "vector_rank": 8,
+            "keyword_rank": 1,
+            "distance": 0.4091754890282804,
+            "content": "Section: Versioning\n\nTo override the API version, assign the version to the `stripe.api_version` property, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-python v6` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-python` (`stripe.api_version` property).\n\n- Starting from `stripe-php v11`, the requests you send using `stripe-php` align with the API version that was current when your version of `stripe-php` was released.\n- On `stripe-php v10` or lower, requests made with `stripe-php` use your Stripe account\u2019s default API version, controlled in [Workbench](https://dashboard.stripe.com/workbench).\n\nYou can [override the API version](https://docs.stripe.com/sdks/set-version.md) in your code in all versions.\n\nTo override the API version, pass the version to the `\\Stripe\\Stripe::setApiVersion()` method, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-php v11` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-php` (`\\Stripe\\Stripe::getApiVersion()` method).\n\nBecause `stripe-java` is strongly typed, requests that you send using it are fixed to the API version that was the latest at the time your version of `stripe-java` was released. To use a newer or older API version, upgrade or downgrade your version of `stripe-java`. Use the [stripe-java changelog](https://github.com/stripe/stripe-java/blob/master/CHANGELOG.md) to find which versions include the API version you need.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). Create a webhook endpoint with an API version equal to the version that\u2019s pinned by your version of `stripe-java`, which you can determine through the `Stripe.API_VERSION` property.\n\n- Starting from `stripe-node v12`, the requests you send using `stripe-node` align with the API version that was current when your version of `stripe-node` was released. This ensures that your TypeScript types are compatible with the API version you use.\n- On `stripe-node v11` or lower, requests made with `stripe-node` use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)).",
+            "title": "Stripe: API versioning",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/versioning.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "20e74be5fb33b7c9c8a5e298d6794bf666913e77a3e1dba9ce0f98fd665847a6",
+            "chunk_position": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "concurrent_inference_3",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.41,
+      "request_id": "6c958c092ee0410fa2556d9b4c8244e7",
+      "body": {
+        "query": "What parameters can I provide when creating a Stripe customer?",
+        "results": [
+          {
+            "rank": 1,
+            "score": 0.03252247488101533,
+            "vector_rank": 1,
+            "keyword_rank": 2,
+            "distance": 0.17755734622218267,
+            "content": "Section: Create a customer > Parameters\n\n## Parameters\n\n- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)\n  The customer\u2019s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).\n\n- `balance` (integer, optional)\n  An integer amount in the smallest currency unit that represents the customer\u2019s current balance, which affect the customer\u2019s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.\n\n- `business_name` (string, optional)\n  The customer\u2019s business name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)\n  Balance information and default balance settings for this customer.\n\n- `description` (string, optional)\n  An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.\n\n- `email` (string, optional)\n  Customer\u2019s email address. It\u2019s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.\n\n  The maximum length is 512 characters.\n\n- `individual_name` (string, optional)\n  The customer\u2019s full name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- `invoice_prefix` (string, optional)\n  The prefix for the customer used to generate unique invoice numbers. Must be 1\u201312 uppercase letters or numbers.\n\n- [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)\n  Default invoice settings for this customer.\n\n- [`marketing_attributions`](https://docs.stripe.com/api/customers/create.md?query=marketing_attributions) (array of objects, optional)\n  Advertising attribution information for this customer. Only one attribution is supported.\n\n- `metadata` (map, optional)\n  Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.\n\n- `name` (string, optional)\n  The customer\u2019s full name or business name.\n\n  The maximum length is 256 characters.\n\n- `next_invoice_sequence` (integer, optional)\n  The sequence to be used on the customer\u2019s next invoice. Defaults to 1.\n\n- `payment_method` (string, optional)\n  ID of the PaymentMethod to attach to the customer\n\n- `phone` (string, optional)\n  The customer\u2019s phone number.\n\n  The maximum length is 20 characters.\n\n- `preferred_locales` (array of strings, optional)\n  Customer\u2019s preferred languages, ordered by preference.\n\n- [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)\n  The customer\u2019s shipping information. Appears on invoices emailed to this customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 3
+          },
+          {
+            "rank": 2,
+            "score": 0.031754032258064516,
+            "vector_rank": 2,
+            "keyword_rank": 4,
+            "distance": 0.21443685821143355,
+            "content": "Section: Create a customer > Parameters\n\n- `source` (string, optional)\n  The source can be a [Token](https://docs.stripe.com/api/customers/create.md#tokens) or a [Source](https://docs.stripe.com/api/customers/create.md#sources), as returned by [Elements](https://docs.stripe.com/elements.md). You must provide a source if the customer does not already have a valid source attached, and you are subscribing the customer to be charged automatically for a plan that is not free.\n\n  Passing `source` will create a new source object, make it the customer default source, and delete the old customer default if one exists. If you want to add an additional source, instead use the [card creation API](https://docs.stripe.com/api/customers/create.md#create_card) to add the card and then the [customer update API](https://docs.stripe.com/api/customers/create.md#update_customer) to set it as the default.\n\n  Whenever you attach a card to a customer, Stripe will automatically validate the card.\n\n- [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)\n  Tax details about the customer.\n\n- `tax_exempt` (enum, optional)\n  The customer\u2019s tax exemption. One of `none`, `exempt`, or `reverse`.\nPossible enum values:\n  - `exempt`\n  - `none`\n  - `reverse`\n\n- [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)\n  The customer\u2019s tax IDs.\n\n- `test_clock` (string, optional)\n  ID of the test clock to attach to the customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 4
+          },
+          {
+            "rank": 3,
+            "score": 0.031099324975891997,
+            "vector_rank": 8,
+            "keyword_rank": 1,
+            "distance": 0.4091754890282804,
+            "content": "Section: Versioning\n\nTo override the API version, assign the version to the `stripe.api_version` property, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-python v6` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-python` (`stripe.api_version` property).\n\n- Starting from `stripe-php v11`, the requests you send using `stripe-php` align with the API version that was current when your version of `stripe-php` was released.\n- On `stripe-php v10` or lower, requests made with `stripe-php` use your Stripe account\u2019s default API version, controlled in [Workbench](https://dashboard.stripe.com/workbench).\n\nYou can [override the API version](https://docs.stripe.com/sdks/set-version.md) in your code in all versions.\n\nTo override the API version, pass the version to the `\\Stripe\\Stripe::setApiVersion()` method, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-php v11` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-php` (`\\Stripe\\Stripe::getApiVersion()` method).\n\nBecause `stripe-java` is strongly typed, requests that you send using it are fixed to the API version that was the latest at the time your version of `stripe-java` was released. To use a newer or older API version, upgrade or downgrade your version of `stripe-java`. Use the [stripe-java changelog](https://github.com/stripe/stripe-java/blob/master/CHANGELOG.md) to find which versions include the API version you need.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). Create a webhook endpoint with an API version equal to the version that\u2019s pinned by your version of `stripe-java`, which you can determine through the `Stripe.API_VERSION` property.\n\n- Starting from `stripe-node v12`, the requests you send using `stripe-node` align with the API version that was current when your version of `stripe-node` was released. This ensures that your TypeScript types are compatible with the API version you use.\n- On `stripe-node v11` or lower, requests made with `stripe-node` use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)).",
+            "title": "Stripe: API versioning",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/versioning.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "20e74be5fb33b7c9c8a5e298d6794bf666913e77a3e1dba9ce0f98fd665847a6",
+            "chunk_position": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "concurrent_inference_4",
+      "passed": true,
+      "status": 200,
+      "seconds": 0.409,
+      "request_id": "2ad9fac78fd44dbe986500bc3c99373e",
+      "body": {
+        "query": "What parameters can I provide when creating a Stripe customer?",
+        "results": [
+          {
+            "rank": 1,
+            "score": 0.03252247488101533,
+            "vector_rank": 1,
+            "keyword_rank": 2,
+            "distance": 0.17755734622218267,
+            "content": "Section: Create a customer > Parameters\n\n## Parameters\n\n- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)\n  The customer\u2019s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).\n\n- `balance` (integer, optional)\n  An integer amount in the smallest currency unit that represents the customer\u2019s current balance, which affect the customer\u2019s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.\n\n- `business_name` (string, optional)\n  The customer\u2019s business name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)\n  Balance information and default balance settings for this customer.\n\n- `description` (string, optional)\n  An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.\n\n- `email` (string, optional)\n  Customer\u2019s email address. It\u2019s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to *512 characters*.\n\n  The maximum length is 512 characters.\n\n- `individual_name` (string, optional)\n  The customer\u2019s full name. This may be up to *150 characters*.\n\n  The maximum length is 150 characters.\n\n- `invoice_prefix` (string, optional)\n  The prefix for the customer used to generate unique invoice numbers. Must be 1\u201312 uppercase letters or numbers.\n\n- [`invoice_settings`](https://docs.stripe.com/api/customers/create.md?query=invoice_settings) (object, optional)\n  Default invoice settings for this customer.\n\n- [`marketing_attributions`](https://docs.stripe.com/api/customers/create.md?query=marketing_attributions) (array of objects, optional)\n  Advertising attribution information for this customer. Only one attribution is supported.\n\n- `metadata` (map, optional)\n  Set of [key-value pairs](https://docs.stripe.com/api/metadata.md) that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to `metadata`.\n\n- `name` (string, optional)\n  The customer\u2019s full name or business name.\n\n  The maximum length is 256 characters.\n\n- `next_invoice_sequence` (integer, optional)\n  The sequence to be used on the customer\u2019s next invoice. Defaults to 1.\n\n- `payment_method` (string, optional)\n  ID of the PaymentMethod to attach to the customer\n\n- `phone` (string, optional)\n  The customer\u2019s phone number.\n\n  The maximum length is 20 characters.\n\n- `preferred_locales` (array of strings, optional)\n  Customer\u2019s preferred languages, ordered by preference.\n\n- [`shipping`](https://docs.stripe.com/api/customers/create.md?query=shipping) (object, optional)\n  The customer\u2019s shipping information. Appears on invoices emailed to this customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 3
+          },
+          {
+            "rank": 2,
+            "score": 0.031754032258064516,
+            "vector_rank": 2,
+            "keyword_rank": 4,
+            "distance": 0.21443685821143355,
+            "content": "Section: Create a customer > Parameters\n\n- `source` (string, optional)\n  The source can be a [Token](https://docs.stripe.com/api/customers/create.md#tokens) or a [Source](https://docs.stripe.com/api/customers/create.md#sources), as returned by [Elements](https://docs.stripe.com/elements.md). You must provide a source if the customer does not already have a valid source attached, and you are subscribing the customer to be charged automatically for a plan that is not free.\n\n  Passing `source` will create a new source object, make it the customer default source, and delete the old customer default if one exists. If you want to add an additional source, instead use the [card creation API](https://docs.stripe.com/api/customers/create.md#create_card) to add the card and then the [customer update API](https://docs.stripe.com/api/customers/create.md#update_customer) to set it as the default.\n\n  Whenever you attach a card to a customer, Stripe will automatically validate the card.\n\n- [`tax`](https://docs.stripe.com/api/customers/create.md?query=tax) (object, recommended if calculating taxes)\n  Tax details about the customer.\n\n- `tax_exempt` (enum, optional)\n  The customer\u2019s tax exemption. One of `none`, `exempt`, or `reverse`.\nPossible enum values:\n  - `exempt`\n  - `none`\n  - `reverse`\n\n- [`tax_id_data`](https://docs.stripe.com/api/customers/create.md?query=tax_id_data) (array of objects, optional)\n  The customer\u2019s tax IDs.\n\n- `test_clock` (string, optional)\n  ID of the test clock to attach to the customer.",
+            "title": "Stripe: Create a customer",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/customers/create.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "6b6e212969329e959cd9704254244dcd00e08ff5d012c0ffba4b3a46b8be9053",
+            "chunk_position": 4
+          },
+          {
+            "rank": 3,
+            "score": 0.031099324975891997,
+            "vector_rank": 8,
+            "keyword_rank": 1,
+            "distance": 0.4091754890282804,
+            "content": "Section: Versioning\n\nTo override the API version, assign the version to the `stripe.api_version` property, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-python v6` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-python` (`stripe.api_version` property).\n\n- Starting from `stripe-php v11`, the requests you send using `stripe-php` align with the API version that was current when your version of `stripe-php` was released.\n- On `stripe-php v10` or lower, requests made with `stripe-php` use your Stripe account\u2019s default API version, controlled in [Workbench](https://dashboard.stripe.com/workbench).\n\nYou can [override the API version](https://docs.stripe.com/sdks/set-version.md) in your code in all versions.\n\nTo override the API version, pass the version to the `\\Stripe\\Stripe::setApiVersion()` method, or set it per-request. When overriding it per-request, methods on the returned object reuse the same Stripe version.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). If you\u2019re on `stripe-php v11` or later, match your webhook endpoint API version to the version pinned by your version of `stripe-php` (`\\Stripe\\Stripe::getApiVersion()` method).\n\nBecause `stripe-java` is strongly typed, requests that you send using it are fixed to the API version that was the latest at the time your version of `stripe-java` was released. To use a newer or older API version, upgrade or downgrade your version of `stripe-java`. Use the [stripe-java changelog](https://github.com/stripe/stripe-java/blob/master/CHANGELOG.md) to find which versions include the API version you need.\n\nWebhook events use the API version that\u2019s set during your [webhook\u2019s endpoint creation](https://docs.stripe.com/api/webhook_endpoints/create.md). Otherwise, they use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)). Create a webhook endpoint with an API version equal to the version that\u2019s pinned by your version of `stripe-java`, which you can determine through the `Stripe.API_VERSION` property.\n\n- Starting from `stripe-node v12`, the requests you send using `stripe-node` align with the API version that was current when your version of `stripe-node` was released. This ensures that your TypeScript types are compatible with the API version you use.\n- On `stripe-node v11` or lower, requests made with `stripe-node` use your Stripe account\u2019s default API version (controlled in [Workbench](https://dashboard.stripe.com/workbench)).",
+            "title": "Stripe: API versioning",
+            "provider": "stripe",
+            "source_type": "external",
+            "collection": "m3-serving-v1",
+            "source_uri": "https://docs.stripe.com/api/versioning.md",
+            "document_key": null,
+            "commit_sha": null,
+            "committed_at": null,
+            "sdk_version": null,
+            "api_version": null,
+            "document_id": "20e74be5fb33b7c9c8a5e298d6794bf666913e77a3e1dba9ce0f98fd665847a6",
+            "chunk_position": 1
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "run_id": "m3-20261109-integration-2",
+  "collection": "m3-serving-v1",
+  "parameters": {
+    "project": "bridgewatch-511901",
+    "image_uri": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/evaluation@sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9",
+    "dataset_uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/datasets/2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3.tar.gz",
+    "dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+    "source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+    "region": "us-east1",
+    "docs_bucket": "bridgewatch-511901-bridgewatch-docs",
+    "sql_connection_name": "bridgewatch-511901:us-east1:bridgewatch-pg",
+    "db_password_secret": "projects/bridgewatch-511901/secrets/bridgewatch-pipeline-db-password/versions/1",
+    "tenant": "local-demo",
+    "db_name": "bridgewatch",
+    "db_user": "postgres",
+    "split": "test",
+    "modes": "vector,hybrid",
+    "run_id": "m3-20261109-integration-2",
+    "collection": "m3-serving-v1"
+  },
+  "pipeline_root": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/pipelines",
+  "service_account": "bridgewatch-pipeline@bridgewatch-511901.iam.gserviceaccount.com",
+  "compiled_sha256": "2a51cb863f6fa366e8ef4f544168564f1e9f6ee1995def753588610f23a5aca6",
+  "dry_run": false,
+  "resource_name": "projects/730570661910/locations/us-east1/pipelineJobs/m3-20261109-integration-2",
+  "console_url": "https://console.cloud.google.com/vertex-ai/locations/us-east1/pipelines/runs/m3-20261109-integration-2?project=bridgewatch-511901"
+}
