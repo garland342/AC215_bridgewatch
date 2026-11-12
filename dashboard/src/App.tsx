@@ -1,26 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import SecurityPage from './SecurityPage'
-
-type Health = { status: string; service: string } | null
-
-type RepoSummary = {
-  repo_id: string
-  archive: string | null
-  path: string
-  uploaded_at: string
-  file_count: number
-  total_bytes: number
-}
-
-type RepoListing = { container: string; storage_dir: string; repos: RepoSummary[] }
-
-type RepoDetail = RepoSummary & {
-  container: string
-  files: { path: string; size: number }[]
-  truncated: boolean
-}
+import { type Health, type RepoDetail, type RepoListing, getJson, uploadArchive } from './api'
+import { type Mode, RepoPipeline } from './Pipeline'
 
 const ARCHIVE_TYPES = '.zip,.tar,.tar.gz,.tgz,.tar.bz2,.tar.xz'
+const MODE_KEY = 'bridgewatch.mode'
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -28,40 +12,31 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
+function savedMode(): Mode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'iterative' ? 'iterative' : 'auto'
+  } catch {
+    return 'auto'
+  }
 }
 
-// XMLHttpRequest instead of fetch so the upload can report progress.
-function uploadArchive(file: File, onProgress: (percent: number) => void) {
-  return new Promise<{ repo_id: string }>((resolve, reject) => {
-    const form = new FormData()
-    form.append('file', file)
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', '/api/repos')
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100))
-    }
-    xhr.onload = () => {
-      let body: { detail?: string; repo_id?: string } = {}
-      try {
-        body = JSON.parse(xhr.responseText)
-      } catch {
-        // Non-JSON error page, e.g. from the proxy.
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && body.repo_id) resolve({ repo_id: body.repo_id })
-      else reject(new Error(body.detail ?? `HTTP ${xhr.status}`))
-    }
-    xhr.onerror = () => reject(new Error('Network error'))
-    xhr.send(form)
-  })
+function ServiceStatus({ name, health, error }: { name: string; health: Health | null; error: string | null }) {
+  return (
+    <span className="service">
+      <span className={`dot ${error ? 'bad' : health ? 'ok' : ''}`} />
+      {name}: {error ? `unreachable (${error})` : health ? `${health.status}${health.model ? ` · ${health.model}` : ''}` : 'checking…'}
+    </span>
+  )
 }
 
 function RepositoriesPage() {
-  const [health, setHealth] = useState<Health>(null)
+  const [health, setHealth] = useState<Health | null>(null)
   const [healthError, setHealthError] = useState<string | null>(null)
+  const [agentHealth, setAgentHealth] = useState<Health | null>(null)
+  const [agentHealthError, setAgentHealthError] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode>(savedMode)
+  // The repository just uploaded in auto mode: its pipeline starts as soon as it is shown.
+  const [autoRunRepo, setAutoRunRepo] = useState<string | null>(null)
   const [listing, setListing] = useState<RepoListing | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -84,8 +59,20 @@ function RepositoriesPage() {
     getJson<Health>('/api/health')
       .then(setHealth)
       .catch((err: Error) => setHealthError(err.message))
+    getJson<Health>('/agent/health')
+      .then(setAgentHealth)
+      .catch((err: Error) => setAgentHealthError(err.message))
     refreshRepos()
   }, [refreshRepos])
+
+  function changeMode(next: Mode) {
+    setMode(next)
+    try {
+      localStorage.setItem(MODE_KEY, next)
+    } catch {
+      // Private window or blocked storage: the choice just isn't remembered.
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -97,6 +84,7 @@ function RepositoriesPage() {
       setFile(null)
       ;(event.target as HTMLFormElement).reset()
       refreshRepos()
+      if (mode === 'auto') setAutoRunRepo(repo_id)
       openRepo(repo_id)
     } catch (err) {
       setUploadError((err as Error).message)
@@ -113,10 +101,28 @@ function RepositoriesPage() {
         <h1>Repositories</h1>
         <p>Upload a repository to check whether dependency upgrades are safe to adopt.</p>
         <p className="status">
-          <span className={`dot ${healthError ? 'bad' : health ? 'ok' : ''}`} />
-          RAG service:{' '}
-          {healthError ? `unreachable (${healthError})` : health ? health.status : 'checking…'}
+          <ServiceStatus name="RAG service" health={health} error={healthError} />
+          <ServiceStatus name="Agent service" health={agentHealth} error={agentHealthError} />
         </p>
+        <div className="mode" role="radiogroup" aria-label="Pipeline mode">
+          {(['auto', 'iterative'] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={mode === option}
+              className={mode === option ? 'active' : ''}
+              onClick={() => changeMode(option)}
+            >
+              {option === 'auto' ? 'Auto' : 'Iterative'}
+            </button>
+          ))}
+          <span className="hint">
+            {mode === 'auto'
+              ? 'Uploading a repository runs extraction, retrieval and analysis automatically.'
+              : 'Run extraction, retrieval and analysis one step at a time.'}
+          </span>
+        </div>
       </header>
 
       <section className="card">
@@ -170,7 +176,10 @@ function RepositoriesPage() {
                 <tr
                   key={repo.repo_id}
                   className={selected?.repo_id === repo.repo_id ? 'selected' : ''}
-                  onClick={() => openRepo(repo.repo_id)}
+                  onClick={() => {
+                    setAutoRunRepo(null)
+                    openRepo(repo.repo_id)
+                  }}
                 >
                   <td>{repo.archive ?? '—'}</td>
                   <td>
@@ -187,6 +196,15 @@ function RepositoriesPage() {
       </section>
 
       {selected && (
+        <RepoPipeline
+          key={selected.repo_id}
+          repoId={selected.repo_id}
+          mode={mode}
+          autoStart={mode === 'auto' && autoRunRepo === selected.repo_id}
+        />
+      )}
+
+      {selected && (
         <section className="card">
           <div className="card-head">
             <h2>{selected.archive ?? selected.repo_id}</h2>
@@ -199,17 +217,18 @@ function RepositoriesPage() {
             <code>{selected.container}</code> · {selected.file_count} files,{' '}
             {formatBytes(selected.total_bytes)}
           </p>
-          <ul className="files">
-            {selected.files.map((entry) => (
-              <li key={entry.path}>
-                <span>{entry.path}</span>
-                <span className="size">{formatBytes(entry.size)}</span>
-              </li>
-            ))}
-          </ul>
-          {selected.truncated && (
-            <p className="hint">Showing the first {selected.files.length} files.</p>
-          )}
+          <details>
+            <summary>Files</summary>
+            <ul className="files">
+              {selected.files.map((entry) => (
+                <li key={entry.path}>
+                  <span>{entry.path}</span>
+                  <span className="size">{formatBytes(entry.size)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+          {selected.truncated && <p className="hint">Showing the first {selected.files.length} files.</p>}
         </section>
       )}
     </main>

@@ -105,8 +105,18 @@ downloading anything. Output goes to `data/manifests/<time>.json`, a JSON
 list in the format `ingest.py` reads, with these extra fields: `integration`,
 `source_kind`, `repository`, `path`, `commit_sha`, `committed_at`,
 `change_event_id`, `document_key` (`repository:path`, the same for every
-version of a file), `blob_sha` and `format`. `source_uri` is pinned to the
-commit, so it always returns exactly that version.
+version of a file), `blob_sha`, `format` and `packages`. `source_uri` is
+pinned to the commit, so it always returns exactly that version.
+
+`packages` comes from the source's optional `packages` list in
+`sources.json`, e.g. `[{"ecosystem": "pypi", "name": "openai"}]` on
+`openai-python`: the published packages whose versions are the source's
+release tags (`sdk_version`). The dashboard's dependency step takes each
+package's latest version from these ingested documents, so declare a package
+here to cover it. Only sources with a releases stream may declare packages;
+leave it out when releases are not package versions (Twilio's spec releases).
+Documents ingested before a package was declared can be tagged in place with
+`rag/scripts/tag_packages.py`.
 
 A folder or file missing at an older version is skipped (it didn't exist
 yet); missing at a stream's newest version it is an error, since the rule

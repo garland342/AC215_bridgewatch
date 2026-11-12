@@ -5,6 +5,7 @@
 wasn't given answers 404, like a folder that didn't exist at that version.
 """
 
+import dataclasses
 import json
 
 import pytest
@@ -16,6 +17,7 @@ from bridgewatch_monitor.models import (
     DocumentRule,
     DocumentVersion,
     ManifestState,
+    Package,
     Source,
     Stream,
     StreamProgress,
@@ -223,9 +225,28 @@ def test_release_tag_is_resolved_and_wildcards_match():
     ]
     first = result.entries[0]
     assert first.sdk_version == "2.10.0"  # leading v removed
+    assert first.packages == ()  # TWILIO declares none
     assert first.commit_sha == commit
     assert first.source_uri == f"https://raw.githubusercontent.com/twilio/twilio-oai/{commit}/CHANGES.md"
     assert first.title == "twilio/twilio-oai: CHANGES.md (v2.10.0, 2026-10-12)"
+
+
+def test_entries_carry_the_source_packages_into_the_manifest_file(tmp_path):
+    source = dataclasses.replace(TWILIO, packages=(Package("pypi", "twilio-oai"),))
+    commit = "d977514296"
+    repo = FakeRepo(
+        {
+            ("twilio/twilio-oai", "", commit): files("", **{"CHANGES.md": "ch", "UPGRADE.md": "up"}),
+            ("twilio/twilio-oai", "spec/json", commit): files("spec/json", **{"a_v1.json": "a"}),
+        },
+        tags={"v2.10.0": commit},
+    )
+    result = manifest_stream(source, TW_STREAM, [tw_event("v2.10.0", 12)], repo, EMPTY)
+    assert {entry.packages for entry in result.entries} == {(Package("pypi", "twilio-oai"),)}
+
+    path = Store(tmp_path).write_manifest(list(result.entries), NOW)
+    written = json.loads(path.read_text())
+    assert written[0]["packages"] == [{"ecosystem": "pypi", "name": "twilio-oai"}]
 
 
 # -- missing folders and files -----------------------------------------------

@@ -5,9 +5,11 @@ description = "BridgeWatch AI agent harness for API and SDK maintenance"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.141.1",
     "google-adk>=1.17.0",
     "google-genai>=1.30.0",
     "httpx>=0.28.1",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
@@ -15,6 +17,7 @@ bridgewatch-agent-smoke = "bridgewatch_agent.smoke_test:main"
 bridgewatch-agent-volume-inspection = "bridgewatch_agent.volume_inspection_smoke_test:main"
 bridgewatch-agent-retrieval-smoke = "bridgewatch_agent.retrieval_smoke_test:main"
 bridgewatch-agent-handle-event = "bridgewatch_agent.handle_event:main"
+bridgewatch-agent-serve = "bridgewatch_agent.server:main"
 
 [dependency-groups]
 dev = [

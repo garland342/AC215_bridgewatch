@@ -17,7 +17,16 @@ import re
 from pathlib import Path
 from typing import Any, get_args
 
-from bridgewatch_monitor.models import DocumentFormat, DocumentRule, Source, SourceKind, Stream, StreamType
+from bridgewatch_monitor.models import (
+    DocumentFormat,
+    DocumentRule,
+    Ecosystem,
+    Package,
+    Source,
+    SourceKind,
+    Stream,
+    StreamType,
+)
 
 # monitor/sources.json, found relative to this file:
 # monitor/src/bridgewatch_monitor/registry.py -> parents[2] is monitor/.
@@ -28,6 +37,7 @@ DEFAULT_SOURCES_PATH = Path(__file__).resolve().parents[2] / "sources.json"
 STREAM_TYPES = set(get_args(StreamType))
 SOURCE_KINDS = set(get_args(SourceKind))
 DOCUMENT_FORMATS = set(get_args(DocumentFormat))
+ECOSYSTEMS = set(get_args(Ecosystem))
 
 # GitHub owner/repository names: letters, digits, '-', '_' and '.'.
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -36,9 +46,10 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # lowercase letters, digits and hyphens, starting with a letter or digit.
 SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
-SOURCE_KEYS = {"id", "integration", "source_kind", "repository", "streams", "notes"}
+SOURCE_KEYS = {"id", "integration", "source_kind", "repository", "streams", "notes", "packages"}
 STREAM_KEYS = {"type", "path", "notes", "documents"}
 DOCUMENT_KEYS = {"folder", "files", "format"}
+PACKAGE_KEYS = {"ecosystem", "name"}
 
 
 class RegistryError(ValueError):
@@ -121,6 +132,7 @@ def _parse_source(entry: Any, where: str) -> Source:
         repository=repository,
         streams=streams,
         notes=_optional_string(entry, "notes", where),
+        packages=_parse_packages(entry.get("packages"), streams, f"{where}.packages"),
     )
 
     # Two identical streams on one source would share a stream key, and so
@@ -213,6 +225,40 @@ def _parse_documents(raw: Any, stream_type: str, path: str | None, where: str) -
 
         rules.append(DocumentRule(folder=folder, files=tuple(files), format=fmt))
     return tuple(rules)
+
+
+def _parse_packages(raw: Any, streams: tuple[Stream, ...], where: str) -> tuple[Package, ...]:
+    """Validate a source's optional ``packages`` list.
+
+    Each item is ``{"ecosystem": "pypi", "name": "openai"}``. Package versions
+    come from release tags, so a source with packages needs a releases
+    stream; declaring one on a commits-only source would never yield a
+    version.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not raw:
+        raise RegistryError(f"{where}: must be a non-empty list if given")
+    if not any(stream.type == "releases" for stream in streams):
+        raise RegistryError(f"{where}: packages need a releases stream (versions come from release tags)")
+
+    packages = []
+    for i, entry in enumerate(raw):
+        here = f"{where}[{i}]"
+        if not isinstance(entry, dict):
+            raise RegistryError(f"{here}: each package must be an object")
+        _reject_unknown_keys(entry, PACKAGE_KEYS, here)
+        ecosystem = _required_string(entry, "ecosystem", here)
+        if ecosystem not in ECOSYSTEMS:
+            raise RegistryError(f"{here}: ecosystem {ecosystem!r} must be one of {sorted(ECOSYSTEMS)}")
+        name = _required_string(entry, "name", here).strip()
+        if ecosystem == "pypi":
+            # PyPI treats Foo_Bar, foo.bar and foo-bar as one project.
+            name = re.sub(r"[-_.]+", "-", name).lower()
+        packages.append(Package(ecosystem=ecosystem, name=name))
+    if len(set(packages)) != len(packages):
+        raise RegistryError(f"{where}: duplicate packages")
+    return tuple(packages)
 
 
 def _reject_unknown_keys(entry: dict, allowed: set[str], where: str) -> None:

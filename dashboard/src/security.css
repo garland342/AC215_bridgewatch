@@ -430,7 +430,7 @@
   font-size: 10px;
   font-family: var(--mono);
 }
-.badge {
+.security-page .badge {
   display: inline-flex;
   align-items: center;
   border-radius: 5px;

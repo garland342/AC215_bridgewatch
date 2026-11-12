@@ -295,6 +295,7 @@ def _entry(
         document_key=f"{source.repository}:{repo_file.path}",
         blob_sha=repo_file.sha,
         format=rule.format,
+        packages=source.packages,
     )
 
 
