@@ -1,0 +1,241 @@
+<!doctype html><meta charset='utf-8'><title>Bridgewatch retrieval evaluation</title><style>body{font:16px system-ui;max-width:1100px;margin:3rem auto}pre{white-space:pre-wrap}td,th{padding:.5rem;text-align:left}table{border-collapse:collapse}tr{border-bottom:1px solid #ddd}</style><h1>Bridgewatch retrieval evaluation</h1><p>Run: 20261110T020000.062588Z. Success: True.</p><p>Hit@1/@5, MRR and evidence recall score answerable queries only. MRR is truncated at the configured retrieval limit. Evidence recall is the mean fraction of evidence items found in the first five chunks. Unanswerable queries are reported separately; retrieval has no abstention threshold. Retrieval timings exclude embedding time; paired modes reuse the identical query vector.</p><h2>Metrics</h2><pre>{
+  &quot;hybrid&quot;: {
+    &quot;query_count&quot;: 26,
+    &quot;answerable_count&quot;: 22,
+    &quot;unanswerable_count&quot;: 4,
+    &quot;unanswerable_results_returned&quot;: 4,
+    &quot;hit_at_1&quot;: 0.8181818181818182,
+    &quot;hit_at_5&quot;: 1.0,
+    &quot;mrr&quot;: 0.9090909090909091,
+    &quot;evidence_recall_at_5&quot;: 1.0,
+    &quot;retrieval_seconds_mean&quot;: 0.038466150693308845
+  },
+  &quot;embedding_calls&quot;: 26,
+  &quot;embedding_seconds&quot;: 5.616779830306768
+}</pre><h2>Per-query results</h2><table><tr><th>Query</th><th>Mode</th><th>Evidence first ranks</th><th>Retrieval seconds</th></tr><tr><td>test-01</td><td>hybrid</td><td>[1]</td><td>0.04181012511253357</td></tr><tr><td>test-02</td><td>hybrid</td><td>[1]</td><td>0.03793387534096837</td></tr><tr><td>test-03</td><td>hybrid</td><td>[1]</td><td>0.036992709152400494</td></tr><tr><td>test-04</td><td>hybrid</td><td>[1]</td><td>0.037034125067293644</td></tr><tr><td>test-05</td><td>hybrid</td><td>[1]</td><td>0.03739345818758011</td></tr><tr><td>test-06</td><td>hybrid</td><td>[1]</td><td>0.07084604166448116</td></tr><tr><td>test-07</td><td>hybrid</td><td>[1]</td><td>0.03723854199051857</td></tr><tr><td>test-08</td><td>hybrid</td><td>[2]</td><td>0.037624250166118145</td></tr><tr><td>test-09</td><td>hybrid</td><td>[2]</td><td>0.041246000211685896</td></tr><tr><td>test-10</td><td>hybrid</td><td>[2]</td><td>0.038137916941195726</td></tr><tr><td>test-11</td><td>hybrid</td><td>[1]</td><td>0.04403270874172449</td></tr><tr><td>test-12</td><td>hybrid</td><td>[1]</td><td>0.035808542277663946</td></tr><tr><td>test-13</td><td>hybrid</td><td>[1]</td><td>0.03632887499406934</td></tr><tr><td>test-14</td><td>hybrid</td><td>[2]</td><td>0.03663058392703533</td></tr><tr><td>test-15</td><td>hybrid</td><td>[1]</td><td>0.036905750166624784</td></tr><tr><td>test-16</td><td>hybrid</td><td>[1]</td><td>0.03472045809030533</td></tr><tr><td>test-17</td><td>hybrid</td><td>[1]</td><td>0.0376648330129683</td></tr><tr><td>test-18</td><td>hybrid</td><td>[1]</td><td>0.03614287497475743</td></tr><tr><td>test-19</td><td>hybrid</td><td>[1]</td><td>0.036214166320860386</td></tr><tr><td>test-20</td><td>hybrid</td><td>[1]</td><td>0.03567783301696181</td></tr><tr><td>test-21</td><td>hybrid</td><td>[1]</td><td>0.03548083268105984</td></tr><tr><td>test-22</td><td>hybrid</td><td>[1]</td><td>0.03471933398395777</td></tr><tr><td>out-of-corpus-01</td><td>hybrid</td><td>[]</td><td>0.03591824974864721</td></tr><tr><td>out-of-corpus-02</td><td>hybrid</td><td>[]</td><td>0.03647108282893896</td></tr><tr><td>out-of-corpus-03</td><td>hybrid</td><td>[]</td><td>0.03633154183626175</td></tr><tr><td>out-of-corpus-04</td><td>hybrid</td><td>[]</td><td>0.034815207589417696</td></tr></table><h2>Run provenance</h2><pre>{
+  &quot;schema_version&quot;: 1,
+  &quot;run_id&quot;: &quot;20261110T020000.062588Z&quot;,
+  &quot;success&quot;: true,
+  &quot;started_at&quot;: &quot;2026-11-10T02:00:04.788016+00:00&quot;,
+  &quot;split&quot;: &quot;test&quot;,
+  &quot;modes&quot;: [
+    &quot;hybrid&quot;
+  ],
+  &quot;collections&quot;: [
+    &quot;m3-eval-b91f3a35b8fc84dbf974&quot;
+  ],
+  &quot;tenant_id&quot;: &quot;local-demo&quot;,
+  &quot;embedding_model&quot;: &quot;gemini-embedding-001&quot;,
+  &quot;embedding_dimensions&quot;: 768,
+  &quot;embedding_region&quot;: &quot;us-east1&quot;,
+  &quot;gcp_project&quot;: &quot;bridgewatch-511901&quot;,
+  &quot;ranking&quot;: {
+    &quot;limit&quot;: 5,
+    &quot;candidates&quot;: 50,
+    &quot;rrf_k&quot;: 60
+  },
+  &quot;tracking_enabled&quot;: true,
+  &quot;embedding_calls&quot;: 26,
+  &quot;embedding_seconds&quot;: 5.616779830306768,
+  &quot;timing_policy&quot;: &quot;embedding measured once per unique query; modes rotate execution order by query; retrieval excludes embedding&quot;,
+  &quot;execution_order&quot;: [
+    {
+      &quot;id&quot;: &quot;test-01&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-02&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-03&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-04&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-05&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-06&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-07&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-08&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-09&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-10&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-11&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-12&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-13&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-14&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-15&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-16&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-17&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-18&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-19&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-20&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-21&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;test-22&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-01&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-02&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-03&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;out-of-corpus-04&quot;,
+      &quot;modes&quot;: [
+        &quot;hybrid&quot;
+      ]
+    }
+  ],
+  &quot;source_commit&quot;: &quot;67da228d53827bb63484978288b7626173efe0f6&quot;,
+  &quot;code_sha256&quot;: &quot;a74d12e4ecf7430137f76439044c5181105ce9348ca4ac8607a7122c605ce593&quot;,
+  &quot;corpus_sha256&quot;: &quot;2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa&quot;,
+  &quot;queries_sha256&quot;: &quot;a6745c7587363aabd263da0635248a0700783a7d43d9bd99fc0b904430daa45e&quot;,
+  &quot;corpus_documents&quot;: 4,
+  &quot;query_count&quot;: 26,
+  &quot;database_corpus&quot;: [
+    {
+      &quot;id&quot;: &quot;621d6df68215072614ce9fe1e59e3c889c474d3d7ec95c4539099182efd60cd7&quot;,
+      &quot;source_uri&quot;: &quot;docs/internal/architecture.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-eval-b91f3a35b8fc84dbf974&quot;,
+      &quot;content_hash&quot;: &quot;bfbc89f307ae765c8a9690a452322ba9b78bd7a6fdd690ec62410fd1e1a7f790&quot;,
+      &quot;chunks&quot;: 6
+    },
+    {
+      &quot;id&quot;: &quot;8aeff5a406c110e62111bc5f08e4571336be34ac8cced53c938bddf0888c9266&quot;,
+      &quot;source_uri&quot;: &quot;docs/internal/backend-api.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-eval-b91f3a35b8fc84dbf974&quot;,
+      &quot;content_hash&quot;: &quot;3305d2e6d4960aecc01bc9e24b7e06cd6892cd863212eeb351771ef190d238da&quot;,
+      &quot;chunks&quot;: 5
+    },
+    {
+      &quot;id&quot;: &quot;0e34286ec101c4446ccd9f7ec3836e8d4c49e68860787e1c2caab9cffd5ef7e5&quot;,
+      &quot;source_uri&quot;: &quot;https://docs.stripe.com/api/customers/create.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-eval-b91f3a35b8fc84dbf974&quot;,
+      &quot;content_hash&quot;: &quot;b3af9317e4b832002548c31a63575c1fc9ee494a3dfabacc738e49ca36c09b5b&quot;,
+      &quot;chunks&quot;: 6
+    },
+    {
+      &quot;id&quot;: &quot;3d992926b66c7f029904829b715d1355362795f0dbfa3522de7c98fe56c712f1&quot;,
+      &quot;source_uri&quot;: &quot;https://docs.stripe.com/api/versioning.md&quot;,
+      &quot;repo_id&quot;: &quot;m3-eval-b91f3a35b8fc84dbf974&quot;,
+      &quot;content_hash&quot;: &quot;2fa4b161915805102796aed22cfed1b19339122563b1b55cca7a5948053e3eea&quot;,
+      &quot;chunks&quot;: 3
+    }
+  ],
+  &quot;document_vectors_file&quot;: &quot;document-vectors.json&quot;,
+  &quot;document_vectors_sha256&quot;: &quot;cf6f39cb505fe5c451bc588161e181f307561dcc724fadf7610900d30c8e2017&quot;,
+  &quot;query_vectors_file&quot;: &quot;query-embeddings.json&quot;,
+  &quot;query_vectors_sha256&quot;: &quot;bbfc00c18089841bdb4325ab3f7e174b56aad0ab87297a83f5c3ccf3bdad910b&quot;,
+  &quot;finished_at&quot;: &quot;2026-11-10T02:00:12.763803+00:00&quot;,
+  &quot;seconds&quot;: 7.975757582578808
+}</pre>

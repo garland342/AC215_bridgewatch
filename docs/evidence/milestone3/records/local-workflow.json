@@ -1,0 +1,49 @@
+{
+  "run_id": "20261110T020000.062588Z",
+  "source_commit": "67da228d53827bb63484978288b7626173efe0f6",
+  "success": true,
+  "started_at": "2026-11-10T02:00:00.062859+00:00",
+  "stages": [
+    {
+      "name": "01-schema",
+      "returncode": 0,
+      "elapsed_seconds": 0.707,
+      "log": "stages/01-schema.log"
+    },
+    {
+      "name": "02-ingest",
+      "returncode": 0,
+      "elapsed_seconds": 3.904,
+      "log": "stages/02-ingest.log"
+    },
+    {
+      "name": "03-evaluate",
+      "returncode": 0,
+      "elapsed_seconds": 8.242,
+      "log": "stages/03-evaluate.log"
+    }
+  ],
+  "dataset": "/Users/matthewchin/ac215_bridgewatch/data/rag-eval",
+  "manifest": "/Users/matthewchin/ac215_bridgewatch/data/rag-eval/corpus/manifest.json",
+  "params": "/Users/matthewchin/ac215_bridgewatch/params.yaml",
+  "settings": {
+    "retrieval": {
+      "mode": "hybrid",
+      "limit": 5,
+      "candidates": 50,
+      "rrf_k": 60
+    },
+    "evaluation": {
+      "split": "test"
+    }
+  },
+  "corpus_sha256": "2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa",
+  "queries_sha256": "a6745c7587363aabd263da0635248a0700783a7d43d9bd99fc0b904430daa45e",
+  "embedding_model": "gemini-embedding-001",
+  "ingestion_code_sha256": "4511c64339e7bd1abee01862082b4fbcbfc8cb7de827c5ed2e1bbbaf63fe7065",
+  "collection": "m3-eval-b91f3a35b8fc84dbf974",
+  "modes": [
+    "hybrid"
+  ],
+  "finished_at": "2026-11-10T02:00:12.921378+00:00"
+}

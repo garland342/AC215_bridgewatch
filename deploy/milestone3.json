@@ -1,0 +1,22 @@
+{
+  "project": "bridgewatch-511901",
+  "region": "us-east1",
+  "service": "bridgewatch-rag",
+  "url": "https://bridgewatch-rag-730570661910.us-east1.run.app",
+  "access": "authenticated",
+  "approved_invoker_count": 5,
+  "image": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api@sha256:f67572008f27521e2a0071a250c53e15724df0505c64f542e55f67e9f96adbc0",
+  "build_baseline_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+  "implementation_commit": "67da228d53827bb63484978288b7626173efe0f6",
+  "collection": "m3-serving-v1",
+  "corpus_sha256": "2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa",
+  "dataset_sha256": "2cf828fd3494788d13742246fa97e48b795255af14037569d97706143f7d87c3",
+  "embedding_model": "gemini-embedding-001",
+  "retrieval_mode": "hybrid",
+  "candidates": 50,
+  "rrf_k": 60,
+  "database_user": "bridgewatch_search",
+  "password_secret": "bridgewatch-api-db-password:1",
+  "sql_connection_name": "bridgewatch-511901:us-east1:bridgewatch-pg",
+  "uploads_enabled": false
+}

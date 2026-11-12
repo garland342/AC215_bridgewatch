@@ -1,0 +1,14 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args:
+      - build
+      - --build-arg
+      - SOURCE_COMMIT=${_SOURCE_COMMIT}
+      - -t
+      - ${_IMAGE_URI}
+      - rag
+images:
+  - ${_IMAGE_URI}
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -1,0 +1,9 @@
+{
+  "base_commit": "67da228d53827bb63484978288b7626173efe0f6",
+  "sha256": "f88e16a91670242eb97c93604eaeadbdfb681a74b6b1a62f74c415777fe3f7f0",
+  "uri": "gs://bridgewatch-511901-bridgewatch-docs/milestone3/experiments/f88e16a91670242eb97c93604eaeadbdfb681a74b6b1a62f74c415777fe3f7f0.bundle",
+  "refs": [
+    "refs/exps/67/da228d53827bb63484978288b7626173efe0f6/m3-hybrid-final",
+    "refs/exps/67/da228d53827bb63484978288b7626173efe0f6/m3-vector-final"
+  ]
+}

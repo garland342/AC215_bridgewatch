@@ -1,0 +1,26 @@
+<!doctype html><html><meta charset="utf-8"><title>Actual Cloud Run request receipt</title><style>body{font:16px system-ui;color:#172334;background:#f4f6f9;margin:0;padding:34px}main{max-width:1220px;margin:auto;background:white;border:1px solid #dce2ea;border-radius:16px;padding:32px}h1{font-size:32px;margin:5px 0 12px}h2{font-size:20px;margin:20px 0 10px}p{line-height:1.45}.tag{font-size:12px;letter-spacing:.1em;color:#35607a;text-transform:uppercase}.badge{display:inline-block;background:#e0f2e7;color:#116136;padding:5px 12px;border-radius:999px;font-weight:700}code,pre{font:13px ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}pre{white-space:pre-wrap;background:#f6f8fb;border:1px solid #e1e6ed;padding:14px;line-height:1.45}dl{display:grid;grid-template-columns:165px 1fr;gap:9px;margin:20px 0}dd{margin:0}dt{color:#576171}.note{background:#f1f5f9;padding:13px;border-left:4px solid #64748b;font-size:14px}table{width:100%;border-collapse:collapse;margin:15px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #e1e6ed}th{font-size:13px;color:#576171}li{margin:8px 0}.foot{font-size:12px;color:#576171}</style><main><p class="tag">Local rendering of a recorded authenticated HTTPS request</p><h1>Deployed model API responds</h1><p><span class="badge">HTTP 200 · 3 cited passages</span> &nbsp; November 09, 2026 09:03:15 PM EST · 1.061 seconds</p><p><code>POST https://bridgewatch-rag-730570661910.us-east1.run.app/search</code></p><h2>Request</h2><pre>{
+  &quot;query&quot;: &quot;What parameters can I provide when creating a Stripe customer?&quot;,
+  &quot;limit&quot;: 3,
+  &quot;source_type&quot;: &quot;external&quot;,
+  &quot;provider&quot;: &quot;stripe&quot;
+}</pre><dl><dt>Request ID</dt><dd><code>fcc5080123c94026b6dcd312ce712bad</code></dd><dt>Cloud Run revision</dt><dd><code>bridgewatch-rag-00001-4tk</code></dd><dt>Embedding / ranking</dt><dd><code>gemini-embedding-001 / hybrid</code></dd><dt>Corpus SHA-256</dt><dd><code>2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa</code></dd><dt>Runtime Git baseline</dt><dd><code>b32d6d2403ae316b30cc3bdaff90d0105469e674</code></dd></dl><h2>Actual returned evidence</h2><ol><li>Stripe: Create a customer · rank 1 · chunk 3<br><code>https://docs.stripe.com/api/customers/create.md</code></li><li>Stripe: Create a customer · rank 2 · chunk 4<br><code>https://docs.stripe.com/api/customers/create.md</code></li><li>Stripe: API versioning · rank 3 · chunk 1<br><code>https://docs.stripe.com/api/versioning.md</code></li></ol><p class="foot">First returned passage, exact excerpt (full response preserved in deployed-response.json):</p><pre>Section: Create a customer &gt; Parameters
+
+## Parameters
+
+- [`address`](https://docs.stripe.com/api/customers/create.md?query=address) (object, required if calculating taxes)
+  The customer’s address. Learn about [country-specific requirements for calculating tax](https://docs.stripe.com/invoicing/taxes.md?dashboard-or-api=dashboard#set-up-customer).
+
+- `balance` (integer, optional)
+  An integer amount in the smallest currency unit that represents the customer’s current balance, which affect the customer’s future invoices. A negative amount represents a credit that decreases the amount due on an invoice; a positive amount increases the amount due on an invoice.
+
+- `business_name` (string, optional)
+  The customer’s business name. This may be up to *150 characters*.
+
+  The maximum length is 150 characters.
+
+- [`cash_balance`](https://docs.stripe.com/api/customers/create.md?query=cash_balance) (object, optional)
+  Balance information and default balance settings for this customer.
+
+- `description` (string, optional)
+  An arbitrary string 
+[… excerpt ends …]</pre><p class="note">The request succeeded using authentication. The recorded /version response matches the expected corpus and hybrid configuration. The same request ID appears in the actual Cloud Logging record saved alongside this receipt.</p><p class="foot">Rendered from deployed-response.json and production-request-log.json. This screenshot is a receipt of the live API response, rather than the service’s application interface. No identity token is included.</p></main></html>

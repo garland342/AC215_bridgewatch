@@ -31,3 +31,12 @@ markers = ["live: requires Cloud SQL credentials and a running proxy; enabled wi
 dev = [
     "pytest>=9.1.1",
 ]
+pipeline = [
+    "google-cloud-secret-manager>=2.32.0",
+    "kfp>=2.18.0",
+]
+tracking = [
+    "dvc[gs]>=3.67.1",
+    "dvclive>=3.49.1",
+    "pyyaml>=6.0.3",
+]

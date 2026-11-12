@@ -1,0 +1,11 @@
+**
+!rag/
+!rag/**
+!params.yaml
+!pipelines/
+!pipelines/Dockerfile.evaluation
+rag/.venv/
+rag/**/__pycache__/
+rag/.pytest_cache/
+rag/artifacts/
+rag/tests/

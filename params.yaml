@@ -1,0 +1,9 @@
+# Fix corpus and labels before comparing retrieval variants. Use the dev split
+# for tuning; the test split is reserved for reporting the selected settings.
+retrieval:
+  mode: hybrid
+  limit: 5
+  candidates: 50
+  rrf_k: 60
+evaluation:
+  split: test

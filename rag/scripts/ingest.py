@@ -13,6 +13,8 @@ from google.api_core.retry import Retry
 from google.cloud import storage
 from psycopg.types.json import Jsonb
 
+from bridgewatch_rag.snapshots import read_snapshot
+
 from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log, source_commit
 
 CHUNKER_VERSION = "markdown-paragraphs-v2"
@@ -171,7 +173,11 @@ def chunk_document(text):
             yield section, passage
 
 
-def read_source(source):
+def read_source(source, manifest_path=None):
+    if "snapshot_path" in source or "sha256" in source:
+        if manifest_path is None:
+            raise ValueError("Frozen sources require their manifest path")
+        return read_snapshot(source, manifest_path)
     if source["source_type"] == "external":
         request = Request(source["source_uri"], headers={"User-Agent": "Bridgewatch-doc-ingestion/0.1"})
         with urlopen(request, timeout=30) as response:
@@ -229,7 +235,8 @@ def main():
         # Generated manifests must not land in the docs/sources.json scope:
         # verify.py expects that scope to match docs/sources.json exactly.
         parser.error(f"--manifest requires --repo-id, different from REPO_ID ({REPO!r}), e.g. --repo-id upstream-monitor")
-    manifest = json.loads((args.manifest or ROOT / "docs/sources.json").read_text(encoding="utf-8"))
+    manifest_path = (args.manifest or ROOT / "docs/sources.json").resolve()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     for source in manifest:
         # Versioned entries are ordered by committed_at (see the transaction below).
         if "document_key" in source and not isinstance(source.get("committed_at"), str):
@@ -245,7 +252,9 @@ def main():
     for source in manifest:
         started = time.monotonic()
         log(f"Reading {source['title']}")
-        text = read_source(source)
+        # Preserve the one-argument live-source interface used by existing
+        # monitor integrations while frozen manifests resolve beside themselves.
+        text = read_source(source, manifest_path) if "snapshot_path" in source or "sha256" in source else read_source(source)
         if not text.strip():
             raise ValueError(f"Empty source: {source['source_uri']}")
         pieces = list(chunk_document(text))

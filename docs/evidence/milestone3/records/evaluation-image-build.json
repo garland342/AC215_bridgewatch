@@ -1,0 +1,25 @@
+{
+  "id": "7e831d7c-5b15-41b3-a279-6b3953e0239e",
+  "logUrl": "https://console.cloud.google.com/cloud-build/builds/7e831d7c-5b15-41b3-a279-6b3953e0239e?project=730570661910",
+  "results": {
+    "images": [
+      {
+        "artifactRegistryPackage": "projects/bridgewatch-511901/locations/us-east1/repositories/bridgewatch/packages/evaluation/versions/sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9",
+        "digest": "sha256:f6df36a2365085f9bbd376858779405bb0553176a077bf627287ae208ca68ab9",
+        "name": "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/evaluation:m3-final-20261109",
+        "pushTiming": {
+          "endTime": "2026-11-10T01:45:43.351844311Z",
+          "startTime": "2026-11-10T01:45:16.941887047Z"
+        }
+      }
+    ]
+  },
+  "sourceProvenance": {
+    "resolvedStorageSource": {
+      "bucket": "bridgewatch-511901_cloudbuild",
+      "generation": "1794275079272111",
+      "object": "source/1794275078.765237-ead4635f68db4f86a487ee441f49383a.tgz"
+    }
+  },
+  "status": "SUCCESS"
+}

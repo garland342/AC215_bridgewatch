@@ -1,0 +1,22 @@
+[
+  {
+    "jsonPayload": {
+      "corpus_version": "2359c8a6861f5b51abda56e7ead51f23765a2fd1703ed69a51ca28d8e4e087fa",
+      "elapsed_ms": 240.278,
+      "event": "http_request",
+      "method": "POST",
+      "model": "gemini-embedding-001",
+      "request_id": "fcc5080123c94026b6dcd312ce712bad",
+      "result_count": 3,
+      "retrieval_candidates": 50,
+      "retrieval_mode": "hybrid",
+      "retrieval_rrf_k": 60,
+      "revision": "bridgewatch-rag-00001-4tk",
+      "route": "/search",
+      "source_commit": "b32d6d2403ae316b30cc3bdaff90d0105469e674",
+      "status": 200
+    },
+    "severity": "INFO",
+    "timestamp": "2026-11-10T02:03:16.753773Z"
+  }
+]
