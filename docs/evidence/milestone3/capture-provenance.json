@@ -16,48 +16,48 @@
   },
   "files": {
     "screenshots/01-tracked-evaluation.png": {
-      "sha256": "4c1fb8ffe24639c02908a1f5f48db85b9a26fd054676fc7b541e8a6f61ea6113",
-      "bytes": 160750,
+      "sha256": "85c8303b2d0a9da1afccf6b4caee8720205c4dc507264e6f0af53480958f479e",
+      "bytes": 140333,
       "dimensions": [
-        1440,
-        1120
+        1200,
+        1050
       ]
     },
     "screenshots/02-dvclive-tracking.png": {
-      "sha256": "ca399a47f09c437de55ed7774693efb34db23af467efc6d81ecadf1d013c805e",
-      "bytes": 83486,
+      "sha256": "9e6a36b05dc65d89344dc633a451c5212f28a3f2350900434d88e1055dab23ad",
+      "bytes": 156267,
       "dimensions": [
-        2600,
-        1200
+        1200,
+        1280
       ]
     },
     "screenshots/03-dvc-experiment-comparison.png": {
-      "sha256": "2d3d84b254a10a9afd241333f2f7f2b84bf66d398756f496f5cd1689c0a6157a",
-      "bytes": 160299,
+      "sha256": "f5a42a1297cf7e030b4d8c19c97f1f2c7998f5782a679217a08e47b456a1a988",
+      "bytes": 158063,
       "dimensions": [
         1440,
-        1140
+        880
       ]
     },
     "screenshots/04-deployed-response.png": {
-      "sha256": "874521937a0bd654979435a5a5e80a656475eb68e22204d574a712bf83a24960",
-      "bytes": 227963,
+      "sha256": "0eb8ec4f353e960a752831a90583da9ce03c1273d9eb1f436f30ce78fc1c0eaa",
+      "bytes": 227050,
       "dimensions": [
-        1440,
-        1490
+        1200,
+        1540
       ]
     },
     "screenshots/05-managed-workflow.png": {
-      "sha256": "f6b08f11ea319129389f72d5c39b33473b9ba0943094ef92c1ae2ff71fc31ef0",
-      "bytes": 194854,
+      "sha256": "46b46eee8ce1f61e96b86c3be9b1aa37c79fe3268be2c867e6fa2ae1843912bb",
+      "bytes": 193387,
       "dimensions": [
         1440,
-        1230
+        1000
       ]
     },
     "README.md": {
-      "sha256": "979d0fd56d64df744e0dcf37cc047555fb5926de47701599572229c783de78bb",
-      "bytes": 5783
+      "sha256": "ed0c47220b5ed04927d71f559010a7af814fd28f2c0748afd613448f142b652d",
+      "bytes": 8147
     },
     "records/api-image-build.json": {
       "sha256": "5589adc806469e57fe2ac2a4cdae5dec435cc98c4bfaa9fb2434d0e004c1343d",
@@ -68,8 +68,8 @@
       "bytes": 65433
     },
     "reports/deployed-request.html": {
-      "sha256": "f83acc3148ac02bd1e8ac4cda51b69b22eac637c49d3ea3e19afba0a3513c361",
-      "bytes": 4226
+      "sha256": "7b34a79d0213eed2fc8b96b4040708228829971c2fa11b6e1aee8adeb9a16586",
+      "bytes": 4268
     },
     "records/deployed-response.json": {
       "sha256": "c1f2e3af169d73b68a76830e5de04346df93a925d62e22e50322b5ca8123c4d5",
@@ -160,16 +160,32 @@
       "bytes": 2878
     },
     "records/image-source-verification.json": {
-      "sha256": "6b5f210021d830fe62fdc1b583ba7a8f117798b1e4918ea8926ba65b44d4fc5b"
+      "sha256": "6b5f210021d830fe62fdc1b583ba7a8f117798b1e4918ea8926ba65b44d4fc5b",
+      "bytes": 1886
     },
     "records/live-tests.xml": {
-      "sha256": "73b1e8606e97927df0ca640be2e5ae77b70a68ccda0a2883c8e415a0001d844c"
+      "sha256": "73b1e8606e97927df0ca640be2e5ae77b70a68ccda0a2883c8e415a0001d844c",
+      "bytes": 15672
     },
     "records/tests.xml": {
-      "sha256": "1eb2957f5e4581fa7cd594aefdb8da258779e9352ec46858e711e1e67632692c"
+      "sha256": "1eb2957f5e4581fa7cd594aefdb8da258779e9352ec46858e711e1e67632692c",
+      "bytes": 18581
     },
     "records/validation-summary.json": {
-      "sha256": "a9e8d7bc6b2650b8b6c3e9d6b545aa42c2a7ddc8a017b3e06ca9ff7c93ec14c0"
+      "sha256": "a9e8d7bc6b2650b8b6c3e9d6b545aa42c2a7ddc8a017b3e06ca9ff7c93ec14c0",
+      "bytes": 593
+    },
+    "reports/tracking-summary.html": {
+      "sha256": "fe275a9117766ccb61fd876dfdf8720cd3b2986fa620545f461910867bcf98f2",
+      "bytes": 3089
+    },
+    "reports/evaluation-summary.html": {
+      "sha256": "9bc46b91e870bab5039faa3490e1961930ce03141da26f2308b527049575c9b7",
+      "bytes": 3163
+    },
+    "tools/render_evidence.py": {
+      "sha256": "2e2560304c90c950c4606636f1b6e38f566a7286becfdc17dedbbbb74d4d396a",
+      "bytes": 8963
     }
   },
   "layout": {
@@ -177,5 +193,18 @@
     "rendered_reports": "reports/",
     "raw_records": "records/"
   },
-  "organization_note": "Captured artifacts were relocated without modifying their bytes; navigation and this index were updated."
+  "organization_note": "Captured artifacts were relocated without modifying their bytes; navigation and this index were updated.",
+  "presentation_refresh": {
+    "date_et": "2026-11-12",
+    "method": "Isolated headless Chrome; readable local views of unchanged November 9 records. No new cloud execution.",
+    "generator": "tools/render_evidence.py",
+    "screenshots_visually_inspected": true,
+    "validation": {
+      "local_markdown_links_checked": 79,
+      "broken_local_links": 0,
+      "bash_blocks_syntax_checked": 31,
+      "provenance_files_verified": 38,
+      "original_execution_records_unchanged": true
+    }
+  }
 }

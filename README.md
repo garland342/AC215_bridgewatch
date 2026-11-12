@@ -2,7 +2,8 @@
 
 Bridgewatch investigates API and SDK upgrades using upstream change detection,
 versioned documentation retrieval, and a Gemini agent. The local dashboard
-supports repository upload and inspection. The deployed service exposes
+supports repository upload, dependency extraction, documentation search,
+and streamed upgrade recommendations. The deployed service exposes
 retrieval through an authenticated API; automatic repair is future work.
 
 ## Start here
@@ -68,8 +69,10 @@ catalog. Setup, coverage, health monitoring, and scheduler integration are in
 
 Since Milestone 2, the project added DVC/DVCLive tracking, labeled vector/hybrid
 retrieval evaluation, a three-stage Vertex pipeline, authenticated Cloud Run
-serving, and structured production logging. RAG evaluation is used as the
-project's training equivalent. See the [evidence](docs/evidence/milestone3/README.md)
+serving, structured production logging, and independent vulnerability monitoring.
+RAG indexing and evaluation are the project's proposed training equivalent;
+no model weights are trained or fine-tuned. Acceptance of that substitution
+should be confirmed with the TF. See the [evidence](docs/evidence/milestone3/README.md)
 for actual execution results and limitations, and the
 [runbook](docs/RUNBOOK.md) for reproduction and tests.
 
@@ -85,7 +88,7 @@ The dashboard now runs the full upgrade analysis on an uploaded repository:
   latest version 3.49.0?"
 - **Latest versions come from the upstream monitor, not public registries.** A
   monitored source declares the packages it publishes (`packages` in
-  [monitor/sources.json](monitor/README.md)), and the latest version is the
+  [monitor/sources.json](monitor/sources.json)), and the latest version is the
   newest release ingested into the documentation database. Dependencies no
   source covers are shown as "not monitored".
   `rag/scripts/tag_packages.py` backfills `packages` onto documents ingested
@@ -106,6 +109,97 @@ docker compose -f compose.yaml -f compose.search.yaml --profile agent up --build
 
 The agent's model needs `GOOGLE_CLOUD_LOCATION=us` (or `global`) in `.env`,
 because gemini-3.5-flash is not served from `us-central1`.
+
+## Milestone 3 reproduction and evidence
+
+### Reproduce tracked evaluation
+
+Install `uv`, copy `.env.example` to `.env`, and configure the existing GCP/SQL
+resources. Sign in with both `gcloud auth login` and
+`gcloud auth application-default login`. In a separate terminal, keep the SQL
+proxy running (match `PGHOST`/`PGPORT` in `.env`):
+
+```bash
+cloud-sql-proxy --address 127.0.0.1 --port 5433 \
+  bridgewatch-511901:us-east1:bridgewatch-pg
+```
+
+Then, from the repository root:
+
+```bash
+uv sync --project rag --all-groups --locked
+uv run --project rag --all-groups --locked dvc pull data/rag-eval/corpus.dvc
+uv run --project rag --all-groups --locked python rag/scripts/run_evaluation.py --dry-run
+uv run --project rag --all-groups --locked --env-file .env \
+  dvc exp run -n m3-review-hybrid -S retrieval.mode=hybrid
+uv run --project rag --all-groups --locked dvc exp show --no-pager
+```
+
+Use a unique experiment name on repeat runs. DVC/DVCLive is the W&B equivalent:
+parameters, code/corpus hashes, retrieval metrics, per-query results, exact
+vectors, and an HTML tracker report are preserved under
+`rag/artifacts/evaluation/current/`. The frozen benchmark has four documents,
+22 scored test questions, and four out-of-corpus diagnostics. Use the development
+split for tuning; the commands above reproduce the selected test configuration.
+See [evaluation setup and experiment restoration](docs/RUNBOOK.md#evaluate-and-track-runs).
+
+### Run Vertex AI and redeploy Cloud Run
+
+Follow the [managed pipeline commands](docs/RUNBOOK.md#run-the-managed-pipeline)
+in order: set project/region variables, provision identities and secrets,
+build and resolve the immutable evaluation/API images, package the frozen data,
+then submit and inspect the Vertex run. The three stages materialize the
+hash-checked dataset, ingest an isolated collection, and evaluate retrieval.
+Each uses 1 CPU / 2 GiB with caching disabled. This workflow does not fine-tune
+the embedding model.
+
+The [Cloud Run commands](docs/RUNBOOK.md#deploy-and-call-the-api) deploy the
+selected evaluated collection with `python -m deploy.manage deploy`; rerun
+with a new immutable image digest to redeploy. The service uses 1 CPU / 512 MiB,
+0–2 instances, Secret Manager credentials, and a SELECT-only database identity.
+Exact recorded values are in [deploy/milestone3.json](deploy/milestone3.json).
+These commands require access to the team's billed cloud resources; the runbook
+also documents setup for another project.
+
+### Call the deployed API
+
+Your Google account must first be granted Cloud Run invoker access by a team
+administrator, using the runbook's `deploy.manage invokers` command.
+
+```bash
+export SERVICE_URL=https://bridgewatch-rag-730570661910.us-east1.run.app
+curl --fail-with-body -i -X POST "$SERVICE_URL/search" \
+  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"What parameters can I provide when creating a Stripe customer?","provider":"stripe","limit":3}'
+```
+
+The JSON response contains `query` and ranked `results` with passage `content`,
+`source_uri`, and citation/ranking metadata. `/health` checks the process;
+`/version` identifies the deployed code, model, corpus, and retrieval settings.
+See the [complete endpoint and error reference](docs/internal/backend-api.md).
+Cloud uploads are disabled; the repository analysis dashboard runs locally.
+[Monitoring instructions](docs/RUNBOOK.md#monitor-production) explain how to
+find structured requests and errors in Cloud Logging using `X-Request-ID`.
+
+### Recorded running-system evidence
+
+The captures below show successful **November 9, 2026 (ET)** executions,
+not a new live health check. They are browser renderings of preserved records;
+the original tracker HTML, raw responses, cloud task records, and source hashes
+are linked in the [evidence index](docs/evidence/milestone3/README.md).
+
+**Tracked run using DVC/DVCLive (training-equivalent evaluation).**
+The selected hybrid run retrieved expected evidence within five passages for
+all 22 scored questions; four out-of-corpus diagnostics still returned passages.
+
+![DVC and DVCLive tracked evaluation with run identity, parameters, metrics, and limitations](docs/evidence/milestone3/screenshots/02-dvclive-tracking.png)
+
+**Deployed authenticated Cloud Run request.** HTTP 200, three cited passages,
+and a request ID matching the saved production log. This demonstrates the
+retrieval API, not cloud deployment of the full local dashboard/agent stack.
+
+![Recorded Cloud Run request and successful response with citations and matching log identity](docs/evidence/milestone3/screenshots/04-deployed-response.png)
 
 Older [Milestone 2 notes](docs/archive/milestone2.md),
 [wireframes](docs/archive/mockup/README.md), and the

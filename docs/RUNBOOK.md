@@ -111,7 +111,9 @@ and `--repo-id upstream-monitor`; this keeps the default verification scope sepa
 
 ## Evaluate and track runs
 
-RAG evaluation is this project's training equivalent. Frozen snapshots and
+RAG indexing/evaluation is this project's proposed training equivalent; it does
+not train or fine-tune model weights. Confirm this rubric interpretation with
+the TF. Frozen snapshots and
 hashes are DVC-tracked; the reviewed labels are Git-tracked. Restore and validate:
 
 ```bash
@@ -201,7 +203,13 @@ uv run --project rag --all-groups --locked python -m pipelines.manage pack \
 ```
 
 Packaging is deterministic. Use a new immutable object name for changed inputs
-and set `DATASET_SHA256` to the printed archive checksum. Resolve image tags:
+and set `DATASET_SHA256` to the printed archive checksum before submission:
+
+```bash
+export DATASET_SHA256="$(python3 -c 'import hashlib; from pathlib import Path; print(hashlib.sha256(Path("artifacts/milestone3/dataset.tar.gz").read_bytes()).hexdigest())')"
+```
+
+Resolve image tags:
 
 ```bash
 export EVAL_IMAGE_DIGEST="$(gcloud artifacts docker images describe "$EVAL_IMAGE" --format='value(image_summary.fully_qualified_digest)')"
