@@ -35,7 +35,7 @@ an example request are in the [runbook](docs/RUNBOOK.md#deploy-and-call-the-api)
 
 | Path | Purpose |
 | --- | --- |
-| `dashboard/` | React/Vite upload and repository browser |
+| `dashboard/` | React/Vite repository upload/browser and security findings by repository |
 | [rag/](rag/README.md) | FastAPI, ingestion, chunking, vector/hybrid retrieval, and evaluation |
 | [monitor/](monitor/README.md) | Upstream change detection, manifests, and polling |
 | [agent/](agent/README.md) | Gemini agent and repository/retrieval tools |
