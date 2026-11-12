@@ -54,6 +54,28 @@ SourceKind = Literal["openapi_spec", "sdk_source"]
 #                 so ingestion skips them until it exists
 DocumentFormat = Literal["markdown", "openapi_json"]
 
+# Package registries a source's releases can be published to.
+Ecosystem = Literal["pypi", "npm"]
+
+
+@dataclass(frozen=True)
+class Package:
+    """A published package whose versions are a source's releases.
+
+    Declared per source in ``sources.json`` and copied into every manifest
+    entry, so ingested documents say which package they document. The RAG
+    API uses it to answer "what is the latest version of pypi:openai?" from
+    the ingested documents.
+
+    Attributes:
+        ecosystem: The registry, ``"pypi"`` or ``"npm"``.
+        name: The package name there. PyPI names are stored normalized
+            (lowercase, runs of ``-_.`` as ``-``), as PyPI compares them.
+    """
+
+    ecosystem: Ecosystem
+    name: str
+
 
 @dataclass(frozen=True)
 class DocumentRule:
@@ -109,6 +131,10 @@ class Source:
         repository: GitHub repository in ``owner/name`` form.
         streams: The streams watched on this repository.
         notes: Free-text explanation of the source and its quirks.
+        packages: Packages whose versions are this source's release tags,
+            e.g. ``pypi:openai`` for ``openai/openai-python``. Empty when the
+            releases are not package versions (Twilio's spec releases) or
+            there are none.
     """
 
     id: str
@@ -117,6 +143,7 @@ class Source:
     repository: str
     streams: tuple[Stream, ...]
     notes: str | None = None
+    packages: tuple[Package, ...] = ()
 
     def stream_key(self, stream: Stream) -> str:
         """Return the unique, stable key identifying ``stream`` on this source.
@@ -327,6 +354,9 @@ class ManifestEntry:
             skip versions whose content didn't change.
         format: ``"markdown"`` or ``"openapi_json"``; ingestion skips formats
             it can't chunk yet.
+        packages: Copied from the source: the packages this document is a
+            version of. With ``sdk_version`` it tells the RAG API the newest
+            ingested version of each package.
     """
 
     source_type: str
@@ -346,6 +376,7 @@ class ManifestEntry:
     document_key: str
     blob_sha: str
     format: DocumentFormat
+    packages: tuple[Package, ...] = ()
 
 
 @dataclass(frozen=True)

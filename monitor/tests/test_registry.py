@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from bridgewatch_monitor.models import DocumentRule, Source, Stream
+from bridgewatch_monitor.models import DocumentRule, Package, Source, Stream
 from bridgewatch_monitor.registry import RegistryError, load_sources
 
 # A minimal valid registry; each invalid test copies it and breaks one thing.
@@ -115,11 +115,35 @@ def _broken(change):
         (lambda s: s["streams"][1].update(path="x"), "releases streams must not have a 'path'"),
         (lambda s: s["streams"][0].update(path="/spec"), "must not start or end with '/'"),
         (lambda s: s["streams"].append({"type": "releases"}), "duplicate streams"),
+        # Packages.
+        (lambda s: s.update(packages=[]), r"packages: must be a non-empty list"),
+        (lambda s: s.update(packages=[{"ecosystem": "maven", "name": "x"}]), "ecosystem 'maven' must be one of"),
+        (lambda s: s.update(packages=[{"ecosystem": "pypi"}]), "'name' is required"),
+        (lambda s: s.update(packages=[{"ecosystem": "pypi", "name": "x", "version": "1"}]), r"unknown keys \['version'\]"),
+        (lambda s: s.update(packages=[{"ecosystem": "pypi", "name": "Foo_Bar"}, {"ecosystem": "pypi", "name": "foo-bar"}]), "duplicate packages"),
+        (
+            lambda s: s.update(streams=s["streams"][:1], packages=[{"ecosystem": "pypi", "name": "x"}]),
+            "packages need a releases stream",
+        ),
     ],
 )
 def test_invalid_entries_are_rejected(tmp_path, change, message):
     with pytest.raises(RegistryError, match=message):
         load_sources(write_registry(tmp_path, _broken(change)))
+
+
+def test_packages_are_parsed_and_pypi_names_normalized(tmp_path):
+    data = copy.deepcopy(VALID)
+    data["sources"][0]["packages"] = [{"ecosystem": "pypi", "name": "Example_SDK"}, {"ecosystem": "npm", "name": "@example/sdk"}]
+    (source,) = load_sources(write_registry(tmp_path, data))
+    assert source.packages == (Package("pypi", "example-sdk"), Package("npm", "@example/sdk"))
+
+
+def test_real_registry_declares_the_openai_package():
+    by_id = {source.id: source for source in load_sources()}
+    assert by_id["openai-python"].packages == (Package("pypi", "openai"),)
+    # Twilio's releases are spec versions, not versions of a published package.
+    assert by_id["twilio-oai"].packages == ()
 
 
 def test_error_names_the_entry(tmp_path):

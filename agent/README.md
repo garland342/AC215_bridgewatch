@@ -238,8 +238,14 @@ selects the read-only repository tools, and inspects the repository through the
 read-only `/data/repos` mount. The command validates that tool calls completed
 and that the final response contains expected repository evidence.
 
-The agent service does not write to `repo-data`, expose a port, or start a
-FastAPI server.
+The `agent` service does not write to `repo-data`, expose a port, or start a
+FastAPI server. The separate `agent-api` service (same image and profile) does:
+`bridgewatch-agent-serve` serves `GET /health` and `POST /analyze` on port 8001
+for the dashboard's analysis step. `/analyze` takes a `repo_id` and the
+dependencies with their retrieved passages, runs the agent with that
+repository (under `BRIDGEWATCH_REPOS_DIR`, read-only) as its workspace, and
+streams newline-delimited JSON events: tool calls as they happen, then the
+report and a structured recommendation (`analysis.py`).
 
 ### Gemini answering from retrieved documentation
 

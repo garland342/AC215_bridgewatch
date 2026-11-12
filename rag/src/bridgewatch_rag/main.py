@@ -4,6 +4,7 @@ import shutil
 import socket
 import uuid
 from collections.abc import Iterator
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -12,7 +13,7 @@ import psycopg
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from bridgewatch_rag import config, retrieval
+from bridgewatch_rag import config, dependencies, retrieval
 
 app = FastAPI(title="Bridgewatch RAG")
 logger = logging.getLogger(__name__)
@@ -44,7 +45,6 @@ def upload_repo(file: UploadFile = File(...)) -> dict[str, str | int]:
         shutil.rmtree(repo_dir, ignore_errors=True)
         raise HTTPException(400, f"Could not unpack {archive_path.name}: {error}") from error
 
-    # TODO: extract dependencies, retrieve relevant documentation, run LLM upgrade analysis
     return {"repo_id": repo_id, "archive": archive_path.name, "file_count": len(_source_files(repo_dir))}
 
 
@@ -74,6 +74,54 @@ def get_repo(repo_id: str) -> dict:
             for path in files[:MAX_LISTED_FILES]
         ],
         "truncated": len(files) > MAX_LISTED_FILES,
+    }
+
+
+def get_versions_connection() -> Iterator[psycopg.Connection | None]:
+    """Like ``get_search_connection``, but ``None`` instead of a 503 when the
+    database is down: dependency extraction still works without it."""
+    try:
+        connection = retrieval.connect()
+    except psycopg.Error as error:
+        logger.warning("Version lookup database connection failed: %s", error)
+        yield None
+        return
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+@app.get("/repos/{repo_id}/dependencies")
+def get_dependencies(
+    repo_id: str, connection: psycopg.Connection | None = Depends(get_versions_connection)
+) -> dict:
+    """Extract a repository's dependencies and generate one search query for each.
+
+    Step one of the dashboard's pipeline; each query is then sent to
+    ``POST /search``. Latest versions come from the documents the upstream
+    monitor ingested (``versions_from``). If the database cannot be reached,
+    the dependencies are still returned, without latest versions, and
+    ``versions_error`` says why.
+    """
+    repo_dir = _repo_dir(repo_id)
+    latest, error = None, None
+    if connection is None:
+        error = "documentation database unavailable"
+    else:
+        try:
+            latest = dependencies.ingested_latest_versions(
+                connection, tenant=config.TENANT_ID, collections=[config.MONITOR_COLLECTION]
+            )
+        except psycopg.Error:
+            logger.exception("Latest version lookup failed")
+            error = "documentation database unavailable"
+    found = dependencies.extract_dependencies(repo_dir / "src", latest_versions=latest)
+    return {
+        "repo_id": repo_id,
+        "versions_from": config.MONITOR_COLLECTION,
+        "versions_error": error,
+        "dependencies": [asdict(dependency) for dependency in found],
     }
 
 

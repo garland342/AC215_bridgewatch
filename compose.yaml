@@ -37,6 +37,7 @@ services:
       - "8080:80"
     environment:
       RAG_API_URL: http://rag:8000
+      AGENT_API_URL: http://agent-api:8001
     depends_on:
       rag:
         condition: service_healthy
@@ -81,6 +82,36 @@ services:
     volumes:
       - repo-data:/data/repos:ro
     restart: "no"
+
+  # The agent over HTTP for the dashboard's analysis step (POST /analyze).
+  # Same image and profile as `agent`; start it with
+  #   docker compose --profile agent up -d rag dashboard agent-api
+  # The dashboard still works without it; only the analysis step fails.
+  agent-api:
+    build:
+      context: ./agent
+    image: bridgewatch-agent
+    profiles:
+      - agent
+    command: ["bridgewatch-agent-serve"]
+    ports:
+      - "8001:8001"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-${GCP_PROJECT:-}}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-${GCP_REGION:-us-central1}}
+      GOOGLE_GENAI_USE_VERTEXAI: ${GOOGLE_GENAI_USE_VERTEXAI:-True}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+      BRIDGEWATCH_RAG_URL: http://rag:8000
+      BRIDGEWATCH_REPOS_DIR: /data/repos
+      # Each request picks its repository; never a fixed workspace.
+      BRIDGEWATCH_WORKSPACE_ROOT: ""
+    volumes:
+      - repo-data:/data/repos:ro
+      - ${BRIDGEWATCH_ADC_FILE:-${HOME}/.config/gcloud/application_default_credentials.json}:/run/adc/application_default_credentials.json:ro
+    restart: unless-stopped
 
 volumes:
   repo-data:

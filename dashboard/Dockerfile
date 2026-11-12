@@ -17,9 +17,10 @@ FROM base AS build
 COPY . .
 RUN npm run build
 
-# ---- prod: serve static build with nginx, proxy /api to the RAG service ----
+# ---- prod: serve static build with nginx, proxy /api to the RAG service and /agent to the agent ----
 FROM nginx:1.27-alpine AS prod
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
-ENV RAG_API_URL=http://rag:8000
+ENV RAG_API_URL=http://rag:8000 \
+    AGENT_API_URL=http://agent-api:8001
 EXPOSE 80

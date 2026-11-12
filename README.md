@@ -83,6 +83,42 @@ Open http://localhost:8080. The page shows the RAG service status, an upload
 form, and a table of repositories read live from `/data/repos` inside the rag
 container (with the container ID). Click a repository to list its extracted files.
 
+### Analysis pipeline (dashboard)
+
+Selecting a repository shows three step frames, each with its status, timing
+and progress, followed by the agent's recommendation:
+
+1. **Dependency extraction + query generation**: `GET /repos/{id}/dependencies`
+   reads `requirements*.txt`, `pyproject.toml` and `package.json`, takes each
+   package's latest version from the documentation the upstream monitor
+   ingested, and writes one query per dependency: "Are there any code breaking
+   changes in openai between version 3.36.1 and the latest version 3.49.0?"
+   A package is covered when a source in `monitor/sources.json` declares it
+   under `packages`; others show "not monitored".
+2. **Process each query**: each query goes to `POST /search`; the top-k
+   passages (k is set in the dashboard) are kept.
+3. **Agent analysis**: the dependencies and passages go to the agent service's
+   `POST /analyze`, which streams the agent's tool calls while it works and ends
+   with a per-dependency decision (update, with the code changes needed, or keep
+   the repository as is), the rationale, affected call sites and cited evidence.
+
+The toggle in the header picks the mode: **Auto** runs all three steps as soon
+as an upload finishes; **Iterative** shows a button per step, each unlocked when
+the step before it is done.
+
+Steps 2 and 3 need Google Cloud: step 2 needs the search overlay
+(`compose.search.yaml`), step 3 the agent service (profile `agent`):
+
+```bash
+export BRIDGEWATCH_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
+docker compose -f compose.yaml -f compose.search.yaml --profile agent up --build -d rag dashboard agent-api
+```
+
+Set `BRIDGEWATCH_AGENT_MODEL=gemini-3.5-flash` in `.env`: `gemini-2.5-flash` is
+no longer served (see [agent/README.md](agent/README.md)). Without the agent
+service the dashboard still runs; the header shows it unreachable and step 3
+fails with that message.
+
 Upload from the command line instead (the multipart field must be named `file`):
 
 ```bash

@@ -93,7 +93,8 @@
       "integration": "openai",
       "source_kind": "sdk_source",
       "repository": "openai/openai-python",
-      "notes": "Python SDK source, not an OpenAPI spec. Commits land several times a day; releases are the meaningful stream.",
+      "packages": [{"ecosystem": "pypi", "name": "openai"}],
+      "notes":"Python SDK source, not an OpenAPI spec. Commits land several times a day; releases are the meaningful stream.",
       "streams": [
         {
           "type": "releases",

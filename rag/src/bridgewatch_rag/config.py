@@ -32,3 +32,7 @@ SEARCH_COLLECTIONS = tuple(
     ).split(",")
     if collection.strip()
 )
+# The collection the upstream monitor's manifests are ingested into. GET
+# /repos/{id}/dependencies takes each package's latest version from the
+# documents here (see bridgewatch_rag.dependencies).
+MONITOR_COLLECTION = os.getenv("MONITOR_COLLECTION", "upstream-monitor")
