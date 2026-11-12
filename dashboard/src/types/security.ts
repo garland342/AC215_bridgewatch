@@ -11,7 +11,13 @@ export interface SecurityFinding {
   advisory_id: string
   aliases: string[]
   title: string
-  package: { ecosystem: string; name: string; installed_version: string }
+  package: {
+    ecosystem: string
+    name: string
+    /** Version checked; a manifest pin is not proof of an installed version. */
+    installed_version: string
+    version_basis?: 'resolved' | 'declared'
+  }
   severity: SecuritySeverity
   priority: SecurityPriority
   applicability: 'affected' | 'needs_review'
@@ -36,7 +42,14 @@ export interface SecurityRepositoryReport {
   status: ScanStatus | 'inactive'
   scan_complete: boolean
   errors: { source: string; error: string }[]
-  inventory: { package_versions: number; lockfiles: number }
+  inventory: {
+    package_versions: number
+    lockfiles: number
+    manifests?: number
+    coverage?: 'resolved' | 'partial'
+    files?: { path: string; kind: 'lockfile' | 'manifest' | 'constraint' }[]
+    issues?: { file: string; reason: string; package?: string; requirement?: string }[]
+  }
   summary: {
     findings: number
     finding_occurrences: number

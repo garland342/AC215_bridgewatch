@@ -62,16 +62,44 @@ still exist. Read the repository snapshot before making an upgrade decision.
 | [CISA KEV](https://github.com/cisagov/kev-data) | Fetch the full catalog conditionally and join CVE aliases. Use CISA's official GitHub mirror if the canonical endpoint is unavailable. |
 | Configured vendor JSON feeds | Match explicit package/version or API integration identifiers and process urgent notices without requiring a CVE ID. |
 
-Supported inventories are **uv.lock version 1** and **package-lock.json versions
+Resolved inventories use **uv.lock version 1** and **package-lock.json versions
 2/3**, including nested lockfiles, npm aliases/scoped packages, and transitive
-dependencies. The inventory conservatively includes dev/optional dependencies
-and all uv platform/marker variants. It is a lockfile inventory, not proof of
-what is deployed or reachable. Re-scan the candidate's resolved lockfiles after
-any update, including rollback candidates.
+dependencies. An adjacent supported lockfile takes precedence over manifests;
+workspace members recorded in an ancestor lock also use that lock. Unrelated
+nested projects are inspected separately. A broken lockfile remains a coverage
+error rather than silently falling back to a manifest.
 
-Symlinked lockfiles, missing locks, unsupported manifests, and nonpublic
-registries/git dependency sources produce coverage failures. No repository
-code, package installers, or advisory-provided commands are executed.
+Without a supported lockfile, the monitor can inspect declared dependencies:
+
+| File | Checked | Reported as unresolved |
+| --- | --- | --- |
+| `requirements.txt` / `requirements*.txt` | Exact `==` pins, extras/markers, continuation lines and hashes; repository-local `-r` includes and `-c` constraints | Ranges, wildcard pins, unpinned names, unsupported pip options, unsafe includes, URL/VCS/path dependencies |
+| `pyproject.toml` | Exact pins in PEP 621 dependencies/optional dependencies, build requirements, and dependency groups (including group references) | Ranges, dynamic dependencies, unsupported tool-specific/private sources |
+| `package.json` | Exact SemVer pins in dependency, dev, optional, and peer sections; exact `npm:` aliases | Ranges, tags, workspace/local/Git/URL sources; `.npmrc` source configuration and overrides require a resolved lock |
+
+For example, `requests==2.31.0` and `"lodash": "4.17.20"` can be queried by
+name/version. `requests>=2.31` and `"lodash": "^4.17.20"` do not identify an
+installed version; they appear in inventory issues, and no version is guessed.
+Constraints narrow requirements but never introduce additional packages.
+Includes cannot escape the repository, follow symlinks, or fetch remote files.
+
+**Manifest scans always have partial coverage**, including fully pinned
+requirements: they do not establish the complete transitive dependency graph.
+Usable pins still produce findings and emergency events. Unknown or failed
+inventory portions preserve prior findings rather than silently clearing them.
+The upgrade gate remains closed until complete, resolved scans are available.
+
+The inventory conservatively includes dev/optional packages and all declared
+Python marker branches; it does not evaluate the scanner host as the deployment
+environment. A finding's `package.version_basis` distinguishes a `declared`
+manifest pin from a `resolved` lockfile version. Neither proves deployment or
+reachability. Re-scan candidate lockfiles after updates, including rollbacks.
+
+Symlinked or oversized files, unsupported locks, and nonpublic sources produce
+coverage errors. No repository code, package installers, or advisory-provided
+commands are executed. Format references: [pip requirements](https://pip.pypa.io/en/stable/reference/requirements-file-format/),
+[pyproject metadata](https://packaging.python.org/en/latest/specifications/pyproject-toml/),
+and [npm package.json](https://docs.npmjs.com/cli/configuring-npm/package-json/).
 
 CVE matches require a package URL, a recognized registry plus package name, or
 an explicit operator-owned vendor/product mapping. Vendor prose and similar

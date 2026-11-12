@@ -45,6 +45,8 @@ def repository_report(scan: dict) -> dict:
     Keep urgency and applicability separate. Fixed versions are reported
     candidates, not a recommendation to install any particular version.
     """
+    details = scan.get("inventory_details", {})
+    file_kinds = {f["path"]: f["kind"] for f in details.get("files", [])}
     groups = {}
     for finding in scan.get("findings", []):
         dep = finding["dependency"]
@@ -72,7 +74,11 @@ def repository_report(scan: dict) -> dict:
             "advisory_id": advisory_id,
             "aliases": sorted({a for e in entries for a in e.get("aliases", [])}),
             "title": titles[0] if titles else f"{name}: {advisory_id}",
-            "package": {"ecosystem": ecosystem, "name": name, "installed_version": installed},
+            "package": {"ecosystem": ecosystem, "name": name, "installed_version": installed,
+                        "version_basis": "declared" if all(
+                            file_kinds.get(p, "lockfile" if p.rsplit("/", 1)[-1] in
+                                           ("uv.lock", "package-lock.json", "security-config") else "manifest") != "lockfile"
+                            for p in locations) else "resolved"},
             "severity": severity, "priority": priority,
             "applicability": "affected" if affected else "needs_review",
             "known_exploited": any(e.get("known_exploited") for e in entries),
@@ -96,7 +102,10 @@ def repository_report(scan: dict) -> dict:
         "scan_complete": scan.get("complete") is True,
         "errors": scan.get("errors", []),
         "inventory": {"package_versions": len({(d["ecosystem"], d["name"], d["version"]) for d in inventory}),
-                      "lockfiles": len({d["lockfile"] for d in inventory})},
+                      "lockfiles": sum(f["kind"] == "lockfile" for f in details["files"]) if details else len({d["lockfile"] for d in inventory}),
+                      "manifests": sum(f["kind"] != "lockfile" for f in details.get("files", [])),
+                      "files": details.get("files", []), "issues": details.get("issues", []),
+                      "coverage": "partial" if details.get("issues") or any(e.get("source") == "inventory" for e in scan.get("errors", [])) else "resolved"},
         "summary": {"findings": len(findings),
                     "finding_occurrences": sum(f["occurrence_count"] for f in findings),
                     "by_priority": {p: priority_counts[p] for p in PRIORITIES},
@@ -126,6 +135,8 @@ def present_report(snapshot: dict, *, now: str, max_age: int = 900, repo_id: str
     """Apply freshness at read time, never label an old successful scan healthy."""
     report = copy.deepcopy(snapshot)
     current = _date(now)
+    if current is None:
+        raise ValueError("now must be a valid timestamp")
     checked = _date(report.get("checked_at"))
     age = (current - checked).total_seconds() if checked else None
     fresh = age is not None and 0 <= age <= max_age
@@ -163,7 +174,14 @@ def render_text(report: dict) -> str:
                       f"Findings: {summary['findings']} unique | Dependency locations: {summary['finding_occurrences']}",
                       " | ".join(f"{p.title()}: {counts[p]}" for p in PRIORITIES)])
         for error in repo["errors"]:
+            if error.get("source") == "inventory" and repo.get("inventory", {}).get("issues"):
+                continue
             lines.append(f"Coverage: {error}")
+        for issue in repo.get("inventory", {}).get("issues", []):
+            if issue.get("package"):
+                lines.append(f"  Unresolved: {issue['package']} {issue.get('requirement', '')} in {issue['file']}: {issue['reason']}")
+            else:
+                lines.append(f"Coverage: {issue['file']}: {issue['reason']}")
         if not repo["findings"]:
             lines.append("No findings recorded." if repo["status"] == "complete" else "Findings unavailable or coverage incomplete.")
         for finding in repo["findings"]:
@@ -175,6 +193,8 @@ def render_text(report: dict) -> str:
                           "  Next: " + finding["action"]["label"]])
             if finding["known_exploited"]:
                 lines.append("  Known exploitation: listed in CISA KEV")
+            if package.get("version_basis") == "declared":
+                lines.append("  Version evidence: declared manifest pin; installed version and transitive coverage are unverified")
     if any(repo["findings"] for repo in report["repositories"]):
         lines.extend(["", "Reported fixes require validation. No packages were changed."])
     return "\n".join(_safe_text(line) if line and not line.startswith("  ") else "  " + _safe_text(line) if line else "" for line in lines)

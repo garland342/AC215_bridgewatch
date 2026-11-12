@@ -92,9 +92,21 @@ Each repository contains `repo_id`, `checked_at`, `status`, `scan_complete`,
 `errors`, inventory counts, a `summary`, and sorted `findings`. Its status can
 also be `inactive` when it was not included in the latest worker run.
 
+New reports add `inventory.coverage` (`resolved` or `partial`), `manifests`,
+`files[]` (`path`, `kind`), and `issues[]` (`file`, `reason`, optional `package`
+and `requirement`). Manifest-only scans can contain actionable findings while
+remaining incomplete because transitive dependencies or version ranges are
+unresolved. Show these issues even when no findings were found. These fields
+are additive to schema version 1; older saved reports may omit them.
+
+`package.version_basis` is `declared` for manifest-only version evidence and
+`resolved` when backed by a lockfile. The existing `installed_version` field
+retains its name for compatibility but represents the version checked, not a
+claim that a manifest pin is deployed. Use “Declared version” for those rows.
+
 `summary.findings`, `summary.by_priority`, and `summary.by_severity` count
 unique advisory/package/version combinations within that repository.
-`summary.finding_occurrences` counts their lockfile locations. Thus the same
+`summary.finding_occurrences` counts their dependency-file locations. Thus the same
 emergency advisory in two lockfiles counts as one emergency finding and two
 occurrences. `summary.known_exploited` counts findings with KEV evidence.
 

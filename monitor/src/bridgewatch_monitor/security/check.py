@@ -10,7 +10,7 @@ from packaging.specifiers import SpecifierSet
 from semantic_version import NpmSpec
 
 from bridgewatch_monitor.security.feeds import Feeds, affected_identities
-from bridgewatch_monitor.security.inventory import Dependency, SecurityError, canonical_name, inventory
+from bridgewatch_monitor.security.inventory import Dependency, SecurityError, canonical_name, read_inventory
 from bridgewatch_monitor.security.policy import cve_affected, decision, severity, version
 from bridgewatch_monitor.security.store import SecurityStore, digest
 
@@ -195,9 +195,16 @@ def merge_findings(observations: list[dict], kev: dict) -> list[dict]:
 
 def run_security_check(repos: dict[str, Path], config: dict, store: SecurityStore, feeds: Feeds, now: str) -> dict:
     inventories, inventory_errors = {}, {}
+    inventory_details = {}
     for repo_id, root in repos.items():
         try:
-            inventories[repo_id] = inventory(root, repo_id)
+            result = read_inventory(root, repo_id)
+            inventories[repo_id] = result.dependencies
+            inventory_details[repo_id] = {"files": result.files, "issues": result.issues}
+            if result.issues:
+                first = result.issues[0]
+                inventory_errors[repo_id] = (f"{len(result.issues)} inventory issue(s); "
+                                             f"{first['file']}: {first['reason']}. See inventory.issues for details")
         except (OSError, SecurityError) as error:
             inventories[repo_id] = []
             inventory_errors[repo_id] = str(error)
@@ -216,7 +223,7 @@ def run_security_check(repos: dict[str, Path], config: dict, store: SecurityStor
         if source == "cve" and not store.get("cve_checkpoint"):
             # A full CVE download must not hide already-known package emergencies.
             partial = _save_scans(inventories, inventory_errors, config, store, now, operations,
-                                  data, {**errors, "cve": "initial CVE bootstrap in progress"})
+                                  data, {**errors, "cve": "initial CVE bootstrap in progress"}, inventory_details)
             initial_events = partial["events"]
         try:
             data[source] = operation()
@@ -227,13 +234,13 @@ def run_security_check(repos: dict[str, Path], config: dict, store: SecurityStor
             errors[source] = f"{type(error).__name__}: {error}"
             previous = store.get("feed:" + source, {})
             store.put("feed:" + source, {**previous, "last_attempt": now, "error": errors[source]})
-    result = _save_scans(inventories, inventory_errors, config, store, now, operations, data, errors)
+    result = _save_scans(inventories, inventory_errors, config, store, now, operations, data, errors, inventory_details)
     result["events"] = initial_events + result["events"]
     store.put("last_run", result)
     return result
 
 
-def _save_scans(inventories, inventory_errors, config, store, now, operations, data, errors):
+def _save_scans(inventories, inventory_errors, config, store, now, operations, data, errors, inventory_details):
     if "kev" in data:
         store.put("kev", data["kev"])
     kev = data.get("kev", store.get("kev", {}))
@@ -244,24 +251,29 @@ def _save_scans(inventories, inventory_errors, config, store, now, operations, d
         repo_errors = dict(errors)
         if repo_id in inventory_errors:
             repo_errors["inventory"] = inventory_errors[repo_id]
-        else:
-            for source in operations:
-                if source == "kev" or source in errors:
-                    continue
-                try:
-                    current = []
-                    for dep in deps:
-                        if source == "osv":
-                            current.extend(osv_observations(data[source], dep))
-                        elif source == "github":
-                            current.extend(github_observations(data[source], dep))
-                        elif source == "cve":
-                            current.extend(cve_observations(store, dep, config))
-                        else:
-                            current.extend(vendor_observations(source, data[source], dep))
-                    observations[source] = current
-                except Exception as error:
-                    repo_errors[source] = f"matching failed: {type(error).__name__}: {error}"
+        for source in operations:
+            if source == "kev" or source in errors:
+                continue
+            try:
+                current = []
+                for dep in deps:
+                    if source == "osv":
+                        current.extend(osv_observations(data[source], dep))
+                    elif source == "github":
+                        current.extend(github_observations(data[source], dep))
+                    elif source == "cve":
+                        current.extend(cve_observations(store, dep, config))
+                    else:
+                        current.extend(vendor_observations(source, data[source], dep))
+                if repo_id in inventory_errors:
+                    # Partial inventories may add findings, but cannot withdraw
+                    # evidence for dependencies we can no longer inspect.
+                    checked = {digest(asdict(dep)) for dep in deps}
+                    current.extend(row for row in observations.get(source, [])
+                                   if digest(row["dependency"]) not in checked)
+                observations[source] = current
+            except Exception as error:
+                repo_errors[source] = f"matching failed: {type(error).__name__}: {error}"
         # Removed configuration cannot silently withdraw old vendor findings.
         for source in observations.keys() - operations.keys():
             repo_errors[source] = "source removed from configuration; findings require review"
@@ -269,6 +281,7 @@ def _save_scans(inventories, inventory_errors, config, store, now, operations, d
         inventory_data = [asdict(d) for d in sorted(deps)]
         scan = {"repo_id": repo_id, "checked_at": now, "complete": not repo_errors,
                 "inventory": inventory_data, "inventory_digest": digest(inventory_data),
+                "inventory_details": inventory_details.get(repo_id, {"files": [], "issues": []}),
                 "observations": observations, "findings": findings,
                 "errors": [{"source": k, "error": v} for k, v in sorted(repo_errors.items())]}
         events.extend(asdict(e) for e in store.save_scan(scan))
