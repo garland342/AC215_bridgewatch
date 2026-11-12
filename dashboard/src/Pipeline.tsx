@@ -14,7 +14,11 @@ export function RepoPipeline({ repoId, mode, autoStart }: { repoId: string; mode
 
   // Declared after usePipeline, so its abort controller is in place.
   useEffect(() => {
-    if (autoStarted) runAll()
+    if (!autoStarted) return
+    // StrictMode replays mount effects. Defer the request so cleanup cancels
+    // that first replay before it can start a duplicate extraction.
+    const timer = window.setTimeout(() => void runAll(), 0)
+    return () => window.clearTimeout(timer)
   }, [autoStarted, runAll])
 
   return (

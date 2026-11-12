@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import SecurityPage from './SecurityPage'
 import { type Health, type RepoDetail, type RepoListing, getJson, uploadArchive } from './api'
 import { type Mode, RepoPipeline } from './Pipeline'
 
@@ -28,7 +29,7 @@ function ServiceStatus({ name, health, error }: { name: string; health: Health |
   )
 }
 
-function App() {
+function RepositoriesPage() {
   const [health, setHealth] = useState<Health | null>(null)
   const [healthError, setHealthError] = useState<string | null>(null)
   const [agentHealth, setAgentHealth] = useState<Health | null>(null)
@@ -97,7 +98,7 @@ function App() {
   return (
     <main className="app">
       <header>
-        <h1>Bridgewatch</h1>
+        <h1>Repositories</h1>
         <p>Upload a repository to check whether dependency upgrades are safe to adopt.</p>
         <p className="status">
           <ServiceStatus name="RAG service" health={health} error={healthError} />
@@ -138,7 +139,8 @@ function App() {
           </button>
         </form>
         <p className="hint">
-          A .zip or tarball of your project, e.g. <code>git archive --format=zip -o repo.zip HEAD</code>
+          A .zip or tarball of your project, e.g.{' '}
+          <code>git archive --format=zip -o repo.zip HEAD</code>
         </p>
         {uploadError && <p className="error">{uploadError}</p>}
       </section>
@@ -152,7 +154,8 @@ function App() {
         </div>
         {listing && (
           <p className="hint">
-            Read live from <code>{listing.storage_dir}</code> on container <code>{listing.container}</code>
+            Read live from <code>{listing.storage_dir}</code> on container{' '}
+            <code>{listing.container}</code>
           </p>
         )}
         {!listing || listing.repos.length === 0 ? (
@@ -210,8 +213,9 @@ function App() {
             </button>
           </div>
           <p className="hint">
-            Extracted to <code>{selected.path}/src</code> on container <code>{selected.container}</code> ·{' '}
-            {selected.file_count} files, {formatBytes(selected.total_bytes)}
+            Extracted to <code>{selected.path}/src</code> on container{' '}
+            <code>{selected.container}</code> · {selected.file_count} files,{' '}
+            {formatBytes(selected.total_bytes)}
           </p>
           <details>
             <summary>Files</summary>
@@ -228,6 +232,45 @@ function App() {
         </section>
       )}
     </main>
+  )
+}
+
+function App() {
+  const [page, setPage] = useState(() =>
+    window.location.hash.startsWith('#/security') ? 'security' : 'repositories',
+  )
+
+  useEffect(() => {
+    const navigate = () =>
+      setPage(window.location.hash.startsWith('#/security') ? 'security' : 'repositories')
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+
+  useEffect(() => {
+    document.title = `${page === 'security' ? 'Security findings' : 'Repositories'} · Bridgewatch`
+  }, [page])
+
+  return (
+    <>
+      <nav className="main-nav" aria-label="Main navigation">
+        <a className="brand" href="#/repositories">
+          Bridgewatch
+          <span className="brand-mark" aria-hidden="true">
+            /
+          </span>
+        </a>
+        <div className="nav-links">
+          <a href="#/repositories" aria-current={page === 'repositories' ? 'page' : undefined}>
+            Repositories
+          </a>
+          <a href="#/security" aria-current={page === 'security' ? 'page' : undefined}>
+            Security findings
+          </a>
+        </div>
+      </nav>
+      {page === 'security' ? <SecurityPage /> : <RepositoriesPage />}
+    </>
   )
 }
 

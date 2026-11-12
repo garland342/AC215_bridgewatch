@@ -35,7 +35,7 @@ an example request are in the [runbook](docs/RUNBOOK.md#deploy-and-call-the-api)
 
 | Path | Purpose |
 | --- | --- |
-| `dashboard/` | React/Vite upload and repository browser |
+| `dashboard/` | React/Vite repository upload/browser and security findings by repository |
 | [rag/](rag/README.md) | FastAPI, ingestion, chunking, vector/hybrid retrieval, and evaluation |
 | [monitor/](monitor/README.md) | Upstream change detection, manifests, and polling |
 | [agent/](agent/README.md) | Gemini agent and repository/retrieval tools |
@@ -49,6 +49,20 @@ an example request are in the [runbook](docs/RUNBOOK.md#deploy-and-call-the-api)
 Generated runs live in ignored `artifacts/` and `rag/artifacts/` directories.
 Selected submission evidence lives under `docs/evidence/`. Dependency lockfiles,
 DVC pointers, and frozen evaluation inputs are part of the reproducible system.
+
+## Emergency security monitoring
+
+Start the independent security worker:
+
+```bash
+docker compose up --build -d security-monitor
+```
+
+It scans uploaded repositories every five minutes using CVE, OSV, GitHub
+advisories, and CISA KEV, with persistent emergency events and an upgrade gate
+that preserves validation checks. Initial CVE bootstrap downloads the full
+catalog. Setup, coverage, health monitoring, and scheduler integration are in
+[monitor/SECURITY.md](monitor/SECURITY.md).
 
 ## Milestone 3 changes
 

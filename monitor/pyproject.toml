@@ -9,6 +9,9 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28.1",
+    "packaging>=24.2",
+    "semantic-version>=2.10.0",
+    "cvss>=3.4",
 ]
 
 # `uv run bridgewatch-monitor <command>` calls cli.main().

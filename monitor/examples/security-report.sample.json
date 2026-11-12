@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-11-10T12:00:00+00:00",
+  "scan_complete": true,
+  "errors": [],
+  "feeds": [
+    {
+      "id": "osv",
+      "label": "OSV",
+      "status": "ok",
+      "last_success_at": "2026-11-10T12:00:00+00:00",
+      "error": null
+    }
+  ],
+  "repositories": [
+    {
+      "repo_id": "demo",
+      "checked_at": "2026-11-10T12:00:00+00:00",
+      "scan_complete": true,
+      "errors": [],
+      "inventory": {
+        "package_versions": 0,
+        "lockfiles": 0
+      },
+      "summary": {
+        "findings": 1,
+        "finding_occurrences": 2,
+        "by_priority": {
+          "emergency": 1,
+          "expedite": 0,
+          "investigate": 0,
+          "review": 0
+        },
+        "by_severity": {
+          "critical": 1,
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "unknown": 0
+        },
+        "known_exploited": 0
+      },
+      "findings": [
+        {
+          "id": "f26ebf20facfb65d77e6d9cf8fb0beeef993a9324cd0ed93e2161aad2e0e06e1",
+          "advisory_id": "GHSA-example",
+          "aliases": [
+            "GHSA-example"
+          ],
+          "title": "Example vulnerability",
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "example-package",
+            "installed_version": "1.0"
+          },
+          "severity": "critical",
+          "priority": "emergency",
+          "applicability": "affected",
+          "known_exploited": false,
+          "locations": [
+            "monitor/uv.lock",
+            "rag/uv.lock"
+          ],
+          "occurrence_count": 2,
+          "reported_fixed_versions": [
+            "1.1"
+          ],
+          "action": {
+            "code": "validate_patch",
+            "label": "Test a reported fixed version",
+            "bypass_wait": true,
+            "validation_required": true,
+            "automatic_update": false
+          },
+          "sources": [
+            {
+              "id": "osv",
+              "label": "OSV",
+              "advisory_id": "GHSA-example",
+              "updated_at": "2026-11-10T12:00:00+00:00"
+            }
+          ],
+          "references": [
+            "https://example.org/advisory"
+          ]
+        }
+      ],
+      "status": "complete"
+    }
+  ],
+  "generated_at": "2026-11-10T12:00:00+00:00",
+  "status": "complete",
+  "freshness": {
+    "age_seconds": 0,
+    "max_age_seconds": 900,
+    "expires_at": "2026-11-10T12:15:00+00:00"
+  }
+}

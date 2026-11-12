@@ -1,5 +1,14 @@
 # Monitor: example inputs, outputs and logs
 
+The security display examples are synthetic format examples, not a live
+vulnerability assessment:
+
+- [`security-report.sample.txt`](security-report.sample.txt): default readable CLI report.
+- [`security-report.sample.json`](security-report.sample.json): version 1 frontend response.
+
+They show one advisory affecting the same package version in two lockfiles.
+The artifacts described below are the earlier release-monitor examples.
+
 Real artifacts from 2026-10-17, copied from the monitor's data folder (which is
 gitignored) so the pipeline's behaviour can be checked without running it. All
 content is public GitHub metadata; no credentials.

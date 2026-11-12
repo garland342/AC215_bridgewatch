@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Literal
 
 import psycopg
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from bridgewatch_rag import config, dependencies, retrieval
 from bridgewatch_rag.observability import deployment_metadata, log_request
+from bridgewatch_rag.security_reports import read_reports
 
 app = FastAPI(title="Bridgewatch RAG")
 app.middleware("http")(log_request)
@@ -29,6 +30,20 @@ MAX_LISTED_FILES = 1000
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "rag"}
+
+
+@app.get("/security/reports")
+def security_reports(response: Response) -> dict:
+    """Display reports for all scanned repositories, including CLI scan IDs."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_reports()
+
+
+@app.get("/security/reports/{repo_id}")
+def security_report(repo_id: str, response: Response) -> dict:
+    """Use the repository ID from an upload or a --repo ID=PATH scan."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_reports(repo_id)
 
 
 @app.get("/version")
