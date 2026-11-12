@@ -3,7 +3,7 @@
 Successful executions were recorded on November 9, 2026 (Eastern time); raw
 records use UTC. For current commands, use the [runbook](../../RUNBOOK.md).
 
-## Verified system
+## Recorded system checks (November 9)
 
 | Check | Result | Record |
 | --- | --- | --- |
@@ -15,7 +15,9 @@ records use UTC. For current commands, use the [runbook](../../RUNBOOK.md).
 | Cloud-enabled Python suite | 114 passed; 3 local-only tests skipped | [JUnit results](records/live-tests.xml) |
 | DVC restoration | Clean checkout and empty cache restored the corpus and full selected run | [Experiment bundle](records/experiments-bundle.json) |
 
-The local and cloud-enabled suites overlap. Three explicitly opted-in role
+These counts describe the preserved November 9 checkout, not the latest merged
+workspace. Re-run the [current test commands](../../RUNBOOK.md#test-and-review-evidence)
+before submission. The local and cloud-enabled suites overlap. Three explicitly opted-in role
 mutation tests passed on the isolated local PostgreSQL instance. This evidence
 covers retrieval, not automatic upgrade repair or answer generation.
 
@@ -23,16 +25,57 @@ covers retrieval, not automatic upgrade repair or answer generation.
 
 | Screenshot | Contents |
 | --- | --- |
-| [01 — Evaluation](screenshots/01-tracked-evaluation.png) | Actual successful evaluation report |
-| [02 — DVCLive](screenshots/02-dvclive-tracking.png) | Tracker metrics and plots |
+| [01 — Evaluation](screenshots/01-tracked-evaluation.png) | Readable run summary, scoring scope, and five query-level examples |
+| [02 — DVCLive](screenshots/02-dvclive-tracking.png) | Preserved tracker configuration, run/code/corpus identities, and logged metrics |
 | [03 — DVC comparison](screenshots/03-dvc-experiment-comparison.png) | Rendered saved experiment records |
 | [04 — Deployed response](screenshots/04-deployed-response.png) | Recorded authenticated request, citations, and deployment identity |
 | [05 — Managed workflow](screenshots/05-managed-workflow.png) | Actual Vertex task states and paired metrics |
 
-Screenshots were rendered in isolated headless Chrome and visually inspected.
+All five screenshots were refreshed on November 12 using isolated headless
+Chrome and visually inspected for legibility and clipping. The underlying
+execution records remain the original November 9 data. The selected tracked
+run is evaluation, not model weight training; confirm acceptance of this
+training equivalent with the TF.
 Receipt views are labeled as renderings of recorded data, not terminal/cloud
 console screenshots. Original HTML is in `reports/`; raw data is in `records/`.
-The DVCLive HTML uses jsDelivr libraries; PNGs are viewable offline.
+The original DVCLive HTML uses jsDelivr libraries; the readable summary pages
+and PNGs are viewable offline. Summaries do not replace the original reports.
+
+### Required evidence: tracked run
+
+![Tracked DVC/DVCLive evaluation showing run identity, configuration, metrics, and limitations](screenshots/02-dvclive-tracking.png)
+
+This is the successful `m3-hybrid-final` run. Hit@5 is 100% over 22 scored
+questions; four out-of-corpus diagnostics still return results. The tracker
+logs one aggregate step per completed evaluation, not a training loss curve.
+Compare the [readable tracker view](reports/tracking-summary.html),
+[original DVCLive report](reports/dvclive-report.html),
+[tracked parameters](records/dvclive-params.yaml), and
+[raw metrics](records/evaluation-metrics.json).
+
+### Required evidence: deployed response
+
+![Authenticated Cloud Run request returning HTTP 200 and three citations with a matching production request ID](screenshots/04-deployed-response.png)
+
+The request example, response excerpts, and request-to-log correlation all
+come from the preserved successful request. Read the
+[full response](records/deployed-response.json) and
+[matching production log](records/production-request-log.json). The shown
+`curl` command reproduces the request; the screenshot is not a terminal
+capture or evidence of a new November 12 request. Authentication and invoker
+access are required for a fresh check.
+
+### Recreate the screenshots
+
+```bash
+python3 docs/evidence/milestone3/tools/render_evidence.py
+```
+
+Requires Google Chrome on macOS, or `CHROME_BIN` pointing to a Chrome binary.
+The script renders local records without cloud calls, checks run/response
+consistency, and updates screenshot hashes. After rendering, visually review
+all five PNGs before marking the presentation refresh as inspected in the
+provenance index. The raw execution records are never rewritten.
 
 ## Evaluation results
 

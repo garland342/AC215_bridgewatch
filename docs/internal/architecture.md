@@ -1,6 +1,7 @@
 # Bridgewatch architecture
 
-Bridgewatch is a platform to assess and repair API and SDK dependency upgrades.
+Bridgewatch assesses API and SDK dependency upgrades. Automated repair remains
+future work.
 
 ## Dashboard
 
@@ -10,7 +11,9 @@ Its source is in dashboard/src.
 The page calls /api/health and displays backend health. Users upload a
 repository archive, which is sent to POST /api/repos. The page lists the
 repositories stored in the rag container, read from GET /api/repos, and
-shows each one's extracted files. Upgrade analysis is not implemented yet.
+shows each one's extracted files. Auto and Iterative analysis modes extract
+dependencies, retrieve documentation, and stream Gemini recommendations from
+the separate agent API. The security tab displays saved monitor findings.
 
 ## Backend
 
@@ -18,8 +21,9 @@ The backend uses Python and FastAPI.
 Its entry point is rag/src/bridgewatch_rag/main.py.
 
 The backend exposes health/version metadata, repository-upload/listing/detail,
-and documentation search endpoints. The upload handler does not yet perform
-dependency extraction or analysis. The [API reference](backend-api.md) owns
+documentation search, dependency extraction, and saved security-report endpoints.
+After upload, the dashboard calls `/repos/{repo_id}/dependencies`, `/search`,
+and the agent service's streaming `/analyze` endpoint. The [API reference](backend-api.md) owns
 the endpoint contract.
 
 ## Networking
@@ -28,7 +32,8 @@ During frontend development, Vite forwards /api requests to the backend.
 Its default backend target is localhost:8000.
 
 In the production Docker configuration, nginx serves the dashboard
-and forwards /api requests to the rag service on port 8000.
+and forwards /api requests to the rag service on port 8000; agent analysis
+requests under `/agent/` are routed to the agent-api service on port 8001.
 
 ## Repository storage
 
