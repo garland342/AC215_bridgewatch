@@ -21,7 +21,7 @@ token needed):
 
 import csv
 import statistics
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import matplotlib
@@ -49,7 +49,7 @@ SURFACE, INK, MUTED, GRID = "#fcfcfb", "#1f1f1e", "#6b6a64", "#e6e5e0"
 
 
 def main() -> None:
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(UTC).replace(microsecond=0)
     since = now - timedelta(days=WINDOW_DAYS)
     store = Store()  # monitor/data, or $MONITOR_DATA_DIR
     keys = {source.stream_key(stream) for source in load_sources() for stream in source.streams}
@@ -105,7 +105,7 @@ def _stream_key(event) -> str:
 def summarize(key: str, times: list[datetime], since: datetime, now: datetime) -> dict:
     """How often a stream updates, and what hourly polling would cost it."""
     times = sorted(times)
-    gaps = [(b - a).total_seconds() / 86400 for a, b in zip(times, times[1:])]
+    gaps = [(b - a).total_seconds() / 86400 for a, b in zip(times, times[1:], strict=False)]
     hours = WINDOW_DAYS * 24
     # Hourly checks that would find something = distinct hours with an update.
     busy_hours = len({t.replace(minute=0, second=0) for t in times})
@@ -153,7 +153,7 @@ def style(ax) -> None:
 def plot_timeline(by_stream: dict[str, list[datetime]], since: datetime, now: datetime) -> None:
     fig, ax = plt.subplots(figsize=(11, 3.6), facecolor=SURFACE)
     keys = list(LABELS)
-    for row, (key, color) in enumerate(zip(keys, COLORS)):
+    for row, (key, color) in enumerate(zip(keys, COLORS, strict=False)):
         times = by_stream[key]
         ax.scatter(times, [row] * len(times), s=22, color=color, alpha=0.75, linewidths=0)
         ax.text(now + timedelta(days=4), row, f"{len(times)}", va="center", fontsize=9, color=MUTED)
@@ -183,7 +183,7 @@ def plot_patterns(by_stream: dict[str, list[datetime]]) -> None:
     fig, axes = plt.subplots(len(keys), 2, figsize=(11, 2.0 * len(keys)), facecolor=SURFACE,
                              gridspec_kw={"width_ratios": [1, 2.4]})
     days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-    for row, (key, color) in enumerate(zip(keys, COLORS)):
+    for row, (key, color) in enumerate(zip(keys, COLORS, strict=False)):
         times = by_stream[key]
         weekday = [sum(1 for t in times if t.weekday() == d) for d in range(7)]
         hour = [sum(1 for t in times if t.hour == h) for h in range(24)]

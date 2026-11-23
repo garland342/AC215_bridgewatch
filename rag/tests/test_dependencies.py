@@ -195,7 +195,6 @@ def test_live_ingested_versions_include_openai():
 
 def test_tag_packages_reads_the_real_registry():
     import tag_packages
-
     from common import ROOT
 
     assert tag_packages.declared_packages(ROOT / "monitor/sources.json") == {

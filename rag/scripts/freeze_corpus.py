@@ -10,7 +10,7 @@ import argparse
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -53,7 +53,7 @@ def freeze_corpus(sources_path: Path, output: Path) -> dict:
     manifest_path = output / "manifest.json"
     manifest_path.write_text(json.dumps([source for source, _ in frozen], indent=2) + "\n", encoding="utf-8")
     report = {
-        "frozen_at": datetime.now(timezone.utc).isoformat(),
+        "frozen_at": datetime.now(UTC).isoformat(),
         "source_manifest_sha256": hashlib.sha256(sources_path.read_bytes()).hexdigest(),
         "corpus_sha256": corpus_fingerprint(manifest_path),
         "documents": len(frozen),

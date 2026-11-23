@@ -6,11 +6,11 @@ import shlex
 import tomllib
 from pathlib import Path
 
-from packaging.requirements import Requirement, InvalidRequirement
-from packaging.version import Version, InvalidVersion
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.version import InvalidVersion, Version
 from semantic_version import Version as NpmVersion
 
-from bridgewatch_monitor.security.inventory import Dependency, SecurityError, MAX_LOCK_BYTES, canonical_name
+from bridgewatch_monitor.security.inventory import MAX_LOCK_BYTES, Dependency, SecurityError, canonical_name
 
 
 class ManifestReader:

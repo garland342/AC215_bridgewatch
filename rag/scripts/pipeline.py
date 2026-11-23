@@ -6,11 +6,10 @@ import json
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
-
 from common import DIMENSIONS, MODEL, PROJECT, REGION, REPO, ROOT, TENANT, connect, log, source_commit
 from ingest import CHUNKER_VERSION
 
@@ -91,7 +90,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact-dir", type=Path, help="A new directory for this run's logs/report")
     args = parser.parse_args()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     artifacts = args.artifact_dir or ROOT / "rag/artifacts/runs" / now.strftime("%Y%m%dT%H%M%S.%fZ")
     artifacts.mkdir(parents=True, exist_ok=False)
     report = {
@@ -138,7 +137,7 @@ def main():
         report["error"] = f"{type(error).__name__}: {error}"
         raise
     finally:
-        report["finished_at"] = datetime.now(timezone.utc).isoformat()
+        report["finished_at"] = datetime.now(UTC).isoformat()
         report["seconds"] = round(time.monotonic() - started, 3)
         write_report(report, artifacts)
         log(f"Run evidence: {artifacts}")

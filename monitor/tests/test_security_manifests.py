@@ -8,7 +8,7 @@ import pytest
 from bridgewatch_monitor.security.check import run_security_check
 from bridgewatch_monitor.security.inventory import read_inventory
 from bridgewatch_monitor.security.policy import upgrade_gate
-from bridgewatch_monitor.security.report import repository_report, render_text, present_report, report_snapshot
+from bridgewatch_monitor.security.report import present_report, render_text, report_snapshot, repository_report
 from bridgewatch_monitor.security.store import SecurityStore, digest
 
 NOW = "2026-11-12T04:00:00Z"

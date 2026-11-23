@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, unquote, urlparse
 
@@ -69,7 +69,7 @@ class Feeds:
         host = urlparse(url).hostname
         retry_at = self.store.get("retry:" + host, 0)
         if retry_at > time.time():
-            raise SecurityError(f"{host}: rate-limit cooldown until {datetime.fromtimestamp(retry_at, timezone.utc).isoformat()}")
+            raise SecurityError(f"{host}: rate-limit cooldown until {datetime.fromtimestamp(retry_at, UTC).isoformat()}")
         response = self.client.request(method, url, **kwargs)
         if response.status_code == 429 or (response.status_code == 403 and response.headers.get("x-ratelimit-remaining") == "0") or (response.status_code == 503 and "retry-after" in response.headers):
             retry_at = time.time() + 60
@@ -120,7 +120,7 @@ class Feeds:
                 if not isinstance(answers, list) or len(answers) != len(pending):
                     raise SecurityError("invalid OSV batch response")
                 following = []
-                for (key, query), answer in zip(pending, answers):
+                for (key, query), answer in zip(pending, answers, strict=True):
                     for match in answer.get("vulns", []):
                         advisory_id = match["id"]
                         if advisory_id not in records:
@@ -194,7 +194,7 @@ class Feeds:
         if not isinstance(log, list) or not log:
             raise SecurityError("invalid or empty CVE delta log")
         times = [timestamp(entry["fetchTime"]) for entry in log]
-        age = (datetime.now(timezone.utc) - max(times)).total_seconds()
+        age = (datetime.now(UTC) - max(times)).total_seconds()
         if not -900 <= age <= 3600:
             raise SecurityError("CVE delta log is stale or dated in the future")
         checkpoint = self.store.get("cve_checkpoint")

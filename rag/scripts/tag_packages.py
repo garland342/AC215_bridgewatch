@@ -22,9 +22,8 @@ import json
 import re
 from pathlib import Path
 
-from psycopg.types.json import Jsonb
-
 from common import ROOT, TENANT, connect, log
+from psycopg.types.json import Jsonb
 
 MONITOR_COLLECTION = "upstream-monitor"
 

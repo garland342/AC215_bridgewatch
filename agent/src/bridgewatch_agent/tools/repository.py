@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import codecs
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any

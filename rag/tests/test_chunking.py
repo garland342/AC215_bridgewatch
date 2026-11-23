@@ -1,5 +1,4 @@
 import pytest
-
 from ingest import chunk_document, closes_fence, split_lines, split_sections, tokenizer
 
 

@@ -1,6 +1,6 @@
 """Version matching, vulnerability priority, and the release waiting gate."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from cvss import CVSS2, CVSS3, CVSS4
 from cvss.exceptions import CVSSError
@@ -15,7 +15,7 @@ def timestamp(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         raise ValueError("timestamp must include a timezone")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def version(ecosystem: str, value: str):

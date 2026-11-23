@@ -3,19 +3,18 @@ import hashlib
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 import tiktoken
+from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log, source_commit
 from google.api_core.retry import Retry
 from google.cloud import storage
 from psycopg.types.json import Jsonb
 
 from bridgewatch_rag.snapshots import read_snapshot
-
-from common import BUCKET, MODEL, PROJECT, REPO, ROOT, TENANT, connect, embed, log, source_commit
 
 CHUNKER_VERSION = "markdown-paragraphs-v2"
 
@@ -264,7 +263,7 @@ def main():
             "content_hash": digest(text),
         }
         if source["source_type"] == "external":
-            metadata["retrieved_at"] = datetime.now(timezone.utc).isoformat()
+            metadata["retrieved_at"] = datetime.now(UTC).isoformat()
         metadata["chunker_version"] = CHUNKER_VERSION
         identity = {"source": source, "repo_commit": metadata["repo_commit"], "content_hash": metadata["content_hash"], "model": MODEL, "chunker_version": metadata["chunker_version"]}
         document_id = digest(f"{TENANT}:{repo}:" + json.dumps(identity, sort_keys=True))

@@ -7,7 +7,7 @@ in the API. Freshness is evaluated at request time so stopped workers go stale.
 import json
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 
@@ -18,11 +18,11 @@ def _date(value):
     if not value:
         return None
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def read_reports(repo_id: str | None = None, *, now: datetime | None = None) -> dict:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     path = config.MONITOR_DATA_DIR / "security.sqlite3"
     report = None
     if path.exists():

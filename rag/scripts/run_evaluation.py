@@ -11,16 +11,16 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import yaml
 
-from bridgewatch_rag.snapshots import corpus_fingerprint, load_manifest
 from bridgewatch_rag.evaluation import load_dataset, validate_settings
+from bridgewatch_rag.snapshots import corpus_fingerprint, load_manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 

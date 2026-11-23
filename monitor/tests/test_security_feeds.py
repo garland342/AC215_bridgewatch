@@ -3,13 +3,18 @@
 import io
 import json
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
 from bridgewatch_monitor.security.feeds import (
-    CVE_RELEASE, CVE_ROOT, KEV_URL, KEV_MIRROR, Feeds, affected_identities, cve_url,
+    CVE_RELEASE,
+    KEV_MIRROR,
+    KEV_URL,
+    Feeds,
+    affected_identities,
+    cve_url,
 )
 from bridgewatch_monitor.security.inventory import Dependency, SecurityError
 from bridgewatch_monitor.security.store import SecurityStore
@@ -133,7 +138,7 @@ def delta(now, ids):
 
 
 def test_cve_partial_failure_replays_before_advancing_checkpoint(store):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     previous = (now - timedelta(minutes=5)).isoformat()
     store.put("cve_checkpoint", previous)
     fail = [True]
@@ -205,7 +210,7 @@ def test_bad_nested_snapshot_does_not_advance_checkpoint(store, monkeypatch, kin
 
 
 def test_expired_delta_window_requires_bootstrap(store, monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     store.put("cve_checkpoint", (now - timedelta(days=60)).isoformat())
     source = feed(store, lambda r: httpx.Response(200, json=[delta(now, [])]))
     calls = []
@@ -215,7 +220,7 @@ def test_expired_delta_window_requires_bootstrap(store, monkeypatch):
 
 
 def test_stale_cve_source_is_not_reported_healthy(store):
-    old = datetime.now(timezone.utc) - timedelta(hours=2)
+    old = datetime.now(UTC) - timedelta(hours=2)
     with pytest.raises(SecurityError, match="stale"):
         feed(store, lambda r: httpx.Response(200, json=[delta(old, [])])).sync_cves()
 
