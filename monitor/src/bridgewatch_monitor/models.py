@@ -28,7 +28,7 @@ the same format GitHub's API uses, so values from both compare cleanly.
 
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 # The two kinds of change a stream can watch.
@@ -173,7 +173,7 @@ def utc_now() -> str:
     Seconds precision matches GitHub's timestamps; sub-second timing is
     recorded separately in ``PollRecord.duration_ms``.
     """
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(UTC).replace(microsecond=0)
     return now.isoformat().replace("+00:00", "Z")
 
 
@@ -190,7 +190,7 @@ def make_event_id(stream_key: str, ref: str) -> str:
         stream_key: From ``Source.stream_key``, e.g. ``openai-python:releases``.
         ref: The commit SHA (commits streams) or release tag (releases streams).
     """
-    return hashlib.sha256(f"{stream_key}@{ref}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{stream_key}@{ref}".encode()).hexdigest()
 
 
 @dataclass(frozen=True)

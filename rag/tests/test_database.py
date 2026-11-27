@@ -1,9 +1,8 @@
 """Live checks use temporary tables; existing document/chunk rows are never changed."""
 import pytest
-from psycopg.types.json import Jsonb
-
 from common import DIMENSIONS, TENANT, connect
 from ingest import mark_versions
+from psycopg.types.json import Jsonb
 
 pytestmark = pytest.mark.live
 

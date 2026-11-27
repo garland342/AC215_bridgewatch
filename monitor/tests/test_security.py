@@ -3,13 +3,18 @@
 import copy
 import json
 from dataclasses import asdict
-from pathlib import Path
 
 import pytest
 
 from bridgewatch_monitor.security.check import (
-    cve_observations, github_observations, load_config, merge_findings,
-    observation, range_match, run_security_check, vendor_observations,
+    cve_observations,
+    github_observations,
+    load_config,
+    merge_findings,
+    observation,
+    range_match,
+    run_security_check,
+    vendor_observations,
 )
 from bridgewatch_monitor.security.feeds import cve_identities
 from bridgewatch_monitor.security.inventory import Dependency, SecurityError, inventory

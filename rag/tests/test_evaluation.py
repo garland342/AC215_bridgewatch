@@ -3,13 +3,11 @@
 import hashlib
 import json
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from bridgewatch_rag import config, evaluation, retrieval
-
 
 URI = "https://example.org/frozen/release.md"
 TEXT = "# Release 1.2\n\nThe new retry policy uses exponential backoff.\n"

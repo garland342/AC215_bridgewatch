@@ -12,7 +12,6 @@ import gzip
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import shutil
 import socket
@@ -21,6 +20,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[2]

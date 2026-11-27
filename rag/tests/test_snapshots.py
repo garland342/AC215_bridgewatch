@@ -3,10 +3,10 @@ import json
 import sys
 from pathlib import Path
 
-import pytest
-
 import freeze_corpus
 import ingest
+import pytest
+
 from bridgewatch_rag.snapshots import corpus_fingerprint, load_manifest, read_snapshot
 
 

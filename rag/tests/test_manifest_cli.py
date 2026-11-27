@@ -1,9 +1,8 @@
 import json
 import sys
 
-import pytest
-
 import ingest
+import pytest
 
 
 @pytest.mark.parametrize("scope", [None, ingest.REPO])

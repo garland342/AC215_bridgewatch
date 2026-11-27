@@ -9,3 +9,8 @@ node_modules/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# CI / test outputs
+reports/
+.coverage
+coverage.xml

@@ -5,12 +5,11 @@ import os
 import uuid
 from types import SimpleNamespace
 
+import provision_database
 import psycopg
-from psycopg import sql
 import pytest
 from google.api_core.exceptions import NotFound
-
-import provision_database
+from psycopg import sql
 
 
 class SecretClient:

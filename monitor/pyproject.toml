@@ -22,6 +22,8 @@ bridgewatch-monitor = "bridgewatch_monitor.cli:main"
 dev = [
     "jsonschema>=4.26.0",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
 ]
 
 [build-system]
@@ -30,3 +32,21 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# Long lines are left to reviewers; B008 flags FastAPI's Depends()/File() idiom.
+ignore = ["E501", "B008"]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 50
+show_missing = true
+skip_empty = true

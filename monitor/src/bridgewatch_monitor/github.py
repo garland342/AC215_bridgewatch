@@ -39,7 +39,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -565,11 +565,11 @@ def _raise_if_rate_limited(response: httpx.Response) -> None:
     reset_at = None
     if "retry-after" in headers and headers["retry-after"].isdigit():
         wait = timedelta(seconds=int(headers["retry-after"]))
-        reset_at = _format_utc(datetime.now(timezone.utc) + wait)
+        reset_at = _format_utc(datetime.now(UTC) + wait)
     elif headers.get("x-ratelimit-remaining") == "0":
         reset = headers.get("x-ratelimit-reset", "")
         if reset.isdigit():
-            reset_at = _format_utc(datetime.fromtimestamp(int(reset), timezone.utc))
+            reset_at = _format_utc(datetime.fromtimestamp(int(reset), UTC))
     else:
         return
     raise RateLimitExceeded(
@@ -635,4 +635,4 @@ def _message(response: httpx.Response) -> str:
 
 def _format_utc(moment: datetime) -> str:
     """Format like ``models.utc_now``: whole seconds, UTC, trailing ``Z``."""
-    return moment.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return moment.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")

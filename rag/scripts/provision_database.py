@@ -11,9 +11,9 @@ import argparse
 import os
 import secrets
 
+import psycopg
 from google.api_core.exceptions import NotFound
 from google.cloud import secretmanager
-import psycopg
 from psycopg import sql
 
 

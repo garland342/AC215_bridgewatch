@@ -1,6 +1,6 @@
 import json
 from argparse import Namespace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -31,7 +31,7 @@ def test_concurrent_security_check_fails_without_writing_state(tmp_path):
 
 
 def test_status_detects_stopped_worker(tmp_path, capsys):
-    old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     store = SecurityStore(tmp_path)
     store.put("last_run", {"complete": True, "checked_at": old})
     store.close()
@@ -40,7 +40,7 @@ def test_status_detects_stopped_worker(tmp_path, capsys):
 
 
 def test_status_invalidates_repo_after_worker_failure(tmp_path, capsys):
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     store = SecurityStore(tmp_path)
     store.put("scan:example", {"repo_id": "example", "complete": True, "checked_at": now})
     store.put("last_run", {"complete": False, "checked_at": now})

@@ -272,7 +272,7 @@ def _ends_with_newline_or_empty(path: Path) -> bool:
         return file.read(1) == b"\n"
 
 
-def _read_jsonl(path: Path, record_type: type[Record]) -> list[Record]:
+def _read_jsonl(path: Path, record_type: type[Record]) -> list[Record]:  # noqa: UP047
     """Read ``path`` and convert each line to ``record_type``.
 
     An unreadable *last* line can only come from an interrupted append, so

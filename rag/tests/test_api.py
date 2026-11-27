@@ -1,11 +1,12 @@
 import io
 import zipfile
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from bridgewatch_rag import config
-from bridgewatch_rag.main import app
+from bridgewatch_rag import config, retrieval
+from bridgewatch_rag.main import app, get_embedder, get_search_connection
 
 
 @pytest.fixture
@@ -62,11 +63,6 @@ def test_unknown_or_malformed_repo_id_is_404(client):
 
 # POST /search. The database connection and embedder are replaced through
 # FastAPI's dependency overrides, so these tests make no cloud calls.
-
-import psycopg
-
-from bridgewatch_rag import retrieval
-from bridgewatch_rag.main import get_embedder, get_search_connection
 
 SEARCH_ROW = {
     "score": 0.0328, "vector_rank": 1, "keyword_rank": 1, "distance": 0.2,

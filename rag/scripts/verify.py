@@ -4,9 +4,8 @@ import json
 import time
 
 import numpy as np
-from google.cloud import storage
-
 from common import DIMENSIONS, MODEL, PROJECT, REPO, ROOT, TENANT, connect, log
+from google.cloud import storage
 from ingest import chunk_document
 from search import search
 

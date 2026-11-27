@@ -1,7 +1,7 @@
-import json
 import importlib.util
+import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -11,7 +11,7 @@ from bridgewatch_rag import config
 from bridgewatch_rag.main import app
 from bridgewatch_rag.security_reports import read_reports
 
-NOW = datetime(2026, 11, 10, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 10, 12, tzinfo=UTC)
 
 
 def snapshot():

@@ -1,9 +1,8 @@
 import json
 import sys
 
-import pytest
-
 import pipeline
+import pytest
 
 
 def test_failed_child_keeps_its_output_and_exit_code(tmp_path, monkeypatch):

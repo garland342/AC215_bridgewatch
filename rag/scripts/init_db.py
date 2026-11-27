@@ -1,5 +1,4 @@
 import psycopg
-
 from common import ROOT
 
 schema = (ROOT / "rag/sql/schema.sql").read_text(encoding="utf-8")

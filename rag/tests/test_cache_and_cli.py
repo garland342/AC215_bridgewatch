@@ -1,8 +1,7 @@
 import sys
 
-import pytest
-
 import common
+import pytest
 import search
 from ingest import digest, embedding_input
 

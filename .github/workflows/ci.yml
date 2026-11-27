@@ -1,0 +1,138 @@
+# Continuous integration: lint, test (with coverage), and build every service
+# on every push and pull request. Deployment is Milestone 5.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [rag, agent, monitor]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.service }}/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+
+      - name: Lint (ruff)
+        run: uv run ruff check . --output-format github
+
+      # Unit + integration tests. Live cloud tests are skipped (they need --live).
+      # Coverage below 50% (see [tool.coverage.report]) fails the job.
+      - name: Test with coverage
+        run: >
+          uv run pytest
+          --junitxml=reports/junit.xml
+          --cov --cov-report=term --cov-report=xml:reports/coverage.xml
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.service }} coverage"
+            echo '```'
+            uv run coverage report --format=total | sed 's/$/% total/'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ matrix.service }}
+          path: ${{ matrix.service }}/reports/
+
+  dashboard:
+    name: Dashboard (lint, build, e2e)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # Browser tests of the user flows against a mocked API.
+      - name: End-to-end tests (Playwright)
+        run: npm run test:e2e -- --reporter=list,html
+        env:
+          CI: "true"
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: dashboard/playwright-report/
+
+  containers:
+    name: Containers (build + system smoke test)
+    runs-on: ubuntu-latest
+    needs: [python, dashboard]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build all service images
+        run: docker compose -f compose.yaml build rag dashboard monitor
+
+      # The documented single command; no .env or cloud credentials are needed
+      # for the dashboard + API to come up and talk to each other.
+      - name: Start dashboard and API
+        run: docker compose -f compose.yaml up -d --wait --wait-timeout 180 rag dashboard
+
+      - name: System smoke test
+        run: |
+          set -eux
+          curl --fail --silent http://localhost:8000/health
+          page=$(curl --fail --silent http://localhost:8080/)
+          grep -q '<div id="root"' <<< "$page"
+          # Frontend -> nginx proxy -> API, the same path the browser uses.
+          curl --fail --silent http://localhost:8080/api/health
+          # Upload a small repository through the proxy and read its dependencies back.
+          mkdir -p /tmp/demo && printf 'requests==2.31.0\n' > /tmp/demo/requirements.txt
+          (cd /tmp/demo && zip -q demo.zip requirements.txt)
+          repo_id=$(curl --fail --silent -F file=@/tmp/demo/demo.zip http://localhost:8080/api/repos | jq -r .repo_id)
+          curl --fail --silent "http://localhost:8080/api/repos/$repo_id/dependencies" | jq -e '.dependencies[0].name == "requests"'
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml logs rag dashboard
