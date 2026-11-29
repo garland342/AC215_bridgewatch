@@ -1,0 +1,50 @@
+name: BridgeWatch upstream documentation
+description: Refresh verified upstream documentation for packages declared in the checked-out repository.
+inputs:
+  catalog:
+    description: Optional path in the consumer repository to its upstream source mappings
+    default: ''
+  ingest-collection:
+    description: Optional dedicated collection for a runner configured with BridgeWatch database and Google credentials
+    default: ''
+  token:
+    description: GitHub read token for upstream metadata
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        CATALOG: ${{ inputs.catalog }}
+      run: |
+        set -euo pipefail
+        root="$GITHUB_ACTION_PATH/../.."
+        args=()
+        if [[ -n "$CATALOG" ]]; then args+=(--catalog "$GITHUB_WORKSPACE/$CATALOG"); fi
+        PYTHONPATH="$root/rag/src" python "$root/rag/scripts/watch_repo.py" \
+          --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/bridgewatch-docs" "${args[@]}"
+        jq -r '"BridgeWatch refreshed \(.documents) documentation files covering \(.covered_dependencies) of \(.declared_dependencies) declared dependencies."' \
+          "$RUNNER_TEMP/bridgewatch-docs/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+    - uses: astral-sh/setup-uv@v6
+      if: inputs.ingest-collection != ''
+    - shell: bash
+      if: inputs.ingest-collection != ''
+      env:
+        COLLECTION: ${{ inputs.ingest-collection }}
+      run: |
+        set -euo pipefail
+        root="$GITHUB_ACTION_PATH/../.."
+        manifest="$RUNNER_TEMP/bridgewatch-docs/manifest.json"
+        if jq -e 'length > 0' "$manifest" > /dev/null; then
+          SOURCE_COMMIT="$GITHUB_SHA" uv run --project "$root/rag" --locked --no-dev \
+            python "$root/rag/scripts/ingest.py" --manifest "$manifest" --repo-id "$COLLECTION"
+        fi
+    - uses: actions/upload-artifact@v4
+      with:
+        name: bridgewatch-docs
+        path: ${{ runner.temp }}/bridgewatch-docs/
+        overwrite: true

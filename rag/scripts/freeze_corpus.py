@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from bridgewatch_rag.documents import FORMATS, source_format
 from bridgewatch_rag.snapshots import corpus_fingerprint
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,8 +29,9 @@ def freeze_corpus(sources_path: Path, output: Path) -> dict:
         raise FileExistsError(f"{output} already exists; choose a new directory for a corpus refresh")
     frozen = []
     for index, source in enumerate(sources, start=1):
-        if source.get("format", "markdown") != "markdown":
-            raise ValueError("Only Markdown sources are supported")
+        fmt = source_format(source)
+        if fmt not in FORMATS:
+            raise ValueError(f"Unsupported document format: {fmt}")
         if source["source_type"] == "external":
             request = Request(source["source_uri"], headers={"User-Agent": "Bridgewatch-corpus-freeze/0.1"})
             with urlopen(request, timeout=30) as response:
@@ -43,7 +45,7 @@ def freeze_corpus(sources_path: Path, output: Path) -> dict:
         slug = re.sub(r"[^a-z0-9]+", "-", source["title"].lower()).strip("-")
         entry = {
             **source,
-            "snapshot_path": f"{index:02d}-{slug}.md",
+            "snapshot_path": f"{index:02d}-{slug}.{FORMATS[fmt][0]}",
             "sha256": hashlib.sha256(data).hexdigest(),
         }
         frozen.append((entry, data))

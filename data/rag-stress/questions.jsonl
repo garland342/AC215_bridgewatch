@@ -1,0 +1,21 @@
+{"split": "test", "query": "What exception does Requests raise when the server times out?", "evidence": {"requests": ["requests.exceptions.Timeout", "If a request times out"]}}
+{"split": "test", "query": "What frontend technologies does Bridgewatch use?", "evidence": {"architecture": ["React, TypeScript and Vite"]}}
+{"split": "test", "query": "How does the Express example return Hello World for GET /?", "evidence": {"express": ["res.send('Hello World')"]}}
+{"split": "dev", "query": "How should I specify the default for a repeated Click option?", "evidence": {"click": ["default must be a list or tuple"]}}
+{"split": "dev", "query": "How does Axios create a reusable client with a base URL and timeout?", "evidence": {"axios": ["const instance = axios.create", "timeout: 1000"]}}
+{"split": "test", "query": "Which backend endpoint reports the deployed revision and the embedding model?", "evidence": {"backend": ["GET /version", "embedding model"]}}
+{"split": "test", "query": "Which Flask helper builds a URL from a view function?", "evidence": {"flask": ["To build a URL to a specific function"]}}
+{"split": "test", "query": "How can Zod validate input without throwing on failure?", "evidence": {"zod": ["If you don't want Zod to throw errors", "safeParse"]}}
+{"split": "test", "query": "Which exceptions do Requests and HTTPX document for a timeout and a failed HTTP status check respectively?", "evidence": {"requests": ["requests.exceptions.Timeout"], "httpx": ["raise_for_status", "HTTPStatusError"]}}
+{"split": "dev", "query": "Which Pydantic method converts a user model into a dictionary?", "evidence": {"pydantic": ["assert user.model_dump()"]}}
+{"split": "test", "query": "What are the defaults for skip and limit in the FastAPI pagination example?", "evidence": {"fastapi": ["skip=0&limit=10"]}}
+{"split": "test", "query": "How do I override automatic color support detection in Chalk?", "evidence": {"chalk": ["Color support is automatically detected", "level"]}}
+{"split": "test", "query": "Which environment variables does Vite expose to client code?", "evidence": {"vite": ["only variables prefixed with", "are exposed"]}}
+{"split": "test", "query": "Does Prettier enforce printWidth as a hard maximum?", "evidence": {"prettier": ["not the hard upper allowed line length limit"]}}
+{"split": "test", "query": "What caption or alternative text does the Matplotlib simple plot image carry?", "evidence": {"matplotlib": ["About as simple as it gets, folks"]}}
+{"split": "dev", "query": "How do I configure PostgreSQL synchronous standby quorum voting?", "evidence": {}}
+{"split": "dev", "query": "Which Stripe idempotency token prevents duplicate customer creation requests?", "evidence": {}}
+{"split": "test", "query": "Which HTTPX setting controls Apache Kafka partition reassignment?", "evidence": {}}
+{"split": "test", "query": "Which GitHub webhook secret rotation interval does Bridgewatch require?", "evidence": {}}
+{"split": "test", "query": "What are the exact RGB values of the pixels in the Matplotlib simple plot?", "evidence": {}}
+{"split": "test", "query": "How do I export a Pydantic 1.10.15 model to a dictionary with arguments?", "scope": {"provider": "pydantic", "sdk_version": "1.10.15"}, "evidence": {"pydantic-v1": ["Either `.dict()` or `dict(user)`"]}}

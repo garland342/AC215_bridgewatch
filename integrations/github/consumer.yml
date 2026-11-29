@@ -1,0 +1,20 @@
+name: BridgeWatch dependency evidence
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [bridgewatch-upstream-change]
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    paths: ['**/package.json', '**/pyproject.toml', '**/requirements*.txt', '.github/bridgewatch-sources.json']
+concurrency:
+  group: bridgewatch-evidence-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: garland342/ac215_bridgewatch/integrations/github@BRIDGEWATCH_COMMIT_SHA

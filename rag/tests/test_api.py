@@ -174,3 +174,13 @@ def test_search_reports_unavailable_embedding(search_api):
     assert response.status_code == 503
     assert response.json() == {"detail": "query embedding unavailable"}
     assert connection.calls == [] and connection.closed
+
+
+def test_search_exposes_exact_snapshot_package_and_cosine_gate(search_api):
+    client, connection = search_api
+    params = {"package_name": "openai", "ecosystem": "pypi", "sdk_version": "3.34.0", "min_similarity": 0.61}
+    assert client.post("/search", json={"query": "image generation", **params}).status_code == 200
+    sql, = connection.calls
+    assert sql["package"].obj == [{"name": "openai", "ecosystem": "pypi"}]
+    assert sql["sdk_version"] == "3.34.0" and sql["min_similarity"] == 0.61
+    assert client.post("/search", json={"query": "x", "package_name": "openai"}).status_code == 422

@@ -18,7 +18,19 @@ Accepts JSON with `query` (required, 1–2000 characters), optional `provider`,
 `source_type` (`external`, `internal`, or null; default `external`), and `limit`
 (1–20; default 5). Returns `query` and ranked `results` containing passage
 content, source URLs, ranking information and document provenance. Search uses
-Vertex query embeddings and Cloud SQL pgvector, with hybrid ranking by default.
+Vertex query embeddings with Cloud SQL, or BGE embeddings with local pgvector.
+Pass `package_name` and `ecosystem` together for a declared dependency. The
+server checks the document's package metadata. `sdk_version`, `api_version`
+and `commit_sha` are exact filters that can select historical snapshots.
+Without those filters search selects current documents.
+
+`min_similarity` in [-1, 1] applies to each candidate's cosine similarity
+before the final limit. A query with no qualifying candidates returns HTTP 200
+with an empty results array. The API defaults to the server's
+`RETRIEVAL_MIN_SIMILARITY`, which is unset on a fresh installation. Multiple
+qualifying chunks retain distinct ranks, citation URIs and positions. With
+`RETRIEVAL_RERANK=true` the local cross-encoder reorders the candidate pool and
+returns a separate `rerank_score`. This option requires the RAG local extra.
 
 ```bash
 curl -X POST "$SERVICE_URL/search" -H 'Content-Type: application/json' \

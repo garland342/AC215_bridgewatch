@@ -131,7 +131,7 @@ export function usePipeline(repoId: string, topK: number) {
           results[index] = { ...results[index], status: 'running' }
           publish('running')
           try {
-            const passages = await searchDocs(results[index].dependency.query, topK, s)
+            const passages = await searchDocs(results[index].dependency, topK, s)
             results[index] = { ...results[index], status: 'done', passages }
           } catch (err) {
             results[index] = { ...results[index], status: 'error', error: (err as Error).message }

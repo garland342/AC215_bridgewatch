@@ -21,6 +21,12 @@ DEPLOYED_INDEX_ID = os.getenv("DEPLOYED_INDEX_ID", "")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 EMBEDDING_DIMENSIONS = 768
 LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+RERANK_ENABLED = os.getenv("RETRIEVAL_RERANK", "false").lower() == "true"
+RETRIEVAL_MIN_SIMILARITY = None
+if value := os.getenv("RETRIEVAL_MIN_SIMILARITY"):
+    RETRIEVAL_MIN_SIMILARITY = float(value)
+    if not -1 <= RETRIEVAL_MIN_SIMILARITY <= 1:
+        raise ValueError("RETRIEVAL_MIN_SIMILARITY must be between -1 and 1")
 RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid").strip().lower()
 RETRIEVAL_CANDIDATES = _integer_setting("RETRIEVAL_CANDIDATES", 50)
 RETRIEVAL_RRF_K = _integer_setting("RETRIEVAL_RRF_K", 60)

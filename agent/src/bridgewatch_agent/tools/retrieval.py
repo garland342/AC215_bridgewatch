@@ -46,7 +46,9 @@ def create_retrieval_tools(
     http = client or httpx.Client(timeout=SEARCH_TIMEOUT_SECONDS)
     search_url = f"{rag_url.rstrip('/')}/search"
 
-    def search_documentation(query: str, provider: str = "", max_results: int = DEFAULT_RESULTS) -> dict[str, Any]:
+    def search_documentation(query: str, provider: str = "", max_results: int = DEFAULT_RESULTS,
+                             sdk_version: str = "", api_version: str = "", package_name: str = "",
+                             ecosystem: str = "", source_type: str = "external") -> dict[str, Any]:
         """Search upstream API and SDK documentation, changelogs and release notes.
 
         Use this for evidence about what an upstream API or SDK does or how it
@@ -61,6 +63,12 @@ def create_retrieval_tools(
         Put the provider in the provider argument, not in the query; quotes
         and search operators (such as provider:openai) are not needed.
 
+        For a package investigation supply its normalized package_name and ecosystem (pypi or npm).
+        Request sdk_version or api_version for an exact archived snapshot; omit them for current docs.
+        Use source_type="internal" to search the configured internal reference documents.
+        Retrieve each version or subquestion separately when both are needed. Cite every passage
+        needed for a conclusion and flag missing evidence when the returned text is insufficient.
+
         Each result has the passage text (beginning with its section path,
         for example "Section: Changelog > 3.34.0 > Features") and citation
         fields: title, source_uri (pinned to a commit for monitored sources),
@@ -74,7 +82,11 @@ def create_retrieval_tools(
             return _error("query must not be empty")
         if not 1 <= max_results <= MAX_RESULTS:
             return _error(f"max_results must be between 1 and {MAX_RESULTS}")
-        body: dict[str, Any] = {"query": query, "limit": max_results, "source_type": "external"}
+        body: dict[str, Any] = {"query": query, "limit": max_results, "source_type": source_type}
+        for key, value in (("sdk_version", sdk_version), ("api_version", api_version),
+                           ("package_name", package_name), ("ecosystem", ecosystem)):
+            if value.strip():
+                body[key] = value.strip()
         if provider.strip():
             body["provider"] = provider.strip()
 

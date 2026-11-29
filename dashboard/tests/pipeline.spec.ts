@@ -26,7 +26,7 @@ for (const mode of ['Auto', 'Iterative']) {
     })
     await page.route('**/api/search', (route) => {
       calls.push('retrieve')
-      expect(route.request().postDataJSON()).toEqual({ query: 'demo breaking changes 1.0 to 1.1', limit: 5 })
+      expect(route.request().postDataJSON()).toEqual({ query: 'demo breaking changes 1.0 to 1.1', package_name: 'demo', ecosystem: 'pypi', limit: 5 })
       return route.fulfill({ json: { results: [{ rank: 1, score: 1, title: 'Demo changelog', provider: null,
         source_uri: 'https://example.org/changelog', sdk_version: '1.1', content: 'Compatible release.' }] } })
     })

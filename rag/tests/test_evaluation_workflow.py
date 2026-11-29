@@ -78,6 +78,9 @@ def test_collection_changes_when_ingestion_code_changes(dataset, tmp_path, monke
     data, params = dataset
     script = tmp_path / "repo/rag/scripts/ingest.py"
     script.parent.mkdir(parents=True)
+    normalizer = tmp_path / "repo/rag/src/bridgewatch_rag/documents.py"
+    normalizer.parent.mkdir(parents=True)
+    normalizer.write_text("first normalizer")
     script.write_text("first chunker implementation")
     monkeypatch.setattr(run_evaluation, "ROOT", tmp_path / "repo")
     before = run_evaluation.load_plan(data, params)

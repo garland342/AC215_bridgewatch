@@ -1,0 +1,75 @@
+{
+  "checked_at": "2026-11-29T02:54:15.937555+00:00",
+  "runs": [
+    {
+      "repository": "OpenAI decisions sample",
+      "refreshes": [
+        {
+          "seconds": 5.357,
+          "declared": 1,
+          "covered": 1,
+          "sources": [
+            {
+              "source_uri": "https://raw.githubusercontent.com/openai/openai-python/f2b2399c8615bcc667660b5a014b8f34792e37c5/CHANGELOG.md",
+              "commit_sha": "f2b2399c8615bcc667660b5a014b8f34792e37c5",
+              "sha256": "35ee7824f95ae9988a3c208038b302143220304d0d2c27c593d8e33e97bbb443"
+            }
+          ]
+        },
+        {
+          "seconds": 1.517,
+          "declared": 1,
+          "covered": 1,
+          "sources": [
+            {
+              "source_uri": "https://raw.githubusercontent.com/openai/openai-python/f2b2399c8615bcc667660b5a014b8f34792e37c5/CHANGELOG.md",
+              "commit_sha": "f2b2399c8615bcc667660b5a014b8f34792e37c5",
+              "sha256": "35ee7824f95ae9988a3c208038b302143220304d0d2c27c593d8e33e97bbb443"
+            }
+          ]
+        }
+      ],
+      "identical_snapshots": true
+    },
+    {
+      "repository": "BridgeWatch project",
+      "refreshes": [
+        {
+          "seconds": 2.418,
+          "declared": 36,
+          "covered": 2,
+          "sources": [
+            {
+              "source_uri": "https://raw.githubusercontent.com/openai/openai-python/f2b2399c8615bcc667660b5a014b8f34792e37c5/CHANGELOG.md",
+              "commit_sha": "f2b2399c8615bcc667660b5a014b8f34792e37c5",
+              "sha256": "35ee7824f95ae9988a3c208038b302143220304d0d2c27c593d8e33e97bbb443"
+            },
+            {
+              "source_uri": "https://raw.githubusercontent.com/encode/httpx/c894c553dbbc6ecc25843d9ea8159a1e826f01d3/CHANGELOG.md",
+              "commit_sha": "c894c553dbbc6ecc25843d9ea8159a1e826f01d3",
+              "sha256": "57a6010928be5dc3a4b18a51a1c9a9c01ae6aafd4db3a1c57a9ba8dbde2cdd5d"
+            }
+          ]
+        },
+        {
+          "seconds": 1.93,
+          "declared": 36,
+          "covered": 2,
+          "sources": [
+            {
+              "source_uri": "https://raw.githubusercontent.com/openai/openai-python/f2b2399c8615bcc667660b5a014b8f34792e37c5/CHANGELOG.md",
+              "commit_sha": "f2b2399c8615bcc667660b5a014b8f34792e37c5",
+              "sha256": "35ee7824f95ae9988a3c208038b302143220304d0d2c27c593d8e33e97bbb443"
+            },
+            {
+              "source_uri": "https://raw.githubusercontent.com/encode/httpx/c894c553dbbc6ecc25843d9ea8159a1e826f01d3/CHANGELOG.md",
+              "commit_sha": "c894c553dbbc6ecc25843d9ea8159a1e826f01d3",
+              "sha256": "57a6010928be5dc3a4b18a51a1c9a9c01ae6aafd4db3a1c57a9ba8dbde2cdd5d"
+            }
+          ]
+        }
+      ],
+      "identical_snapshots": true
+    }
+  ]
+}

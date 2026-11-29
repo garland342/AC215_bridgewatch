@@ -25,7 +25,7 @@ RECOMMENDATION = {
             "affected_call_sites": [{"location": "app/images.py:12", "note": "passes size"}],
             "suggested_changes": [{"file": "app/images.py", "change": "rename size"}],
             "rationale": "One call site uses the renamed parameter.",
-            "evidence": ["https://github.com/openai/openai-python/blob/abc/CHANGELOG.md"],
+            "evidence": ["https://x/CHANGELOG.md"],
         }
     ],
 }
@@ -128,3 +128,15 @@ def test_analyze_rejects_unknown_repository_and_empty_input(repos):
     assert client.post("/analyze", json={"repo_id": "../etc", "dependencies": [DEPENDENCY]}).status_code == 404
     assert client.post("/analyze", json={"repo_id": "c" * 32, "dependencies": [DEPENDENCY]}).status_code == 404
     assert client.post("/analyze", json={"repo_id": REPO_ID, "dependencies": []}).status_code == 422
+
+
+def test_unknown_citation_requires_more_evidence(repos):
+    async def stream(task, workspace):
+        yield {"type": "final", "text": REPORT.replace("https://x/CHANGELOG.md", "https://unknown/citation")}
+
+    events = read_events(client_with(stream).post("/analyze", json={"repo_id": REPO_ID, "dependencies": [DEPENDENCY]}))
+    final = events[-1]
+    assert final["recommendation"]["overall"] == "insufficient_evidence"
+    item, = final["recommendation"]["dependencies"]
+    assert item["decision"] == "insufficient_evidence" and item["suggested_changes"] == []
+    assert "renamed" not in final["report"]

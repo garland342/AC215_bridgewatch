@@ -15,6 +15,18 @@ retrieval through an authenticated API; automatic repair is future work.
 | Call the backend | [API reference](docs/internal/backend-api.md) |
 | Review measured results, screenshots, and submission evidence | [Milestone 3 evidence](docs/evidence/milestone3/README.md) |
 
+## Milestone 4 RAG demo
+
+Start the dashboard, seeded local pgvector database and CPU retrieval API with one command. On first use the containers download the public embedding and reranking models. No GCP account or `.env` is needed for retrieval.
+
+```bash
+docker compose -f compose.demo.yaml up --build -d dashboard
+```
+
+Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The local API exposes its [OpenAPI documentation](http://localhost:8000/docs). The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. The credentialed stack below supports the Gemini analysis step.
+
+See the [Milestone 4 design and handoff](docs/milestone4.md), [retrieval stress benchmark](data/rag-stress/README.md), and [GitHub integration](integrations/github/README.md).
+
 ## Quick start
 
 Install Docker Desktop for the local app. Copy `.env.example` to `.env` if you

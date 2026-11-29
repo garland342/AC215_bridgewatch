@@ -1,0 +1,42 @@
+[
+  {
+    "title": "OpenAI Python release v3.36.1",
+    "source_type": "external",
+    "source_uri": "https://github.com/openai/openai-python/releases/tag/v3.36.1",
+    "format": "markdown",
+    "provider": "openai",
+    "document_key": "openai/openai-python:release:v3.36.1",
+    "commit_sha": "49e6757e464ce03b6f47c89740feaa75870ba168",
+    "committed_at": "2026-10-22T03:26:43Z",
+    "sdk_version": "3.36.1",
+    "snapshot_path": "openai-v3.36.1.md",
+    "sha256": "6e60db2b8519bea003d758eb8d08820c182b045d36d99addf6472ebbf231a3b1",
+    "packages": [
+      {
+        "name": "openai",
+        "ecosystem": "pypi"
+      }
+    ],
+    "release_api": "https://api.github.com/repos/openai/openai-python/releases/tags/v3.36.1"
+  },
+  {
+    "title": "OpenAI Python release v3.49.0",
+    "source_type": "external",
+    "source_uri": "https://github.com/openai/openai-python/releases/tag/v3.49.0",
+    "format": "markdown",
+    "provider": "openai",
+    "document_key": "openai/openai-python:release:v3.49.0",
+    "commit_sha": "3d573c04ef9ceafcba682ae5a98b3971a062a777",
+    "committed_at": "2026-11-10T06:41:12Z",
+    "sdk_version": "3.49.0",
+    "snapshot_path": "openai-v3.49.0.md",
+    "sha256": "ecb37f3ab866b5aac94683a8d32fda63d224c8890c2dc5b861942628dff133fb",
+    "packages": [
+      {
+        "name": "openai",
+        "ecosystem": "pypi"
+      }
+    ],
+    "release_api": "https://api.github.com/repos/openai/openai-python/releases/tags/v3.49.0"
+  }
+]

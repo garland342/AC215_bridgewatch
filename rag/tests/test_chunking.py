@@ -54,9 +54,12 @@ def test_oversized_prose_list_is_bounded():
         assert sum(f"- Change number {i}: a useful update." in body.splitlines() for _, body in chunks) == 1
 
 
-def test_huge_code_line_is_rejected_instead_of_changing_code():
-    with pytest.raises(ValueError, match="code line exceeds"):
-        list(chunk_document("# Example\n\n```python\n" + "print('x');" * 2000 + "\n```"))
+def test_minified_code_line_remains_reconstructible_from_ordered_chunks():
+    line = "print('x');" * 2000
+    chunks = [body for _, body in chunk_document("# Example\n\n```python\n" + line + "\n```") if "```python" in body]
+    parts = [body.split("```python\n", 1)[1].removesuffix("\n```") for body in chunks]
+    assert "".join(parts) == line
+    assert all(len(tokenizer().encode(body)) <= 700 for body in chunks)
 
 
 def test_large_unclosed_fence_fails_clearly():

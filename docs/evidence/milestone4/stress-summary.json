@@ -1,0 +1,1085 @@
+{
+  "started_at": "2026-11-29T02:46:29.090221+00:00",
+  "fastembed": "0.9.1",
+  "code_sha256": "d1f51ac540a7a3d02b2e31a0e25994aae8e89379836eebf719d84cf2341c0703",
+  "model": "BAAI/bge-base-en-v1.5",
+  "model_files": {
+    "model_optimized.onnx": "4e556722bc4f65716c544c8a931f1e90fb3f866e5741fd93a96f051d673339c7",
+    "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+  },
+  "query_embedding_seconds": 5.482018792070448,
+  "query_vectors": 404,
+  "dataset_sha256": {
+    "upstreams.json": "bbeeba8f1650f4cdcd503d51339d791efd4e1c3fbba0bd834fa0f3c8acf8289c",
+    "additional.json": "bbe352cdd2377cad2442e7115e148ecc28fae2bfd12b3b557358ee678fff3a51",
+    "questions.jsonl": "100e92869b1e2700d6f20a5213ad95d85ee54726bbae7ee9da7992d19e07ad0b",
+    "distractors.json": "1f77c7f1e7f659ae208decc823ae5dc594ced215157eaedaffc7c6a0b9e5d488"
+  },
+  "reranker": "Xenova/ms-marco-MiniLM-L-6-v2",
+  "postgres_version": 180006,
+  "pgvector": "0.8.7",
+  "stages": [
+    {
+      "packages": 1,
+      "documents": 2,
+      "chunks": 14,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        }
+      ],
+      "reranked": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 1.0,
+        "mrr": 0.6666666666666666,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.33919022483751177
+      },
+      "explicit_package": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 1.0,
+        "mrr": 0.6666666666666666,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.001975324936211109
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 1.0,
+        "mrr": 0.6666666666666666,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0010317337699234485
+      },
+      "cutoff": null,
+      "baseline": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 1.0,
+        "mrr": 0.6666666666666666,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0010317337699234485
+      },
+      "gated": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 1.0,
+        "mrr": 0.6666666666666666,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0006784833036363125
+      }
+    },
+    {
+      "packages": 4,
+      "documents": 6,
+      "chunks": 146,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 0,
+          "sql_p95_ms": 0.6610830314457417
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.12262491509318352
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 1,
+          "sql_p95_ms": 0.12537511065602303
+        }
+      ],
+      "reranked": {
+        "query_count": 7,
+        "answerable_count": 4,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.75,
+        "hit_at_5": 1.0,
+        "mrr": 0.8125,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.4287326369833733
+      },
+      "explicit_package": {
+        "query_count": 7,
+        "answerable_count": 4,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.25,
+        "hit_at_5": 0.75,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.75,
+        "evidence_recall_at_5": 0.75,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0017623989177601679
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0016649666242301465
+      },
+      "cutoff": 0.65,
+      "baseline": {
+        "query_count": 7,
+        "answerable_count": 4,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.75,
+        "mrr": 0.625,
+        "complete_evidence_at_5": 0.75,
+        "evidence_recall_at_5": 0.75,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0014684047949101245
+      },
+      "gated": {
+        "query_count": 7,
+        "answerable_count": 4,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 1,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.75,
+        "mrr": 0.625,
+        "complete_evidence_at_5": 0.75,
+        "evidence_recall_at_5": 0.75,
+        "false_accept_rate": 0.3333333333333333,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.007973362824746541
+      }
+    },
+    {
+      "packages": 8,
+      "documents": 12,
+      "chunks": 383,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 0,
+          "sql_p95_ms": 0.1421659253537655
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.1377919688820839
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 1,
+          "sql_p95_ms": 0.1431661657989025
+        },
+        {
+          "repository": "pallets/flask",
+          "declared": 8,
+          "with_passages": 1,
+          "sql_p95_ms": 0.34525012597441673
+        },
+        {
+          "repository": "colinhacks/zod",
+          "declared": 35,
+          "with_passages": 0,
+          "sql_p95_ms": 0.13645784929394722
+        },
+        {
+          "repository": "encode/httpx",
+          "declared": 13,
+          "with_passages": 1,
+          "sql_p95_ms": 0.3086659125983715
+        },
+        {
+          "repository": "pydantic/pydantic",
+          "declared": 5,
+          "with_passages": 0,
+          "sql_p95_ms": 0.13479217886924744
+        }
+      ],
+      "reranked": {
+        "query_count": 11,
+        "answerable_count": 8,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.625,
+        "hit_at_5": 1.0,
+        "mrr": 0.7333333333333333,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.37406097716567194
+      },
+      "explicit_package": {
+        "query_count": 11,
+        "answerable_count": 8,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.375,
+        "hit_at_5": 0.625,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.625,
+        "evidence_recall_at_5": 0.625,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0015787121585824273
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0021847082301974297
+      },
+      "cutoff": 0.7,
+      "baseline": {
+        "query_count": 11,
+        "answerable_count": 8,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.625,
+        "mrr": 0.5625,
+        "complete_evidence_at_5": 0.625,
+        "evidence_recall_at_5": 0.625,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.00205991290171038
+      },
+      "gated": {
+        "query_count": 11,
+        "answerable_count": 8,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 0,
+        "hit_at_1": 0.375,
+        "hit_at_5": 0.375,
+        "mrr": 0.375,
+        "complete_evidence_at_5": 0.375,
+        "evidence_recall_at_5": 0.375,
+        "false_accept_rate": 0,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.008712064305489714
+      }
+    },
+    {
+      "packages": 12,
+      "documents": 18,
+      "chunks": 456,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 0,
+          "sql_p95_ms": 0.19979197531938553
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.1683342270553112
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 2,
+          "sql_p95_ms": 0.1665828749537468
+        },
+        {
+          "repository": "pallets/flask",
+          "declared": 8,
+          "with_passages": 1,
+          "sql_p95_ms": 0.5290000699460506
+        },
+        {
+          "repository": "colinhacks/zod",
+          "declared": 35,
+          "with_passages": 1,
+          "sql_p95_ms": 0.14754105359315872
+        },
+        {
+          "repository": "encode/httpx",
+          "declared": 13,
+          "with_passages": 1,
+          "sql_p95_ms": 0.33458275720477104
+        },
+        {
+          "repository": "pydantic/pydantic",
+          "declared": 5,
+          "with_passages": 0,
+          "sql_p95_ms": 0.13812538236379623
+        },
+        {
+          "repository": "fastapi/fastapi",
+          "declared": 15,
+          "with_passages": 2,
+          "sql_p95_ms": 0.6101671606302261
+        },
+        {
+          "repository": "chalk/chalk",
+          "declared": 10,
+          "with_passages": 0,
+          "sql_p95_ms": 0.132750254124403
+        },
+        {
+          "repository": "vitejs/vite",
+          "declared": 66,
+          "with_passages": 0,
+          "sql_p95_ms": 0.15279091894626617
+        },
+        {
+          "repository": "prettier/prettier",
+          "declared": 120,
+          "with_passages": 2,
+          "sql_p95_ms": 0.14033308252692223
+        }
+      ],
+      "reranked": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.7692307692307693,
+        "hit_at_5": 1.0,
+        "mrr": 0.8358974358974359,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.40952509630005807
+      },
+      "explicit_package": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5384615384615384,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0018149191164411604
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0026094749569892882
+      },
+      "cutoff": 0.7,
+      "baseline": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6538461538461539,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.002329880226170644
+      },
+      "gated": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 0,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6153846153846154,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6153846153846154,
+        "evidence_recall_at_5": 0.6153846153846154,
+        "false_accept_rate": 0,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.011348815256496891
+      }
+    },
+    {
+      "packages": 32,
+      "documents": 38,
+      "chunks": 530,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 0,
+          "sql_p95_ms": 0.28083380311727524
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.14695804566144943
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 2,
+          "sql_p95_ms": 0.13741711154580116
+        },
+        {
+          "repository": "pallets/flask",
+          "declared": 8,
+          "with_passages": 1,
+          "sql_p95_ms": 0.40574977174401283
+        },
+        {
+          "repository": "colinhacks/zod",
+          "declared": 35,
+          "with_passages": 3,
+          "sql_p95_ms": 0.21279184147715569
+        },
+        {
+          "repository": "encode/httpx",
+          "declared": 13,
+          "with_passages": 1,
+          "sql_p95_ms": 0.3169579431414604
+        },
+        {
+          "repository": "pydantic/pydantic",
+          "declared": 5,
+          "with_passages": 0,
+          "sql_p95_ms": 0.0893748365342617
+        },
+        {
+          "repository": "fastapi/fastapi",
+          "declared": 15,
+          "with_passages": 2,
+          "sql_p95_ms": 0.6559169851243496
+        },
+        {
+          "repository": "chalk/chalk",
+          "declared": 10,
+          "with_passages": 0,
+          "sql_p95_ms": 0.15012500807642937
+        },
+        {
+          "repository": "vitejs/vite",
+          "declared": 66,
+          "with_passages": 1,
+          "sql_p95_ms": 0.09562540799379349
+        },
+        {
+          "repository": "prettier/prettier",
+          "declared": 120,
+          "with_passages": 22,
+          "sql_p95_ms": 0.1976657658815384
+        }
+      ],
+      "reranked": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.7692307692307693,
+        "hit_at_5": 1.0,
+        "mrr": 0.8358974358974359,
+        "complete_evidence_at_5": 1.0,
+        "evidence_recall_at_5": 1.0,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.4310158437292557
+      },
+      "explicit_package": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5384615384615384,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0023736978182569146
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.003493683133274317
+      },
+      "cutoff": 0.7,
+      "baseline": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6538461538461539,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0033991068485192955
+      },
+      "gated": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 0,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6153846153846154,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6153846153846154,
+        "evidence_recall_at_5": 0.6153846153846154,
+        "false_accept_rate": 0,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.009901109297061339
+      }
+    },
+    {
+      "packages": 64,
+      "documents": 70,
+      "chunks": 1130,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 1,
+          "sql_p95_ms": 0.4009590484201908
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.1617087982594967
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 4,
+          "sql_p95_ms": 0.37850020453333855
+        },
+        {
+          "repository": "pallets/flask",
+          "declared": 8,
+          "with_passages": 1,
+          "sql_p95_ms": 0.37225009873509407
+        },
+        {
+          "repository": "colinhacks/zod",
+          "declared": 35,
+          "with_passages": 6,
+          "sql_p95_ms": 0.4719998687505722
+        },
+        {
+          "repository": "encode/httpx",
+          "declared": 13,
+          "with_passages": 1,
+          "sql_p95_ms": 0.32237544655799866
+        },
+        {
+          "repository": "pydantic/pydantic",
+          "declared": 5,
+          "with_passages": 0,
+          "sql_p95_ms": 0.08674990385770798
+        },
+        {
+          "repository": "fastapi/fastapi",
+          "declared": 15,
+          "with_passages": 2,
+          "sql_p95_ms": 0.5459999665617943
+        },
+        {
+          "repository": "chalk/chalk",
+          "declared": 10,
+          "with_passages": 2,
+          "sql_p95_ms": 0.6564590148627758
+        },
+        {
+          "repository": "vitejs/vite",
+          "declared": 66,
+          "with_passages": 2,
+          "sql_p95_ms": 0.16258331015706062
+        },
+        {
+          "repository": "prettier/prettier",
+          "declared": 120,
+          "with_passages": 54,
+          "sql_p95_ms": 0.4987497813999653
+        }
+      ],
+      "reranked": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6923076923076923,
+        "hit_at_5": 0.9230769230769231,
+        "mrr": 0.7589743589743589,
+        "complete_evidence_at_5": 0.9230769230769231,
+        "evidence_recall_at_5": 0.9230769230769231,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.49826005470822565
+      },
+      "explicit_package": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5384615384615384,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.006005520757753402
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.009404633194208145
+      },
+      "cutoff": 0.7,
+      "baseline": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6538461538461539,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.0082587969081942
+      },
+      "gated": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 0,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6153846153846154,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6153846153846154,
+        "evidence_recall_at_5": 0.6153846153846154,
+        "false_accept_rate": 0,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.01782028388697654
+      }
+    },
+    {
+      "packages": 100,
+      "documents": 106,
+      "chunks": 1613,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 1,
+          "sql_p95_ms": 0.2387911081314087
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.1500421203672886
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 5,
+          "sql_p95_ms": 0.3139167092740536
+        },
+        {
+          "repository": "pallets/flask",
+          "declared": 8,
+          "with_passages": 1,
+          "sql_p95_ms": 0.3526248037815094
+        },
+        {
+          "repository": "colinhacks/zod",
+          "declared": 35,
+          "with_passages": 7,
+          "sql_p95_ms": 0.3675832413136959
+        },
+        {
+          "repository": "encode/httpx",
+          "declared": 13,
+          "with_passages": 1,
+          "sql_p95_ms": 0.41354214772582054
+        },
+        {
+          "repository": "pydantic/pydantic",
+          "declared": 5,
+          "with_passages": 0,
+          "sql_p95_ms": 0.15537487342953682
+        },
+        {
+          "repository": "fastapi/fastapi",
+          "declared": 15,
+          "with_passages": 2,
+          "sql_p95_ms": 0.5135000683367252
+        },
+        {
+          "repository": "chalk/chalk",
+          "declared": 10,
+          "with_passages": 2,
+          "sql_p95_ms": 0.59104198589921
+        },
+        {
+          "repository": "vitejs/vite",
+          "declared": 66,
+          "with_passages": 5,
+          "sql_p95_ms": 0.1821252517402172
+        },
+        {
+          "repository": "prettier/prettier",
+          "declared": 120,
+          "with_passages": 90,
+          "sql_p95_ms": 0.5128751508891582
+        }
+      ],
+      "reranked": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.9230769230769231,
+        "mrr": 0.7205128205128205,
+        "complete_evidence_at_5": 0.9230769230769231,
+        "evidence_recall_at_5": 0.9230769230769231,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.41167292470345274
+      },
+      "explicit_package": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5384615384615384,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.008298151078633964
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.020663775131106378
+      },
+      "cutoff": 0.7,
+      "baseline": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6538461538461539,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.016391085897339508
+      },
+      "gated": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 0,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6153846153846154,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6153846153846154,
+        "evidence_recall_at_5": 0.6153846153846154,
+        "false_accept_rate": 0,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.022923192766029388
+      }
+    },
+    {
+      "packages": 129,
+      "documents": 135,
+      "chunks": 2015,
+      "repositories": [
+        {
+          "repository": "psf/requests",
+          "declared": 0,
+          "with_passages": 0,
+          "sql_p95_ms": null
+        },
+        {
+          "repository": "expressjs/express",
+          "declared": 47,
+          "with_passages": 1,
+          "sql_p95_ms": 0.5739172920584679
+        },
+        {
+          "repository": "pallets/click",
+          "declared": 16,
+          "with_passages": 0,
+          "sql_p95_ms": 0.35949982702732086
+        },
+        {
+          "repository": "axios/axios",
+          "declared": 60,
+          "with_passages": 7,
+          "sql_p95_ms": 0.5363747477531433
+        },
+        {
+          "repository": "pallets/flask",
+          "declared": 8,
+          "with_passages": 1,
+          "sql_p95_ms": 0.633500050753355
+        },
+        {
+          "repository": "colinhacks/zod",
+          "declared": 35,
+          "with_passages": 8,
+          "sql_p95_ms": 0.6033326499164104
+        },
+        {
+          "repository": "encode/httpx",
+          "declared": 13,
+          "with_passages": 1,
+          "sql_p95_ms": 0.4497920162975788
+        },
+        {
+          "repository": "pydantic/pydantic",
+          "declared": 5,
+          "with_passages": 0,
+          "sql_p95_ms": 0.454791821539402
+        },
+        {
+          "repository": "fastapi/fastapi",
+          "declared": 15,
+          "with_passages": 2,
+          "sql_p95_ms": 0.7207500748336315
+        },
+        {
+          "repository": "chalk/chalk",
+          "declared": 10,
+          "with_passages": 2,
+          "sql_p95_ms": 0.9682504460215569
+        },
+        {
+          "repository": "vitejs/vite",
+          "declared": 66,
+          "with_passages": 8,
+          "sql_p95_ms": 0.4864172078669071
+        },
+        {
+          "repository": "prettier/prettier",
+          "declared": 120,
+          "with_passages": 119,
+          "sql_p95_ms": 0.7742913439869881
+        }
+      ],
+      "reranked": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.9230769230769231,
+        "mrr": 0.7205128205128205,
+        "complete_evidence_at_5": 0.9230769230769231,
+        "evidence_recall_at_5": 0.9230769230769231,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.47109464564709924
+      },
+      "explicit_package": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5384615384615384,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.016114606842165813
+      },
+      "fixed_cohort": {
+        "query_count": 5,
+        "answerable_count": 2,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.5,
+        "hit_at_5": 0.5,
+        "mrr": 0.5,
+        "complete_evidence_at_5": 0.5,
+        "evidence_recall_at_5": 0.5,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.03049190789461136
+      },
+      "cutoff": 0.7,
+      "baseline": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 3,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6923076923076923,
+        "mrr": 0.6538461538461539,
+        "complete_evidence_at_5": 0.6923076923076923,
+        "evidence_recall_at_5": 0.6923076923076923,
+        "false_accept_rate": 1,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.02513289320631884
+      },
+      "gated": {
+        "query_count": 16,
+        "answerable_count": 13,
+        "unanswerable_count": 3,
+        "unanswerable_results_returned": 0,
+        "hit_at_1": 0.6153846153846154,
+        "hit_at_5": 0.6153846153846154,
+        "mrr": 0.6153846153846154,
+        "complete_evidence_at_5": 0.6153846153846154,
+        "evidence_recall_at_5": 0.6153846153846154,
+        "false_accept_rate": 0,
+        "answerable_coverage": 1,
+        "retrieval_seconds_mean": 0.03906464061583392
+      }
+    }
+  ]
+}

@@ -60,7 +60,7 @@ class DependencyEvidence(BaseModel):
     documents: list[Passage] = Field(default_factory=list)
 
 
-Decision = Literal["update", "keep"]
+Decision = Literal["update", "keep", "insufficient_evidence"]
 
 
 class CallSite(BaseModel):
@@ -102,12 +102,12 @@ class Recommendation(BaseModel):
 
 OUTPUT_SHAPE = """```json
 {
-  "overall": "update" or "keep",
+  "overall": "update", "keep" or "insufficient_evidence",
   "summary": "one or two sentences: what to do with the repository and why",
   "dependencies": [
     {
       "name": "package name",
-      "decision": "update" or "keep",
+      "decision": "update", "keep" or "insufficient_evidence",
       "current_version": "version the repository uses",
       "target_version": "version to move to (the latest, or the newest safe one)",
       "confidence": "high", "medium" or "low",
@@ -162,12 +162,12 @@ def build_analysis_message(dependencies: list[DependencyEvidence]) -> str:
         "Steps:",
         "1. Confirm the versions in use from the repository's dependency files.",
         "2. Read the passages. Where they do not cover the whole range between the version in use"
-        " and the latest, call search_documentation with the provider and version numbers.",
+        " and the latest, call search_documentation with package_name and ecosystem, querying each relevant version separately. Cite each source.",
         "3. For each breaking change, use search_code for the repository's uses of the affected"
         " names and read the code around each match.",
         "4. Decide: \"update\" when the repository should move to the new version (list the code"
         " changes it needs, or none if no call site is affected); \"keep\" when updating is not"
-        " worth it or not yet safe. Say so when the evidence is too thin to be confident.",
+        " worth it or not yet safe. Choose insufficient_evidence if a required change, version or citation is missing.",
         "5. You have read-only tools: do not claim to have edited files or run tests.",
         "",
         "Write a short report in Markdown, then end with exactly one JSON block in this shape,",

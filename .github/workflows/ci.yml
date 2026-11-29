@@ -112,7 +112,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build all service images
-        run: docker compose -f compose.yaml build rag dashboard monitor
+        run: docker compose -f compose.yaml build rag dashboard monitor agent-api
 
       # The documented single command; no .env or cloud credentials are needed
       # for the dashboard + API to come up and talk to each other.
@@ -136,3 +136,43 @@ jobs:
       - name: Show logs on failure
         if: failure()
         run: docker compose -f compose.yaml logs rag dashboard
+
+  search-database:
+    name: Retrieval SQL and snapshot versions
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: psql -v ON_ERROR_STOP=1 -f rag/sql/schema.sql
+      - run: uv run --project rag --locked pytest --live rag/tests/test_database.py
+
+  local-rag-browser:
+    name: Real dashboard-to-RAG search
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker compose -f compose.demo.yaml up -d --build --wait --wait-timeout 600 dashboard
+      - working-directory: dashboard
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test tests/live-rag.spec.ts --project desktop
+        env:
+          BRIDGEWATCH_DEMO_URL: http://127.0.0.1:8080
+      - if: failure()
+        run: docker compose -f compose.demo.yaml logs --no-color

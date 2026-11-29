@@ -1,0 +1,1055 @@
+[
+  {
+    "name": "@angular/compiler",
+    "ecosystem": "npm",
+    "ref": "19.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@angular/compiler@19.0.1/README.md",
+      "sha256": "099b5854f6c4cebc479a22c1867895c5b888e40259d97a07ff955074ed4ace74"
+    }
+  },
+  {
+    "name": "@babel/code-frame",
+    "ecosystem": "npm",
+    "ref": "7.26.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@babel/code-frame@7.26.2/README.md",
+      "sha256": "c8695ddb503d13b5a671b01f855c8badef445b250105c2d84e7fff502db59c27"
+    }
+  },
+  {
+    "name": "@babel/generator",
+    "ecosystem": "npm",
+    "ref": "7.26.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@babel/generator@7.26.2/README.md",
+      "sha256": "f74b61cf836f8eeb1e63e23fc550257d77d2b6a19da179ab5a2884aaf90d33d6"
+    }
+  },
+  {
+    "name": "@babel/parser",
+    "ecosystem": "npm",
+    "ref": "7.26.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@babel/parser@7.26.2/README.md",
+      "sha256": "73c03df678cff2141c7f1949cf171a6b44257f4159ff0783dd61ecee9b1f6e54"
+    }
+  },
+  {
+    "name": "@babel/types",
+    "ecosystem": "npm",
+    "ref": "7.26.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@babel/types@7.26.0/README.md",
+      "sha256": "6bcc4f75267bf106320136bf9c8d60b2bf53a9f230a8c3ce8962c4717b2f0d77"
+    }
+  },
+  {
+    "name": "@eslint/js",
+    "ecosystem": "npm",
+    "ref": "9.15.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@eslint/js@9.15.0/README.md",
+      "sha256": "191766a3226f06fee281ab00fbec0ddc307a7ccb9de056cb266de3a1b0ca6393"
+    }
+  },
+  {
+    "name": "@prettier/is-es5-identifier-name",
+    "ecosystem": "npm",
+    "ref": "0.2.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@prettier/is-es5-identifier-name@0.2.0/readme.md",
+      "sha256": "a6e5b758b4ba1eb3c98306b18e0b9184e7c23007082039aa997cda241b620dfd"
+    }
+  },
+  {
+    "name": "@prettier/parse-srcset",
+    "ecosystem": "npm",
+    "ref": "3.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@prettier/parse-srcset@3.1.0/readme.md",
+      "sha256": "23400c56083985fac5a3f84a945a75f454369fd19223a8ae94b3ed581f01cd69"
+    }
+  },
+  {
+    "name": "@stylistic/eslint-plugin-js",
+    "ecosystem": "npm",
+    "ref": "2.11.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@stylistic/eslint-plugin-js@2.11.0/README.md",
+      "sha256": "b67e9843a6c64ce864e9a429780ce64a430607352f5134436cc98fbc7161191d"
+    }
+  },
+  {
+    "name": "@types/eslint__js",
+    "ecosystem": "npm",
+    "ref": "8.42.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@types/eslint__js@8.42.3/README.md",
+      "sha256": "51507c184127933ede410b21eeadfaa85b6a139e6cb4e8cc4973a0e77659bc53"
+    }
+  },
+  {
+    "name": "@types/estree",
+    "ecosystem": "npm",
+    "ref": "1.0.6",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@types/estree@1.0.6/README.md",
+      "sha256": "1592170909e6a6f4ae3d30e3d9ea17065c58cb0242e789dc468b55498b6b1317"
+    }
+  },
+  {
+    "name": "@types/file-entry-cache",
+    "ecosystem": "npm",
+    "ref": "5.0.4",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@types/file-entry-cache@5.0.4/README.md",
+      "sha256": "28dab61bf2d808a7f4b9ea813b4fa4dccb94f687002c5dfd6b2d7a6293aca911"
+    }
+  },
+  {
+    "name": "@typescript-eslint/eslint-plugin",
+    "ecosystem": "npm",
+    "ref": "8.16.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@typescript-eslint/eslint-plugin@8.16.0/README.md",
+      "sha256": "e70d6d9355a81f306a953cb7b8d2b6593d16b2f1fb3c2fc9fd9dc1aa9da0ec53"
+    }
+  },
+  {
+    "name": "@typescript-eslint/typescript-estree",
+    "ecosystem": "npm",
+    "ref": "8.16.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@typescript-eslint/typescript-estree@8.16.0/README.md",
+      "sha256": "ef12060684b379c8900b64825849eaaac60d91730988203a7a7ac928fcc9b7e4"
+    }
+  },
+  {
+    "name": "@typescript-eslint/visitor-keys",
+    "ecosystem": "npm",
+    "ref": "8.16.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/@typescript-eslint/visitor-keys@8.16.0/README.md",
+      "sha256": "5bffc46c11f10f1b95d189f7bf8af041eb0dde459f1c3950f5b600dd5551b89f"
+    }
+  },
+  {
+    "name": "acorn",
+    "ecosystem": "npm",
+    "ref": "8.14.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/acorn@8.14.0/README.md",
+      "sha256": "dfbb7699d8b6c7fe0175c59a7e060486c0167625279c178eddac860d479c6450"
+    }
+  },
+  {
+    "name": "acorn-jsx",
+    "ecosystem": "npm",
+    "ref": "5.3.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/acorn-jsx@5.3.2/README.md",
+      "sha256": "719df4045e9d259909523bbca9885a6029a1f1bb244133095341c8c293c39346"
+    }
+  },
+  {
+    "name": "angular-estree-parser",
+    "ecosystem": "npm",
+    "ref": "10.2.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/angular-estree-parser@10.2.0/README.md",
+      "sha256": "c0a2f754905a3caddc177d45f56f82aa6b3daac96ea2de4813941b7ecb50be1a"
+    }
+  },
+  {
+    "name": "angular-html-parser",
+    "ecosystem": "npm",
+    "ref": "8.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/angular-html-parser@8.0.1/README.md",
+      "sha256": "16350b0dabf0818e127dfc3ab1af6ddf5f2bc68534dd20202e4d6a421cf1208f"
+    }
+  },
+  {
+    "name": "benchmark",
+    "ecosystem": "npm",
+    "ref": "2.1.4",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/benchmark@2.1.4/README.md",
+      "sha256": "3017aa3e0399adfd78f4507ecb91b3bd4153f09b9795517e2d97b0e210f830c5"
+    }
+  },
+  {
+    "name": "browserslist",
+    "ecosystem": "npm",
+    "ref": "4.24.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/browserslist@4.24.2/README.md",
+      "sha256": "8d501894a504ddeae884f1d7a1b1814663a2c795acb49523f2259d4857e9d54a"
+    }
+  },
+  {
+    "name": "browserslist-to-esbuild",
+    "ecosystem": "npm",
+    "ref": "2.1.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/browserslist-to-esbuild@2.1.1/README.md",
+      "sha256": "25d01143fdf0e994160643070cb0b5d074b7f58467d98a0f3753b981e4b626a0"
+    }
+  },
+  {
+    "name": "c8",
+    "ecosystem": "npm",
+    "ref": "10.1.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/c8@10.1.2/README.md",
+      "sha256": "f68369e278239f89c99c7b765e6b9606d63a955e2aa86b5c9344cf78faf2fa14"
+    }
+  },
+  {
+    "name": "camelcase",
+    "ecosystem": "npm",
+    "ref": "8.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/camelcase@8.0.0/readme.md",
+      "sha256": "20c11b774e4aefe5ed3dce928b17fc352d04c5a292c3774510f4f6e9efa0cdab"
+    }
+  },
+  {
+    "name": "ci-info",
+    "ecosystem": "npm",
+    "ref": "4.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/ci-info@4.1.0/README.md",
+      "sha256": "28f5ef0561aa23c41685059db1605ed02f5a14dbdc89694d87afac90299bde54"
+    }
+  },
+  {
+    "name": "cjk-regex",
+    "ecosystem": "npm",
+    "ref": "3.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/cjk-regex@3.1.0/README.md",
+      "sha256": "96420efb57a8356fb7d4ca86910de4fd34b72311c3436a100aa622f6bebe214a"
+    }
+  },
+  {
+    "name": "collapse-white-space",
+    "ecosystem": "npm",
+    "ref": "1.0.6",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/collapse-white-space@1.0.6/readme.md",
+      "sha256": "9cd89f721bf334d831821eb9ee23ec2fb3b07c12fbfd7e33ffb3538c67d028ad"
+    }
+  },
+  {
+    "name": "cross-env",
+    "ecosystem": "npm",
+    "ref": "7.0.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/cross-env@7.0.3/README.md",
+      "sha256": "b7b309b08001809ccd48d7b011e25196cb8b4c974c984d0c0d9cc0d7309e8b1a"
+    }
+  },
+  {
+    "name": "cspell",
+    "ecosystem": "npm",
+    "ref": "8.16.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/cspell@8.16.0/README.md",
+      "sha256": "df19130e9b7de8182c1ef7c83873f0d2b86f3b7f5c72c45e928b3e0b6929ba1c"
+    }
+  },
+  {
+    "name": "css-units-list",
+    "ecosystem": "npm",
+    "ref": "2.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/css-units-list@2.1.0/readme.md",
+      "sha256": "f2ec46b7006e2c20673c91fba8e9122920c3a854f40e8ba2814ca71f581e087a"
+    }
+  },
+  {
+    "name": "dashify",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/dashify@2.0.0/README.md",
+      "sha256": "6800236409bcba01d460bd935a417f96cca8bd1f46959bce1df28053d161bc42"
+    }
+  },
+  {
+    "name": "diff",
+    "ecosystem": "npm",
+    "ref": "7.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/diff@7.0.0/README.md",
+      "sha256": "258318abad1aba7cf147e7e7b88d69340468ad3bfd50a4120e81eff41d52a463"
+    }
+  },
+  {
+    "name": "editorconfig",
+    "ecosystem": "npm",
+    "ref": "0.15.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/editorconfig@0.15.3/README.md",
+      "sha256": "136253ac6668ebd1c6ce10fb673b18ed67ae413d0dfceed569c923c9ece259f7"
+    }
+  },
+  {
+    "name": "emoji-regex",
+    "ecosystem": "npm",
+    "ref": "10.4.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/emoji-regex@10.4.0/README.md",
+      "sha256": "f8ca51b375b32e0a25a0ca078d9da4265a867e0c7abcdd64a04112d24116282e"
+    }
+  },
+  {
+    "name": "enquirer",
+    "ecosystem": "npm",
+    "ref": "2.4.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/enquirer@2.4.1/README.md",
+      "sha256": "62d2fe8ced2d4677fe9bd7a03153d0ee4c25ba974bd3da0ab5ddb02e2259833c"
+    }
+  },
+  {
+    "name": "esbuild",
+    "ecosystem": "npm",
+    "ref": "0.24.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/esbuild@0.24.0/README.md",
+      "sha256": "6d481cd60ec3c679e5e395f547ab4221147f35642894f6b95a8df38fd25c87bd"
+    }
+  },
+  {
+    "name": "esbuild-plugins-node-modules-polyfill",
+    "ecosystem": "npm",
+    "ref": "1.6.8",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/esbuild-plugins-node-modules-polyfill@1.6.8/README.md",
+      "sha256": "bbffdc20e32bb86ea99c4f31cc40214919273d24b92894e052d56e9b95e6dba1"
+    }
+  },
+  {
+    "name": "esbuild-visualizer",
+    "ecosystem": "npm",
+    "ref": "0.6.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/esbuild-visualizer@0.6.0/README.md",
+      "sha256": "5d2e0d260d37a0168ab6df808881c8d88216c76d2e7e8372db447e0b37fa44dc"
+    }
+  },
+  {
+    "name": "escape-string-regexp",
+    "ecosystem": "npm",
+    "ref": "5.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/escape-string-regexp@5.0.0/readme.md",
+      "sha256": "13a378a8248929bdf17721418c0eb08c5542b46d881f632c309af0d04ef90c9f"
+    }
+  },
+  {
+    "name": "eslint",
+    "ecosystem": "npm",
+    "ref": "9.15.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint@9.15.0/README.md",
+      "sha256": "b0a687087adceba96cee01236724fd297a2ef57b85d9624d6308a696a71e6253"
+    }
+  },
+  {
+    "name": "eslint-config-prettier",
+    "ecosystem": "npm",
+    "ref": "9.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-config-prettier@9.1.0/README.md",
+      "sha256": "2c30b497b3991248856ecf7e8167e3c318cd4e94073b1fc5eb4db68662990870"
+    }
+  },
+  {
+    "name": "eslint-formatter-friendly",
+    "ecosystem": "npm",
+    "ref": "7.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-formatter-friendly@7.0.0/README.md",
+      "sha256": "64e6aff5b043781cc91d3668f6eb5034084ca088c7e2820a1d500fdf55e7edbc"
+    }
+  },
+  {
+    "name": "eslint-plugin-compat",
+    "ecosystem": "npm",
+    "ref": "6.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-compat@6.0.1/README.md",
+      "sha256": "eca9b220e9a10eb32c14a15c394cb177ea7b60cc5bb7a3db914be256defb94e5"
+    }
+  },
+  {
+    "name": "eslint-plugin-jest",
+    "ecosystem": "npm",
+    "ref": "28.9.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-jest@28.9.0/README.md",
+      "sha256": "3f5ed4fcfca8968aea788fcdee5ad620ee8214589263f433e9c91fe9972f35de"
+    }
+  },
+  {
+    "name": "eslint-plugin-n",
+    "ecosystem": "npm",
+    "ref": "17.14.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-n@17.14.0/README.md",
+      "sha256": "dcaa647252449d28d098f66c1b4e5efa8a8afbd2d070c16fdb02730bc8e2a1c4"
+    }
+  },
+  {
+    "name": "eslint-plugin-react",
+    "ecosystem": "npm",
+    "ref": "7.37.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-react@7.37.2/README.md",
+      "sha256": "bc575cb881c31d81506628696c4836bd30dd91c1ca8ca7ec82363852b9dc0193"
+    }
+  },
+  {
+    "name": "eslint-plugin-regexp",
+    "ecosystem": "npm",
+    "ref": "2.7.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-regexp@2.7.0/README.md",
+      "sha256": "3e3166517067760db9491b61c899d7115f878a8b7f4e2d12bcac180e3d3fbefb"
+    }
+  },
+  {
+    "name": "eslint-plugin-simple-import-sort",
+    "ecosystem": "npm",
+    "ref": "12.1.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-simple-import-sort@12.1.1/README.md",
+      "sha256": "989e25cdcff5eb4e044f22d4eb778b11978df8b3266698e648a32a45745859fb"
+    }
+  },
+  {
+    "name": "eslint-plugin-unicorn",
+    "ecosystem": "npm",
+    "ref": "56.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/eslint-plugin-unicorn@56.0.1/readme.md",
+      "sha256": "762d75e851f2e2d89695d6affd3272942b1c6d67e948f5d0a018df2675f895ec"
+    }
+  },
+  {
+    "name": "esm-utils",
+    "ecosystem": "npm",
+    "ref": "4.3.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/esm-utils@4.3.0/readme.md",
+      "sha256": "5ce7a92046532cee929e743af7e8bb414260285274613a1232ff7ba489baa650"
+    }
+  },
+  {
+    "name": "espree",
+    "ecosystem": "npm",
+    "ref": "10.3.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/espree@10.3.0/README.md",
+      "sha256": "365f13dc91e7f6d7888746094f435785fec4a8ad35236e4d33b2ebab24acfb5e"
+    }
+  },
+  {
+    "name": "execa",
+    "ecosystem": "npm",
+    "ref": "7.2.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/execa@7.2.0/readme.md",
+      "sha256": "6910817038f720480d599882352806df2250d4303fb33ec4b4fccc9dfb6aaaef"
+    }
+  },
+  {
+    "name": "fast-glob",
+    "ecosystem": "npm",
+    "ref": "3.3.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/fast-glob@3.3.2/README.md",
+      "sha256": "fab713839e78d6bfab60590ed0954adb48c14d05c479cf70dc0e3d7219b414cc"
+    }
+  },
+  {
+    "name": "fast-json-stable-stringify",
+    "ecosystem": "npm",
+    "ref": "2.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/fast-json-stable-stringify@2.1.0/README.md",
+      "sha256": "6f9ef416a3605e2a65ddacf76d820fc4d18664117bbd49ffba4bbfc999f74f11"
+    }
+  },
+  {
+    "name": "file-entry-cache",
+    "ecosystem": "npm",
+    "ref": "9.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/file-entry-cache@9.1.0/README.md",
+      "sha256": "8f0837cefbabfb09cc9b42a81142b185dc5551e44208dbcae0ce63942af2e6f0"
+    }
+  },
+  {
+    "name": "find-cache-dir",
+    "ecosystem": "npm",
+    "ref": "5.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/find-cache-dir@5.0.0/readme.md",
+      "sha256": "0aa10cd7ee9feab6cd3e2cf0c4ce6d248d2bebced7b1e6b8e4c19a3b42320f67"
+    }
+  },
+  {
+    "name": "flow-parser",
+    "ecosystem": "npm",
+    "ref": "0.255.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/flow-parser@0.255.0/README.md",
+      "sha256": "9e0b68ae87571922605d29348e831cd7a66b58701635286296bd1ebacfc61090"
+    }
+  },
+  {
+    "name": "get-east-asian-width",
+    "ecosystem": "npm",
+    "ref": "1.3.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/get-east-asian-width@1.3.0/readme.md",
+      "sha256": "19ad661125fa483affa9165ea77924f1dcbc6b4da821cb028abe695d628124a5"
+    }
+  },
+  {
+    "name": "get-stdin",
+    "ecosystem": "npm",
+    "ref": "9.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/get-stdin@9.0.0/readme.md",
+      "sha256": "156d2be4941b11e45ac79df56f4bf4aa51abc5102e06b2dc9c143029e6298908"
+    }
+  },
+  {
+    "name": "globals",
+    "ecosystem": "npm",
+    "ref": "15.12.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/globals@15.12.0/readme.md",
+      "sha256": "eeecacdebd1f2cdda3488a5d4ec5dedb7ae5b555ff826c3c674206f65f442be5"
+    }
+  },
+  {
+    "name": "graphql",
+    "ecosystem": "npm",
+    "ref": "16.9.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/graphql@16.9.0/README.md",
+      "sha256": "3cf6c062b2970e95c0b9c29463547cd4e113c327f62947056bda67a5d8eaeedc"
+    }
+  },
+  {
+    "name": "hermes-parser",
+    "ecosystem": "npm",
+    "ref": "0.25.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/hermes-parser@0.25.1/README.md",
+      "sha256": "277f3f3def28b6753d5781d76f0e9efaba5f12e9f5335297a6fa9c377e80a74d"
+    }
+  },
+  {
+    "name": "html-element-attributes",
+    "ecosystem": "npm",
+    "ref": "3.4.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/html-element-attributes@3.4.0/readme.md",
+      "sha256": "e2380b92359a2d392c958aca174d104654d85811dc55ccf6dbc77521f622cb83"
+    }
+  },
+  {
+    "name": "html-tag-names",
+    "ecosystem": "npm",
+    "ref": "2.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/html-tag-names@2.1.0/readme.md",
+      "sha256": "8fa85ebd85ff4c28f9d2488ac1f270a7c3e9063f75184c4b36458e525716b2e1"
+    }
+  },
+  {
+    "name": "html-ua-styles",
+    "ecosystem": "npm",
+    "ref": "0.0.8",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/html-ua-styles@0.0.8/readme.md",
+      "sha256": "f4609c2776e12b9ee5af55e6508894e60766b383fff0fe9460aea26c38dcc9c9"
+    }
+  },
+  {
+    "name": "ignore",
+    "ecosystem": "npm",
+    "ref": "6.0.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/ignore@6.0.2/README.md",
+      "sha256": "2deb493c03d8ab0e0c3059b521bed9a79eb56e21e46e63818770dd7ee7f2fb2f"
+    }
+  },
+  {
+    "name": "import-meta-resolve",
+    "ecosystem": "npm",
+    "ref": "4.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/import-meta-resolve@4.1.0/readme.md",
+      "sha256": "326c9c636840e38299183ed529a1312c327cec9c6a4567599a15ba49eb0d158a"
+    }
+  },
+  {
+    "name": "iterate-directory-up",
+    "ecosystem": "npm",
+    "ref": "1.1.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/iterate-directory-up@1.1.1/readme.md",
+      "sha256": "25fd6c2bfad3a66d89cd29a78b3994b1079fba6b3cfd6a0bab37d4d2e334f46e"
+    }
+  },
+  {
+    "name": "jest",
+    "ecosystem": "npm",
+    "ref": "30.0.0-alpha.6",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/jest@30.0.0-alpha.6/README.md",
+      "sha256": "bb2c4c73c4979d69ac2aa0a5661d43e377ae6dab4b406c2e1e57de6929ec2d19"
+    }
+  },
+  {
+    "name": "jest-docblock",
+    "ecosystem": "npm",
+    "ref": "30.0.0-alpha.6",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/jest-docblock@30.0.0-alpha.6/README.md",
+      "sha256": "440a8a387df627ebfd7fb18592a02f164206b30bce2386b66e43be4761e87c26"
+    }
+  },
+  {
+    "name": "jest-light-runner",
+    "ecosystem": "npm",
+    "ref": "0.6.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/jest-light-runner@0.6.0/README.md",
+      "sha256": "5bcd5a6d293487d39729ed3395a113288b0dd3c12fb5a474eb90081718ff68f5"
+    }
+  },
+  {
+    "name": "jest-snapshot-serializer-ansi",
+    "ecosystem": "npm",
+    "ref": "2.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/jest-snapshot-serializer-ansi@2.1.0/README.md",
+      "sha256": "145f83c30d6871bcf20a3e60a292ab9d29b3a3d3cf26cb7962b2cc81f887f6cf"
+    }
+  },
+  {
+    "name": "jest-snapshot-serializer-raw",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/jest-snapshot-serializer-raw@2.0.0/README.md",
+      "sha256": "3ed5a2c528cdf8660be6d082a14faa9059a595a5ac2a5faf8e89b6aea8dfda9e"
+    }
+  },
+  {
+    "name": "jest-watch-typeahead",
+    "ecosystem": "npm",
+    "ref": "2.2.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/jest-watch-typeahead@2.2.2/README.md",
+      "sha256": "d05e81e4307c1b2cbea95cff261ca95d44d14d96dba59bc9d27746e79366e210"
+    }
+  },
+  {
+    "name": "js-yaml",
+    "ecosystem": "npm",
+    "ref": "4.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/README.md",
+      "sha256": "b5f32b37635c46e4203fa7e031bb002ef1f434c6873a4abdac24ee9b070b3ac7"
+    }
+  },
+  {
+    "name": "json5",
+    "ecosystem": "npm",
+    "ref": "2.2.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/json5@2.2.3/README.md",
+      "sha256": "93c950af1dea94ecafb6bd78457e36582048e0380dba3861e94033a59eb0e2c2"
+    }
+  },
+  {
+    "name": "knip",
+    "ecosystem": "npm",
+    "ref": "5.37.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/knip@5.37.2/README.md",
+      "sha256": "865638817faa9642689d1fa91ddbf7910ad204da6cc6f6e9aaf09e670b4b6fbc"
+    }
+  },
+  {
+    "name": "leven",
+    "ecosystem": "npm",
+    "ref": "4.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/leven@4.0.0/readme.md",
+      "sha256": "f768a92709a3af4f118f099006fadaa131c34573088ab4ef39521b2eba6e4768"
+    }
+  },
+  {
+    "name": "lines-and-columns",
+    "ecosystem": "npm",
+    "ref": "2.0.4",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/lines-and-columns@2.0.4/README.md",
+      "sha256": "a118652076c1fb9d685906406af7db4dd6ff695f0b5b3b96bf310546862e8c58"
+    }
+  },
+  {
+    "name": "linguist-languages",
+    "ecosystem": "npm",
+    "ref": "7.27.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/linguist-languages@7.27.0/README.md",
+      "sha256": "94553b6c09c71449e6dc75034849e212eafeacd2888793ec7131fb916a70a254"
+    }
+  },
+  {
+    "name": "magic-string",
+    "ecosystem": "npm",
+    "ref": "0.30.13",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/magic-string@0.30.13/README.md",
+      "sha256": "d290127b295d024b46d02a806db7afe63b438d78d9b44a3fd56c1813bbc91a10"
+    }
+  },
+  {
+    "name": "meriyah",
+    "ecosystem": "npm",
+    "ref": "6.0.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/meriyah@6.0.3/README.md",
+      "sha256": "698a32855d3c45e017579c33dcbf443dfb0b3333d1399ee0e19d3dabfa477f93"
+    }
+  },
+  {
+    "name": "micromatch",
+    "ecosystem": "npm",
+    "ref": "4.0.8",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/micromatch@4.0.8/README.md",
+      "sha256": "d687a4b9ff64755f2a6e2f735cbcc804570a60a72fce20ed24f49a6b8915692f"
+    }
+  },
+  {
+    "name": "minimist",
+    "ecosystem": "npm",
+    "ref": "1.2.8",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/minimist@1.2.8/README.md",
+      "sha256": "a56e078a4586bb86dd00ffad4347bc2b027c7dcbd445f7f681b57fb7fd1583fb"
+    }
+  },
+  {
+    "name": "n-readlines",
+    "ecosystem": "npm",
+    "ref": "1.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/n-readlines@1.0.1/README.md",
+      "sha256": "d52a588bdcf8296af0d6806abe8fd43fc33d5bc0248fed95b0c1cd00d6eefc2b"
+    }
+  },
+  {
+    "name": "npm-run-all2",
+    "ecosystem": "npm",
+    "ref": "7.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/npm-run-all2@7.0.1/README.md",
+      "sha256": "f18635ee1711ebcc80f53cb0e15e9ee71fe31380c76c4ebc1493280c5a2e0a36"
+    }
+  },
+  {
+    "name": "outdent",
+    "ecosystem": "npm",
+    "ref": "0.8.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/outdent@0.8.0/README.md",
+      "sha256": "af5c108065eaacd783b2623371534fa15c2c22b0cba1f4b2a446c519d27aeb23"
+    }
+  },
+  {
+    "name": "parse-json",
+    "ecosystem": "npm",
+    "ref": "8.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/parse-json@8.1.0/readme.md",
+      "sha256": "2dab6550f0022547e1b111b6d18247f0c290514854e7f9b5b773141e93f4fe1e"
+    }
+  },
+  {
+    "name": "please-upgrade-node",
+    "ecosystem": "npm",
+    "ref": "3.2.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/please-upgrade-node@3.2.0/README.md",
+      "sha256": "55fb17422bb08591f80d97bcc0beaa6d677b4cfd7d8c04c560b0413652659047"
+    }
+  },
+  {
+    "name": "postcss",
+    "ecosystem": "npm",
+    "ref": "8.4.49",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/postcss@8.4.49/README.md",
+      "sha256": "40196ff15fd1974838813cfa38490fd6299321b7ec7e74af62556b4f3cd8bcd2"
+    }
+  },
+  {
+    "name": "postcss-less",
+    "ecosystem": "npm",
+    "ref": "6.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/postcss-less@6.0.0/README.md",
+      "sha256": "97faaa9c52665aa500a1c26991aa76b8b6b521bbc6858f280e0e03c772f4a52c"
+    }
+  },
+  {
+    "name": "postcss-media-query-parser",
+    "ecosystem": "npm",
+    "ref": "0.2.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/postcss-media-query-parser@0.2.3/README.md",
+      "sha256": "916f19f24b2962793663887122af91932bcfbc41d9a9e9848fa58f7bd84258e4"
+    }
+  },
+  {
+    "name": "postcss-scss",
+    "ecosystem": "npm",
+    "ref": "4.0.9",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/postcss-scss@4.0.9/README.md",
+      "sha256": "5111e41f420eb63866932bb3a38abc6cc50a5344c7afd5109398fc7c932d17b8"
+    }
+  },
+  {
+    "name": "postcss-selector-parser",
+    "ecosystem": "npm",
+    "ref": "2.2.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/postcss-selector-parser@2.2.3/README.md",
+      "sha256": "937f9e085a01029f8905bbc949e1589eca13801e02c032175e2f7c48b9bc0978"
+    }
+  },
+  {
+    "name": "postcss-values-parser",
+    "ecosystem": "npm",
+    "ref": "2.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/postcss-values-parser@2.0.1/README.md",
+      "sha256": "edde5073cd15f1457b2cf2f90530c953934d173f3aa54243137309dfdfcea1c6"
+    }
+  },
+  {
+    "name": "pretty-bytes",
+    "ecosystem": "npm",
+    "ref": "6.1.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/pretty-bytes@6.1.1/readme.md",
+      "sha256": "ef7d913b4f40cac619ec375c040b2ae718b2fb2b3af463afd9f8b1876d5cb9f9"
+    }
+  },
+  {
+    "name": "regexp-util",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/regexp-util@2.0.0/README.md",
+      "sha256": "1d1966d3cd4ed423e8ca6fdcc631b59e3c23db3975f1fe13ff33da4ebdaa38f9"
+    }
+  },
+  {
+    "name": "remark-footnotes",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/remark-footnotes@2.0.0/readme.md",
+      "sha256": "85a693d71fc8c357bdc022e36087703a1ebd7ad4780aa6d1d089128378666413"
+    }
+  },
+  {
+    "name": "remark-math",
+    "ecosystem": "npm",
+    "ref": "3.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/remark-math@3.0.1/readme.md",
+      "sha256": "2054cc52f4a318f2f51034f3e0f1e0d1d42d12bce014c426dbfe452269a4dfde"
+    }
+  },
+  {
+    "name": "remark-parse",
+    "ecosystem": "npm",
+    "ref": "8.0.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/remark-parse@8.0.3/readme.md",
+      "sha256": "08c614e0ad252fff7e4d99c4c93b0f2b3a30a93a4435ff008ece3405fd17111b"
+    }
+  },
+  {
+    "name": "rollup-plugin-license",
+    "ecosystem": "npm",
+    "ref": "3.5.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/rollup-plugin-license@3.5.3/README.md",
+      "sha256": "ee3d30d3f8a054c10b6e0ff2dd8b86a51cd7c777f9f919d9b05295402d98d939"
+    }
+  },
+  {
+    "name": "sdbm",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/sdbm@2.0.0/readme.md",
+      "sha256": "b81ee5bd76d4678c11a2bf0e0196171d989d126e0e772b3702399b414eaebdfc"
+    }
+  },
+  {
+    "name": "semver",
+    "ecosystem": "npm",
+    "ref": "7.6.3",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/semver@7.6.3/README.md",
+      "sha256": "6045246f9f1f04c93268cd20e204ec28c984d8c0e0a8675b300a22aa1ae11782"
+    }
+  },
+  {
+    "name": "serialize-javascript",
+    "ecosystem": "npm",
+    "ref": "6.0.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/serialize-javascript@6.0.2/README.md",
+      "sha256": "fe1e66432bf12d9505d2edfb871f7eda51bf6a7b8835eaeb80c6fbcec9dd645c"
+    }
+  },
+  {
+    "name": "smol-toml",
+    "ecosystem": "npm",
+    "ref": "1.3.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/smol-toml@1.3.1/README.md",
+      "sha256": "98776aee59711c0914a5fb339cdb4d5a9b6f3d5f7d98b320e46dd0b8e4d57065"
+    }
+  },
+  {
+    "name": "snapshot-diff",
+    "ecosystem": "npm",
+    "ref": "0.10.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/snapshot-diff@0.10.0/README.md",
+      "sha256": "78ac0eea1280ac290f52b17a5b7d8cd69c5f7c1380d225cdb065b840c50afe15"
+    }
+  },
+  {
+    "name": "strip-ansi",
+    "ecosystem": "npm",
+    "ref": "7.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/strip-ansi@7.1.0/readme.md",
+      "sha256": "29aa6cde24d573b04c3929b86d2c0674615abd7ac471122ce78c5849f19f547a"
+    }
+  },
+  {
+    "name": "tempy",
+    "ecosystem": "npm",
+    "ref": "3.1.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/tempy@3.1.0/readme.md",
+      "sha256": "efff016c242873652ba876a1f2ab46e47158d8ee7ee780d5c91aba54427eecfb"
+    }
+  },
+  {
+    "name": "to-fast-properties",
+    "ecosystem": "npm",
+    "ref": "4.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/to-fast-properties@4.0.0/readme.md",
+      "sha256": "371d6a681149647197dd7e83e44573e99e8a6a9107621826604f727942e3938f"
+    }
+  },
+  {
+    "name": "ts-expect",
+    "ecosystem": "npm",
+    "ref": "1.3.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/ts-expect@1.3.0/README.md",
+      "sha256": "72789f835b428958fb1eac64ac8881a1df91f158f187e928bfbe47c16df96284"
+    }
+  },
+  {
+    "name": "typescript",
+    "ecosystem": "npm",
+    "ref": "5.7.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/typescript@5.7.2/README.md",
+      "sha256": "eafaefffc7d0c3c6a58893504561d6f68973ff080960a5b13e764418e45be663"
+    }
+  },
+  {
+    "name": "unicode-regex",
+    "ecosystem": "npm",
+    "ref": "4.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/unicode-regex@4.0.0/README.md",
+      "sha256": "ae28fb8852c6a34c0202b19300f03a1e5a11e2bf1d966b139f7be15475ea5502"
+    }
+  },
+  {
+    "name": "unified",
+    "ecosystem": "npm",
+    "ref": "9.2.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/unified@9.2.2/readme.md",
+      "sha256": "f67b56d0c92353050e0457d64e59d1af5c6120a6139450fedc3def31b891dc87"
+    }
+  },
+  {
+    "name": "url-or-path",
+    "ecosystem": "npm",
+    "ref": "2.3.2",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/url-or-path@2.3.2/readme.md",
+      "sha256": "9d37833dfe43c4f9e05d6ff4c273e952e58ac763699996294cd00a9fd47590ef"
+    }
+  },
+  {
+    "name": "vnopts",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/vnopts@2.0.0/README.md",
+      "sha256": "fcf51f747ff041c1e6146d018c8534b312a18d6a2efa7bc6a5f5d3ae0e454593"
+    }
+  },
+  {
+    "name": "wcwidth.js",
+    "ecosystem": "npm",
+    "ref": "2.0.0",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/wcwidth.js@2.0.0/README.md",
+      "sha256": "908d69c7f651b1840fef7fdae609b93d50f07ae4b988672c3c31c9723c499436"
+    }
+  },
+  {
+    "name": "yaml-unist-parser",
+    "ecosystem": "npm",
+    "ref": "2.0.1",
+    "document": {
+      "source_uri": "https://cdn.jsdelivr.net/npm/yaml-unist-parser@2.0.1/README.md",
+      "sha256": "54a60f5bbe23c8c3f1619642bcac9b8ff2318ad6def972f181c377cc0ffdd783"
+    }
+  }
+]
