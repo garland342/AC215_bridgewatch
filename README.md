@@ -23,7 +23,7 @@ Start the dashboard, seeded local pgvector database and CPU retrieval API with o
 docker compose -f compose.demo.yaml up --build -d dashboard
 ```
 
-Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The local API exposes its [OpenAPI documentation](http://localhost:8000/docs). The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. The credentialed stack below supports the Gemini analysis step.
+Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The local API exposes its [OpenAPI documentation](http://localhost:8000/docs). The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. Select **Analyze** to run the local Qwen model on the release passages and read-only repository matches. Compose downloads its weights on first startup. The credentialed stack below uses Gemini.
 
 See the [Milestone 4 design and handoff](docs/milestone4.md), [retrieval stress benchmark](data/rag-stress/README.md), and [GitHub integration](integrations/github/README.md).
 

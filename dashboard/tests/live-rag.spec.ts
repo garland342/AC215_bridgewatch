@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 
 test('a local upload retrieves indexed release notes through the dashboard', async ({ page }) => {
   test.skip(!process.env.BRIDGEWATCH_DEMO_URL, 'Requires the seeded local RAG stack')
+  test.setTimeout(300_000)
   await page.goto('/#/repositories')
   await page.getByRole('radio', { name: 'Iterative', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles(resolve('../examples/ex-repo.zip'))
@@ -18,4 +19,10 @@ test('a local upload retrieves indexed release notes through the dashboard', asy
   }
   await page.locator('.queries summary').filter({ hasText: 'openai' }).click()
   await expect(page.locator('.passages a').first()).toHaveAttribute('href', results[0].source_uri)
+  const analysis = page.waitForResponse(r => r.url().endsWith('/agent/analyze') && r.status() === 200)
+  await page.getByRole('button', { name: 'Analyze', exact: true }).click()
+  const events = (await (await analysis).text()).trim().split('\n').map(line => JSON.parse(line))
+  expect(events[0].model).toBe('qwen2.5:0.5b')
+  expect(events.at(-1)?.recommendation?.dependencies[0]?.name).toBe('openai')
+  await expect(page.locator('.recommendation .summary')).toBeVisible()
 })
