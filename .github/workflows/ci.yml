@@ -276,7 +276,9 @@ jobs:
 
   deploy-gke:
     name: Deploy validated main revision to GKE
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Runs only once GKE is configured (see docs/kubernetes.md); until then it
+    # is skipped rather than failing at the authentication step.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GKE_CLUSTER != ''
     needs: [python, dashboard, containers, search-database, local-rag-browser, kubernetes]
     runs-on: ubuntu-latest
     environment: production

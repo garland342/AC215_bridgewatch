@@ -65,6 +65,54 @@ sequenceDiagram
 | Monitoring | `monitor/` polls registered upstreams and tracks changes. `integrations/github/` runs a repository-specific refresh. Its artifact contains byte hashes, commit pins and uncovered dependencies. |
 | Agent | `agent/` owns Gemini calls, read-only repository inspection, follow-up searches and a structured update, keep or insufficient-evidence verdict. Citation checks can detect a missing or unseen source. Whether a cited passage entails the claim still needs human evaluation. |
 
+## Technical architecture
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React 19, TypeScript 6, Vite 8; served in production by nginx 1.27, which also proxies `/api` to the RAG API and `/agent` to the agent API |
+| APIs | Python 3.12, FastAPI, Pydantic, Uvicorn; httpx for service-to-service calls; NDJSON streaming for agent progress |
+| Storage | PostgreSQL 16 with pgvector (vectors, `tsvector` keyword indexes, versioned document metadata); Google Cloud Storage for raw upstream snapshots; a Docker volume for uploaded repositories |
+| Models | Gemini through Vertex AI with the Agent Development Kit (agent, default `gemini-3.5-flash`); `gemini-embedding-001` embeddings in the cloud; for the credential-free demo, BGE (`bge-base-en-v1.5`) embeddings, the MS MARCO MiniLM cross-encoder and Qwen 2.5 through Ollama |
+| Data and experiments | DVC with a GCS remote and DVCLive for versioned evaluation data and tracked runs; Kubeflow Pipelines on Vertex AI for the managed evaluation workflow |
+| Upstream monitoring | A Python collector using the GitHub REST API with conditional requests, an append-only event log and a JSON Schema change event contract |
+| Packaging and deployment | uv lockfiles per service; Docker and Docker Compose locally; Cloud Build, Artifact Registry and Cloud Run (authenticated RAG API); Kubernetes manifests validated on kind in CI |
+| Quality | pytest, pytest-cov, ruff, Playwright, oxlint and `tsc`, run by GitHub Actions (see the [testing guide](TESTING.md)) |
+
+Design patterns used across the services:
+
+| Pattern | Where | Why |
+| --- | --- | --- |
+| Tool factories with closures | `agent/src/bridgewatch_agent/tools/` | The repository root and service URLs are bound by our code, so the model only supplies arguments such as a relative path or a query. |
+| Dependency injection | FastAPI `Depends` in `rag/src/bridgewatch_rag/main.py` and `agent/src/bridgewatch_agent/server.py` | Database connections and embedders are opened and closed per request, and tests replace them with fakes through `dependency_overrides`. |
+| Contract-first interfaces | `contracts/change_event.v1.schema.json`, the API models | Producer and consumer validate the same schema and examples; drift tests fail if code and schema diverge. |
+| Append-only log with an idempotent ledger | `monitor/` events, `monitor/scripts/run-pipeline.sh` | Detected changes are never edited; a failed ingestion is retried next hour without duplicating work. |
+| Hybrid retrieval with rank fusion | `rag/src/bridgewatch_rag/retrieval.py` | Vector and keyword candidates are merged with reciprocal rank fusion in one SQL statement, so exact identifiers and version numbers still rank. |
+| Least privilege | Read-only agent tools, a SELECT-only serving role, authenticated Cloud Run | Each component can do only what its job requires; the agent holds no database credentials. |
+| Untrusted input as data | Agent task messages, `search_documentation` results | Third-party text is delimited and labelled as data, and recommendations that cite unretrieved sources are downgraded. |
+| Immutable, hash-pinned evidence | Manifests, snapshots, image digests | Every citation and deployment points at content that cannot change later. |
+| Client layer and state hook | `dashboard/src/api.ts`, `dashboard/src/usePipeline.ts` | Components render state; HTTP calls and the extract → search → analyze sequence live in one place each. |
+
+## Code organization
+
+Each top-level folder has one responsibility. The three Python services are independent uv projects, each with its own lockfile, Dockerfile, tests and README, so they build, test and deploy separately.
+
+| Concern | Folders | Contents |
+| --- | --- | --- |
+| **Frontend** | `dashboard/` | React application (`src/`), nginx configuration, Playwright tests (`tests/`) |
+| **Backend** | `rag/src/bridgewatch_rag/` | RAG API: uploads, dependency parsing, document parsing, search, security report serving, logging |
+| | `agent/src/bridgewatch_agent/` | Agent API and CLI: ADK agent, read-only repository tools, documentation search tool, change event handling |
+| | `monitor/src/bridgewatch_monitor/` | Upstream change detection, manifests, envelopes and the security monitor |
+| **Data science** | `rag/scripts/` | Ingestion, chunking runs, evaluation, stress benchmark, cutoff calibration, corpus freezing |
+| | `pipelines/` | Vertex AI evaluation pipeline definition and packaging |
+| | `data/` | Versioned evaluation corpora and labelled questions (DVC pointers and catalogs) |
+| | `monitor/analysis/` | Exploratory analysis of upstream release history |
+| **Interfaces** | `contracts/` | Schemas and examples shared between services |
+| **Operations** | `deploy/`, `.github/workflows/`, `compose*.yaml` | Cloud Run and Kubernetes deployment, CI, local orchestration |
+| **Integrations** | `integrations/github/` | The GitHub Action that other repositories install |
+| **Documentation** | `docs/`, `examples/` | Runbook, design documents, API reference, evidence, sample repositories |
+
+Application code (`src/`) is kept separate from scripts and notebooks, which is also the boundary used for coverage.
+
 ## API contract
 
 | Method and endpoint | Input | Output |

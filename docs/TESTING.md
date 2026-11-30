@@ -172,7 +172,7 @@ request, with reports attached to the run.
 | **Retrieval SQL and snapshot versions** | Live SQL tests against a pgvector service | n/a |
 | **Real dashboard-to-RAG search** | `compose.demo.yaml` plus `live-rag.spec.ts` | Logs on failure |
 | **Kubernetes** | kind release, retrieval gate, scaling and API checks | `kubernetes-evidence` |
-| **Deploy** (pushes to `main` only) | Promotes the tested images to GKE once all jobs pass; needs the GKE variables described in [kubernetes.md](kubernetes.md) | n/a |
+| **Deploy** (pushes to `main` only) | Promotes the tested images to GKE once all jobs pass. Skipped until the GKE variables described in [kubernetes.md](kubernetes.md) are configured | n/a |
 
 ## Run the tests manually
 
