@@ -97,6 +97,46 @@ The dashboard runs the full upgrade analysis on an uploaded repository:
   full stack uses Gemini (`--profile agent`); the demo uses local Qwen.
   Generating a pull request from the recommendation is future work. See the
   [agent README](agent/README.md).
+- **Subscriptions page** (`#/subscriptions`). The repositories BridgeWatch
+  tells about upstream changes, the integrations they use, how changes are
+  delivered, and links to the GitHub issues its hosted analysis opened. Served
+  read-only by `GET /subscriptions`.
+
+## Hosted analysis: from an upstream release to an issue
+
+Uploading a snapshot is one way in. BridgeWatch can also follow a GitHub
+repository and analyze it automatically whenever one of its dependencies
+releases, with nothing to install or configure in that repository:
+
+```
+subscribe owner/repo ─► monitor detects a release ─► notify ─► outbox ─► worker
+  (reads its dependency     (hourly check, manifest)   (who uses it?)      │
+   files on GitHub)                                                        ▼
+            GitHub issue ◄── agent on a fresh clone ◄── shallow clone at the latest commit
+```
+
+1. `bridgewatch-monitor subscribe owner/repo` reads the repository's
+   `requirements*.txt`, `pyproject.toml` and `package.json` on GitHub and
+   subscribes it to the monitored integrations it uses, recording its pinned
+   versions ([monitor README](monitor/README.md#notifying-subscribed-repositories)).
+2. When the monitor detects a release, `notify` queues it for every
+   subscriber that uses that integration and is not already on that version.
+3. The worker, `bridgewatch-agent-analyze`, shallow-clones the repository,
+   runs the agent on it (the same version-range review as the dashboard), and
+   opens or updates a GitHub issue with the verdict, affected `path:line` call
+   sites and cited evidence. The clone is read, never executed, and deleted
+   ([agent README](agent/README.md#hosted-analysis)).
+
+Two real runs: [garland342/AC215_bridgewatch#25](https://github.com/garland342/AC215_bridgewatch/issues/25)
+(the sample app in `examples/`) and a second, private repository written
+independently as a test, where the agent traced the breaking field into helper
+functions and correctly ruled out a same-named field on another object. Both
+were found affected by openai 3.37.0 while the change event was 3.60.0.
+
+It runs locally without Google Cloud, using the demo stack's search and a
+Gemini API key ([recipe](agent/README.md#try-hosted-analysis-without-google-cloud)).
+Access to repositories currently uses a personal token; a GitHub App, so that
+repositories are connected by installing BridgeWatch, is the next step.
 
 Design, architecture, API contract and test strategy are in the
 [Milestone 4 design document](docs/milestone4.md); see also the
