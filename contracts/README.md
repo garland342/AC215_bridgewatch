@@ -94,7 +94,7 @@ The envelope is the payload in every delivery mechanism; consumers never read
 the monitor's files directly.
 
 - **GitHub `repository_dispatch`** (automatic): `bridgewatch-monitor notify`
-  sends each new live change to the repositories in `monitor/subscribers.json`
+  sends each new live change to the repositories in the monitor's subscriber list (`monitor/data/subscribers.json`)
   with event type `bridgewatch-upstream-change` and the envelope as
   `client_payload`. A workflow reads it as `github.event.client_payload` (see
   [`.github/workflows/bridgewatch.yml`](../.github/workflows/bridgewatch.yml)).

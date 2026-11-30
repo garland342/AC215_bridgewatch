@@ -21,9 +21,10 @@ services:
       # Read-only access to the monitor's manifests, for ingest.py --manifest.
       - monitor-data:/data/monitor:ro
       # Upstream-change subscriptions for the dashboard (GET /subscriptions):
-      # the monitor's subscriber list and the hosted worker's reports.
-      - ./monitor/subscribers.json:/data/subscriptions/subscribers.json:ro
-      - ./monitor/data/outbox:/data/subscriptions/outbox:ro
+      # the monitor's data folder, read-only, for its subscribers.json and the
+      # hosted worker's outbox/reports.jsonl. A folder rather than single
+      # files, so a fresh clone without them shows the empty state.
+      - ./monitor/data:/data/subscriptions:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s

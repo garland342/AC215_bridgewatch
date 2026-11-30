@@ -21,9 +21,10 @@ x-rag: &rag
     - raw:/data/raw
     - repos:/data/repos
     # Upstream-change subscriptions for the dashboard (GET /subscriptions):
-    # the monitor's subscriber list and the hosted worker's reports.
-    - ./monitor/subscribers.json:/data/subscriptions/subscribers.json:ro
-    - ./monitor/data/outbox:/data/subscriptions/outbox:ro
+    # the monitor's data folder, read-only, for its subscribers.json and the
+    # hosted worker's outbox/reports.jsonl. A folder rather than single
+    # files, so a fresh clone without them shows the empty state.
+    - ./monitor/data:/data/subscriptions:ro
 
 services:
   db:

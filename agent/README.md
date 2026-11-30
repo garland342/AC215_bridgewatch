@@ -143,7 +143,7 @@ begins.
 
 `bridgewatch-agent-analyze --outbox monitor/data/outbox` is BridgeWatch's
 own analysis worker, for repositories subscribed with `"delivery": "hosted"`
-in `monitor/subscribers.json`: BridgeWatch runs the agent with its own model
+in the monitor's subscriber list (`monitor/data/subscribers.json`): BridgeWatch runs the agent with its own model
 and its real documentation index, so the repository needs no workflow or API
 key. For each message the monitor's `notify` wrote to the outbox
 (`{"repository": "owner/name", "envelope": {...}}`), it:
@@ -194,7 +194,7 @@ docker compose -f compose.demo.yaml run --rm --no-deps -v /tmp/bw-evidence.json:
   seed python scripts/ingest.py --manifest /evidence/manifest.json --repo-id local-seed --raw-dir /data/raw
 
 # 2. Queue the change for a repository subscribed with "delivery": "hosted"
-#    (monitor/subscribers.json). Delete the event's line from
+#    (monitor/data/subscribers.json). Delete the event's line from
 #    monitor/data/notified.txt first to deliver it again.
 (cd monitor && uv run bridgewatch-monitor notify)
 
@@ -369,10 +369,19 @@ Adopted, and still suggested:
 1. Model `gemini-3.5-flash` with location `us` (now the default): it works and
    keeps processing in the US; no reliability difference from `global` was
    measured.
-2. Not done yet: retry model calls with backoff in the agent's model configuration,
-   whatever the location, so a busy signal becomes a short delay instead of a
-   failed run.
-3. Reserved capacity (Vertex AI provisioned throughput) only if 429s persist;
+2. Done: every model call retries 429, 500, 502, 503 and 504 responses with
+   exponential backoff and jitter (5 attempts, waiting from 1 s, doubling, up
+   to 60 s; `BRIDGEWATCH_MODEL_RETRY_ATTEMPTS`, `…_INITIAL_DELAY`,
+   `…_MAX_DELAY`), so a busy signal becomes a short delay instead of a failed
+   run. Other errors, such as 400 or 401, are not retried.
+3. Done: if the model is still unavailable after its retries, the analysis is
+   run again with each model in `BRIDGEWATCH_AGENT_FALLBACK_MODELS`
+   (comma-separated, none by default), e.g. `gemini-pro-latest` with a Gemini
+   API key, a different model and so most likely different capacity. A
+   `-latest` alias moves to newer models over time, so results can change
+   without a code change. The hosted worker then leaves a message queued for
+   the next run only if every model is unavailable.
+4. Reserved capacity (Vertex AI provisioned throughput) only if 429s persist;
    likely overkill here.
 
 Note that `config.py` reads `GCP_REGION` into `AgentConfig.region`, but nothing

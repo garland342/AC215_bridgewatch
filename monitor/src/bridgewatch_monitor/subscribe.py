@@ -33,7 +33,7 @@ from packaging.version import InvalidVersion, Version
 
 from bridgewatch_monitor.github import GitHubClient
 from bridgewatch_monitor.models import Source
-from bridgewatch_monitor.notify import DEFAULT_SUBSCRIBERS_PATH, REPOSITORY_PATTERN, load_subscribers
+from bridgewatch_monitor.notify import REPOSITORY_PATTERN, load_subscribers
 
 # Folders whose dependency files are not the repository's own.
 SKIPPED_FOLDERS = {"node_modules", ".venv", "venv", "env", "site-packages", "vendor", "dist", "build", ".git", ".tox"}
@@ -202,7 +202,7 @@ def subscribe(
     sources: list[Source],
     *,
     delivery: str,
-    path: Path = DEFAULT_SUBSCRIBERS_PATH,
+    path: Path,
     now: datetime | None = None,
     since: str | None = None,
 ) -> dict:
@@ -246,6 +246,7 @@ def subscribe(
         entries.append(entry)
 
     # Validate before writing, with the same rules notify applies.
+    path.parent.mkdir(parents=True, exist_ok=True)
     candidate = path.with_name(path.name + ".tmp")
     candidate.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     try:

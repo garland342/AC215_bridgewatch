@@ -3,7 +3,7 @@
 Hosted analysis means BridgeWatch, not the subscribing repository, runs the
 agent: our model, our search over the real documentation index, no API key
 or workflow for the repository to set up. For each change event delivered to
-a repository with ``"delivery": "hosted"`` (``monitor/subscribers.json``),
+a repository with ``"delivery": "hosted"`` (``monitor/data/subscribers.json``),
 the worker:
 
 1. shallow-clones the repository's default branch into a temporary folder;

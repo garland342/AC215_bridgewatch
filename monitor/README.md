@@ -148,7 +148,10 @@ tests check that the event dataclass and the schema match, so changing
 ## Notifying subscribed repositories
 
 `notify` delivers new changes to the repositories listed in
-[`subscribers.json`](subscribers.json). For each live event a repository
+`subscribers.json` in the data folder (`data/subscribers.json`, gitignored:
+subscriptions are runtime data, like the ledger and the outbox;
+[`subscribers.example.json`](subscribers.example.json) shows the format and can
+be copied there to start). For each live event a repository
 subscribed to, it sends that repository a GitHub
 [`repository_dispatch`](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
 with event type `bridgewatch-upstream-change` and the event's envelope as
@@ -326,6 +329,7 @@ Written to `monitor/data/` (gitignored), one run at a time:
 | `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
 | `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `ingested_manifests.txt` | Appended by `scripts/run-pipeline.sh` after each successful ingestion | Names of manifests already ingested; any manifest not listed is ingested on the next run |
+| `subscribers.json` | Written by `subscribe` (replaced whole); read by `notify` and, read-only, by the dashboard | The subscribed repositories, their integrations, delivery, `since` and pinned versions |
 | `notified.txt` | Appended by `notify` after each delivery | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
 | `outbox/` | Written by `notify` for hosted subscribers; read by `bridgewatch-agent-analyze` | One message per (event, repository); handled ones move to `outbox/done/`, unusable ones to `outbox/failed/` |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |

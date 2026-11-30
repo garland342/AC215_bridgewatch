@@ -40,7 +40,6 @@ from bridgewatch_monitor.github import GitHubClient, GitHubError
 from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import (
-    DEFAULT_SUBSCRIBERS_PATH,
     TOKEN_VARIABLE,
     NotifySummary,
     SubscriberError,
@@ -166,9 +165,8 @@ def _build_parser() -> argparse.ArgumentParser:
     subscribe.add_argument(
         "--subscribers",
         type=Path,
-        default=DEFAULT_SUBSCRIBERS_PATH,
         metavar="PATH",
-        help="subscriber list (default: monitor/subscribers.json)",
+        help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
     )
     subscribe.set_defaults(handler=_run_subscribe_command)
 
@@ -197,9 +195,8 @@ def _build_parser() -> argparse.ArgumentParser:
     notify.add_argument(
         "--subscribers",
         type=Path,
-        default=DEFAULT_SUBSCRIBERS_PATH,
         metavar="PATH",
-        help="subscriber list (default: monitor/subscribers.json)",
+        help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
     )
     notify.set_defaults(handler=_run_notify_command)
     return parser
@@ -336,13 +333,14 @@ def _run_subscribe_command(args: argparse.Namespace) -> int:
     if args.dry_run:
         print("Dry run: subscribers.json not changed.")
         return EXIT_OK
+    subscribers_path = args.subscribers or Store().subscribers_path
     try:
-        entry = subscribe(discovery, sources, delivery=args.delivery, path=args.subscribers, since=args.since)
+        entry = subscribe(discovery, sources, delivery=args.delivery, path=subscribers_path, since=args.since)
     except (SubscribeError, SubscriberError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_CONFIG
     print(f"Subscribed to {', '.join(entry['integrations'])} since {entry['since']} "
-          f"({entry['delivery']} delivery) in {args.subscribers}.")
+          f"({entry['delivery']} delivery) in {subscribers_path}.")
     return EXIT_OK
 
 
@@ -351,8 +349,8 @@ def _run_notify_command(args: argparse.Namespace) -> int:
     token = os.environ.get(TOKEN_VARIABLE, "").strip()
     try:
         sources = load_sources()
-        subscribers = load_subscribers(sources, args.subscribers)
         store = Store(args.data_dir)
+        subscribers = load_subscribers(sources, args.subscribers or store.subscribers_path)
         needs_token = any(subscriber.delivery == "dispatch" for subscriber in subscribers)
         if args.dry_run:
             summary = run_notify(sources, subscribers, store, None, dry_run=True)

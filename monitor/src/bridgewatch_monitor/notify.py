@@ -17,7 +17,9 @@ two ways, chosen per subscriber with ``"delivery"``:
   calls the worker directly, and in the cloud the folder becomes a queue
   (e.g. Pub/Sub) carrying the same message.
 
-Who is subscribed, and to what, is ``monitor/subscribers.json``: a stand-in
+Who is subscribed, and to what, is ``subscribers.json`` in the data folder
+(``monitor/data/``, gitignored, like the other runtime state; the format is in
+``monitor/subscribers.example.json``): a stand-in
 for what a GitHub App installation would record automatically (which
 repositories installed BridgeWatch and which integrations their dependency
 files use). Everything else here would stay the same with an App, except
@@ -65,8 +67,9 @@ from bridgewatch_monitor.store import Store
 EVENT_TYPE = "bridgewatch-upstream-change"
 TOKEN_VARIABLE = "BRIDGEWATCH_DISPATCH_TOKEN"
 
-# monitor/subscribers.json, next to sources.json.
-DEFAULT_SUBSCRIBERS_PATH = Path(__file__).resolve().parents[2] / "subscribers.json"
+# The format, with BridgeWatch's own subscription, checked into the repository.
+# Live subscriptions are runtime data in the data folder (Store.subscribers_path).
+EXAMPLE_SUBSCRIBERS_PATH = Path(__file__).resolve().parents[2] / "subscribers.example.json"
 
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
@@ -76,7 +79,7 @@ DELIVERIES = ("dispatch", "hosted")
 
 
 class SubscriberError(ValueError):
-    """Raised when ``subscribers.json`` is missing, malformed or inconsistent."""
+    """Raised when ``subscribers.json`` is malformed or inconsistent."""
 
 
 @dataclass(frozen=True)
@@ -152,8 +155,8 @@ class NotifySummary:
         return sum(1 for result in self.results if result.error is not None)
 
 
-def load_subscribers(sources: list[Source], path: Path = DEFAULT_SUBSCRIBERS_PATH) -> list[Subscriber]:
-    """Read and validate ``subscribers.json``.
+def load_subscribers(sources: list[Source], path: Path) -> list[Subscriber]:
+    """Read and validate ``subscribers.json``; a missing file means no subscribers yet.
 
     Validation is strict, like ``sources.json``: an unknown key, a misspelled
     integration or a malformed date is rejected with the entry's position,
@@ -164,12 +167,12 @@ def load_subscribers(sources: list[Source], path: Path = DEFAULT_SUBSCRIBERS_PAT
         path: The file to read.
 
     Raises:
-        SubscriberError: The file is missing, not JSON, or an entry is invalid.
+        SubscriberError: The file is not JSON, or an entry is invalid.
     """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise SubscriberError(f"{path} not found") from None
+        return []
     except json.JSONDecodeError as error:
         raise SubscriberError(f"{path} is not valid JSON ({error})") from None
     if not isinstance(data, dict) or set(data) != {"subscribers"} or not isinstance(data["subscribers"], list):

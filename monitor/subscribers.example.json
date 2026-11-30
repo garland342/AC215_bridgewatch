@@ -7,7 +7,7 @@
       ],
       "since": "2026-11-26T00:00:00Z",
       "delivery": "hosted",
-      "notes": "Subscribed by `bridgewatch-monitor subscribe` on 2026-11-30 from openai==3.36.1 (examples/openai-decisions-app/requirements.txt).",
+      "notes": "Example: BridgeWatch subscribed to itself. Live subscriptions are runtime data in data/subscribers.json (gitignored), written by `bridgewatch-monitor subscribe`; copy this file there to start with it.",
       "versions": {
         "openai": "3.36.1"
       }

@@ -87,7 +87,8 @@ Subscriptions page (`/api/subscriptions` through the proxy). Read-only: it reads
 the monitor's `subscribers.json` (`BRIDGEWATCH_SUBSCRIBERS_PATH`, default
 `/data/subscriptions/subscribers.json`) and the hosted analysis worker's
 `reports.jsonl` (`BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH`, default
-`/data/subscriptions/outbox/reports.jsonl`), both mounted read-only by Compose.
+`/data/subscriptions/outbox/reports.jsonl`). Compose mounts the monitor's data
+folder (`monitor/data`, where both live) read-only at `/data/subscriptions`.
 
 ```json
 {"configured": true, "subscriptions": [{"repository": "owner/name", "url": "https://github.com/owner/name",

@@ -15,6 +15,9 @@ The data folder holds:
   something, for ingestion. Written once, never changed.
 - ``notified.txt``: one ``<event_id> <owner/repo>`` line per change event
   ``notify`` delivered to a subscribed repository. Only ever *appended to*.
+- ``subscribers.json``: the repositories subscribed to upstream changes,
+  written by ``subscribe`` (or by hand) and read by ``notify``. Replaced
+  whole on each change. ``monitor/subscribers.example.json`` shows the format.
 - ``outbox/<event_id>.<owner>__<repo>.json``: one message per change event
   handed to BridgeWatch's hosted analysis worker, which moves it to
   ``outbox/done/`` once handled. Written once, never changed.
@@ -98,6 +101,7 @@ class Store:
         self.manifest_state_path = self.data_dir / "manifest_state.json"
         self.manifests_dir = self.data_dir / "manifests"
         self.notified_path = self.data_dir / "notified.txt"
+        self.subscribers_path = self.data_dir / "subscribers.json"
         self.outbox_dir = self.data_dir / "outbox"
 
     # -- state.json ---------------------------------------------------------

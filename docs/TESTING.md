@@ -80,14 +80,14 @@ offline.
 | `test_security_reports.py` | Serving security monitor reports: read-only access, staleness, malformed reports shown as unavailable rather than clean |
 | `test_database.py` | **Live only**: see [Integration tests](#integration-tests) |
 
-### Agent: `agent/tests/` (69 passed)
+### Agent: `agent/tests/` (77 passed)
 
 | File | Covers |
 | --- | --- |
 | `test_repository.py` | The read-only repository tools: sensitive, binary and symlinked files skipped; path traversal rejected; UTF-8-safe truncation; bounded search results; `read_file` numbers its lines, matching `search_code`, so citations are exact |
 | `test_retrieval_tool.py` | `search_documentation`: request body, filters, result trimming, and errors returned to the model rather than raised |
-| `test_agent.py` | Tool registration with and without a workspace |
-| `test_config.py` | Defaults and environment overrides, including the model and location |
+| `test_agent.py` | Tool registration with and without a workspace; model calls retry only transient statuses (429, 5xx) with exponential backoff; a still-unavailable model falls back to the next configured one, while other errors are raised without fallback |
+| `test_config.py` | Defaults and environment overrides, including the model, location, retry and fallback settings |
 | `test_events.py` | Change event envelopes: schema and model agreement, unknown fields ignored, readable validation errors, the task message, **prompt-injection containment**, the version-range regression, trigger rules and CLI exit codes |
 | `test_hosted.py` | The hosted analysis worker: the clone never puts the token in the command or `.git/config`; the agent works on the clone, which is deleted even when the run fails; trigger rules apply before cloning; the report issue is opened once and then updated (found by its event marker, ignoring pull requests); outbox messages move to `done/`, `failed/` or stay for retry; repository names are validated |
 | `test_server.py` | `/analyze` streaming order, failure reporting, input validation, **downgrading recommendations that cite unretrieved sources** to `insufficient_evidence`, and the local Qwen path |

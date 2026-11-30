@@ -157,17 +157,23 @@ def test_invalid_subscribers_are_rejected_with_their_position(tmp_path, entry, m
 def test_duplicate_repository_and_bad_files_are_rejected(tmp_path):
     with pytest.raises(SubscriberError, match="listed twice"):
         load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(), subscriber()))
-    with pytest.raises(SubscriberError, match="not found"):
-        load_subscribers(SOURCES, tmp_path / "missing.json")
+    # A missing file is not an error: no repository has subscribed yet.
+    assert load_subscribers(SOURCES, tmp_path / "missing.json") == []
     (tmp_path / "broken.json").write_text("[]", encoding="utf-8")
     with pytest.raises(SubscriberError, match='"subscribers"'):
         load_subscribers(SOURCES, tmp_path / "broken.json")
 
 
-def test_the_checked_in_subscribers_file_is_valid():
+def test_the_example_subscribers_file_is_valid():
+    from bridgewatch_monitor.notify import EXAMPLE_SUBSCRIBERS_PATH
     from bridgewatch_monitor.registry import load_sources
 
-    assert load_subscribers(load_sources())
+    assert load_subscribers(load_sources(), EXAMPLE_SUBSCRIBERS_PATH)
+
+
+def test_live_subscriptions_live_in_the_data_folder(tmp_path):
+    # Runtime data, gitignored like notified.txt and the outbox, not source code.
+    assert Store(tmp_path).subscribers_path == tmp_path / "subscribers.json"
 
 
 # -- what is pending ---------------------------------------------------------------
