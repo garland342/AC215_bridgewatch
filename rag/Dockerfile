@@ -36,3 +36,11 @@ USER app
 
 EXPOSE 8000
 CMD ["fastapi", "run", "src/bridgewatch_rag/main.py", "--host", "0.0.0.0", "--port", "8000"]
+
+# Kubernetes release images are built with LOCAL_MODELS=true and a verified
+# release corpus in the build context. Preload the exact ONNX/tokenizer bytes
+# used in both the validation Job and serving pods.
+ARG PRELOAD_ENCODER=false
+RUN if [ "$PRELOAD_ENCODER" = true ]; then \
+    FASTEMBED_CACHE_PATH=/data/models python -c 'from bridgewatch_rag.local_models import encoder; encoder()' && \
+    TIKTOKEN_CACHE_DIR=/data/models/tiktoken python -c 'import tiktoken; tiktoken.get_encoding("cl100k_base")'; fi
