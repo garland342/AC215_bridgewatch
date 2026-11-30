@@ -14,3 +14,7 @@ htmlcov/
 reports/
 .coverage
 coverage.xml
+
+# Generated from pinned catalog inputs by deploy/k8s/prepare.py
+rag/.k8s-corpus/
+/release-evidence/

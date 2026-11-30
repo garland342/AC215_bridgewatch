@@ -14,7 +14,7 @@ import psycopg
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from bridgewatch_rag import config, dependencies, retrieval
+from bridgewatch_rag import config, dependencies, local_models, retrieval
 from bridgewatch_rag.observability import deployment_metadata, log_request
 from bridgewatch_rag.security_reports import read_reports
 
@@ -173,6 +173,12 @@ class SearchRequest(BaseModel):
 
     query: str = Field(min_length=1, max_length=retrieval.MAX_QUERY_CHARS)
     provider: str | None = None
+    sdk_version: str | None = Field(default=None, min_length=1)
+    api_version: str | None = Field(default=None, min_length=1)
+    commit_sha: str | None = Field(default=None, min_length=1)
+    package_name: str | None = Field(default=None, min_length=1)
+    ecosystem: Literal["pypi", "npm"] | None = None
+    min_similarity: float | None = Field(default=config.RETRIEVAL_MIN_SIMILARITY, ge=-1, le=1)
     source_type: Literal["external", "internal"] | None = "external"
     limit: int = Field(default=retrieval.DEFAULT_LIMIT, ge=1, le=retrieval.MAX_LIMIT)
 
@@ -238,10 +244,15 @@ def search_docs(
             request.query,
             connection=connection,
             embed=guarded_embed,
-            provider=request.provider,
+            provider=request.provider, sdk_version=request.sdk_version, api_version=request.api_version,
+            commit_sha=request.commit_sha, package_name=request.package_name, ecosystem=request.ecosystem,
+            min_similarity=request.min_similarity,
+            allow_scoped_phrase="min_similarity" not in request.model_fields_set,
             source_type=request.source_type,
-            limit=request.limit,
+            limit=max(min(15, config.RETRIEVAL_CANDIDATES), request.limit) if config.RERANK_ENABLED else request.limit,
         )
+        if config.RERANK_ENABLED:
+            results = local_models.rerank(request.query, results, request.limit)
     except ValueError as error:
         # Input Pydantic cannot catch, such as a query of only spaces.
         raise HTTPException(422, str(error)) from error

@@ -14,9 +14,10 @@ from google.api_core.retry import Retry
 from google.cloud import storage
 from psycopg.types.json import Jsonb
 
+from bridgewatch_rag.documents import FORMATS, document_sections, source_format
 from bridgewatch_rag.snapshots import read_snapshot
 
-CHUNKER_VERSION = "markdown-paragraphs-v2"
+CHUNKER_VERSION = "markdown-paragraphs-v3"
 
 
 def embedding_input(source, section, passage):
@@ -85,16 +86,14 @@ def split_long_line(line, limit):
         yield line
 
 
-def split_lines(block, limit, *, split_long=True):
+def split_lines(block, limit):
     """Cut an oversized block between lines into pieces of at most ``limit`` tokens.
 
-    Long prose lines can be divided, but code lines must stay intact.
+    Oversized individual lines are split only at Unicode character boundaries.
     """
     pieces, lines = [], []
     for line in block.splitlines():
         if len(tokenizer().encode(line)) > limit:
-            if not split_long:
-                raise ValueError("A code line exceeds the chunk budget; subdivide the example manually")
             if lines:
                 pieces.append("\n".join(lines))
                 lines = []
@@ -126,11 +125,17 @@ def split_oversized_block(block, limit=700):
         raise ValueError("Fence metadata exceeds the chunk budget")
     return [
         f"{prefix}\n{part}\n{fence}"
-        for part in split_lines("\n".join(lines[1:-1]), budget, split_long=False)
+        for part in split_lines("\n".join(lines[1:-1]), budget)
     ]
 
 
-def chunk_document(text):
+def chunk_document(text, format="markdown"):
+    if format != "markdown":
+        for section, body in document_sections(text, format):
+            if body.strip():
+                for piece in split_lines(body, 700):
+                    yield section, piece
+        return
     for section, body in split_sections(text):
         # Split large sections at paragraph boundaries, never inside fences.
         blocks, lines, fence = [], [], None
@@ -184,12 +189,6 @@ def read_source(source, manifest_path=None):
     return (ROOT / source["source_uri"]).read_text(encoding="utf-8")
 
 
-# Formats with a chunker. Entries without a "format" (docs/sources.json) are Markdown.
-# Generated manifests also list OpenAPI specs ("openapi_json"); those are skipped
-# until a spec chunker exists.
-SUPPORTED_FORMATS = {"markdown"}
-
-
 def mark_versions(connection, repo, source, document_id):
     """Retire superseded versions; return whether this document is the current version.
 
@@ -200,6 +199,8 @@ def mark_versions(connection, repo, source, document_id):
     Call inside the document's transaction.
     """
     key = source.get("document_key")
+    connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                       (json.dumps([TENANT, repo, key or source["source_uri"]]),))
     if key is None:
         connection.execute(
             """UPDATE documents SET is_current = FALSE
@@ -228,6 +229,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Inspect chunks without database, bucket, or embedding writes.")
     parser.add_argument("--manifest", type=Path, help="Sources to ingest (default: docs/sources.json), e.g. a monitor manifest.")
     parser.add_argument("--repo-id", help="Repository scope for the documents (default: REPO_ID). Required with --manifest.")
+    parser.add_argument("--raw-dir", type=Path, help="Persist original UTF-8 bytes locally instead of GCS")
     args = parser.parse_args()
     repo = args.repo_id or REPO
     if args.manifest is not None and (args.repo_id is None or args.repo_id == REPO):
@@ -240,11 +242,11 @@ def main():
         # Versioned entries are ordered by committed_at (see the transaction below).
         if "document_key" in source and not isinstance(source.get("committed_at"), str):
             raise ValueError(f"{source['source_uri']}: entries with a document_key need committed_at")
-    skipped = [source for source in manifest if source.get("format", "markdown") not in SUPPORTED_FORMATS]
+    skipped = [source for source in manifest if source_format(source) not in FORMATS]
     if skipped:
-        formats = ", ".join(sorted({source["format"] for source in skipped}))
+        formats = ", ".join(sorted({source_format(source) for source in skipped}))
         log(f"Skipping {len(skipped)} sources without a chunker ({formats})")
-        manifest = [source for source in manifest if source.get("format", "markdown") in SUPPORTED_FORMATS]
+        manifest = [source for source in manifest if source_format(source) in FORMATS]
     repo_commit = source_commit()
     log(f"Preparing {len(manifest)} sources; model={MODEL}; repo={repo}; dry_run={args.dry_run}")
     prepared = []
@@ -256,15 +258,19 @@ def main():
         text = read_source(source, manifest_path) if "snapshot_path" in source or "sha256" in source else read_source(source)
         if not text.strip():
             raise ValueError(f"Empty source: {source['source_uri']}")
-        pieces = list(chunk_document(text))
+        fmt = source_format(source)
+        pieces = list(chunk_document(text, fmt))
+        if not pieces:
+            raise ValueError(f"No indexable text in {source['source_uri']}")
         metadata = {
             **source,
             "repo_commit": repo_commit if source["source_type"] == "internal" else None,
             "content_hash": digest(text),
+            "format": fmt,
         }
         if source["source_type"] == "external":
             metadata["retrieved_at"] = datetime.now(UTC).isoformat()
-        metadata["chunker_version"] = CHUNKER_VERSION
+        metadata["chunker_version"] = CHUNKER_VERSION if fmt == "markdown" else "structured-documents-v1"
         identity = {"source": source, "repo_commit": metadata["repo_commit"], "content_hash": metadata["content_hash"], "model": MODEL, "chunker_version": metadata["chunker_version"]}
         document_id = digest(f"{TENANT}:{repo}:" + json.dumps(identity, sort_keys=True))
         prepared.append((source, text, pieces, metadata, document_id))
@@ -273,7 +279,9 @@ def main():
         log(f"Dry run complete: {sum(len(item[2]) for item in prepared)} chunks")
         return
 
-    bucket = storage.Client(project=PROJECT).bucket(BUCKET)
+    if not args.raw_dir and (not PROJECT or not BUCKET):
+        raise ValueError("GCP_PROJECT and DOCS_BUCKET are required to persist ingested documents")
+    bucket = None if args.raw_dir else storage.Client(project=PROJECT).bucket(BUCKET)
     log("Connecting to PostgreSQL")
     embedded = reused = 0
     with connect() as connection:
@@ -303,9 +311,20 @@ def main():
                     action = "Embedded"
                 rows.append((document_id, position, f"Section: {section}\n\n{passage}", input_hash, MODEL, vector))
                 log(f"{action} chunk {position + 1}/{len(pieces)} in {time.monotonic() - started:.2f}s")
-            object_name = f"raw/{TENANT}/{repo}/{document_id}.md"
+            extension, mime = FORMATS[metadata["format"]]
+            object_name = f"raw/{TENANT}/{repo}/{document_id}.{extension}"
             log(f"Saving raw snapshot: {source['title']}")
-            bucket.blob(object_name).upload_from_string(text, content_type="text/markdown", timeout=30, retry=Retry(deadline=45))
+            if args.raw_dir:
+                path = args.raw_dir.resolve() / f"{document_id}.{extension}"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                from tempfile import NamedTemporaryFile
+                with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+                    tmp.write(text.encode())
+                Path(tmp.name).replace(path)
+                raw_uri = path.as_uri()
+            else:
+                bucket.blob(object_name).upload_from_string(text, content_type=mime, timeout=30, retry=Retry(deadline=45))
+                raw_uri = f"gs://{BUCKET}/{object_name}"
             # Commit each document atomically so later failures preserve progress.
             with connection.transaction():
                 is_current = mark_versions(connection, repo, source, document_id)
@@ -316,7 +335,7 @@ def main():
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO UPDATE
                     SET is_current = EXCLUDED.is_current, metadata = EXCLUDED.metadata""",
-                    (document_id, TENANT, repo, source["source_uri"], source["source_type"], Jsonb(metadata), f"gs://{BUCKET}/{object_name}", is_current),
+                    (document_id, TENANT, repo, source["source_uri"], source["source_type"], Jsonb(metadata), raw_uri, is_current),
                 )
                 with connection.cursor() as cursor:
                     cursor.executemany(

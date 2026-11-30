@@ -219,3 +219,18 @@ def test_live_default_scope_returns_only_external_current_docs(live_connection):
 def test_live_session_is_read_only(live_connection):
     with pytest.raises(Exception, match="read-only"):
         live_connection.execute("CREATE TEMP TABLE should_not_exist (id int)")
+
+
+def test_cross_encoder_reranks_with_provenance_and_score():
+    from bridgewatch_rag.local_models import rerank
+    hits = [retrieval.to_result(1, row(content="first")), retrieval.to_result(2, row(content="second"))]
+
+    class Model:
+        def rerank(self, query, passages, batch_size):
+            assert query == "how" and passages[1].endswith("second")
+            return [-.4, 1.3]
+
+    best, = rerank("how", hits, 1, Model())
+    assert best.content == "second" and best.rank == 1 and best.rerank_score == 1.3
+    assert best.score == hits[1].score and best.source_uri == hits[1].source_uri
+    assert rerank("how", [], 1, Model()) == []

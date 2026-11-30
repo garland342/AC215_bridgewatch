@@ -85,7 +85,15 @@ async def run_agent_stream(task: str, workspace: Path) -> AsyncIterator[dict[str
             if part.function_call:
                 yield {"type": "tool_call", "name": part.function_call.name, "args": _short_args(part.function_call.args)}
             elif part.function_response:
+                response = part.function_response.response or {}
+                citations = []
+                if part.function_response.name == "search_documentation":
+                    payload = response.get("result", response)
+                    if isinstance(payload, dict):
+                        citations = [r["source_uri"] for r in payload.get("results", [])
+                                     if isinstance(r, dict) and r.get("source_uri") and r.get("content")]
                 yield {
+                    "source_uris": citations,
                     "type": "tool_result",
                     "name": part.function_response.name,
                     "summary": _summarize(part.function_response.response),
@@ -113,15 +121,39 @@ def analyze(request: AnalyzeRequest, stream: AgentStream = Depends(get_agent_str
         yield _line({"type": "started", "model": model, "dependencies": len(request.dependencies)})
         try:
             final_text = ""
-            async for event in stream(task, workspace):
+            followup_sources = set()
+            if url := os.getenv("BRIDGEWATCH_OLLAMA_URL"):
+                from bridgewatch_agent.local_analysis import local_stream
+                analysis = local_stream(request.dependencies, workspace, url)
+            else:
+                analysis = stream(task, workspace)
+            async for event in analysis:
                 if event["type"] == "final":
                     final_text = event["text"]
                 else:
+                    if event["type"] == "tool_result" and event["name"] == "search_documentation":
+                        followup_sources.update(event.get("source_uris", []))
                     yield _line(event)
         except Exception as error:  # Vertex AI, network, credentials: report and stop.
             yield _line({"type": "error", "message": f"agent run failed: {type(error).__name__}: {error}"})
             return
         report, recommendation = parse_recommendation(final_text)
+        if recommendation:
+            supplied = {dep.name: {doc.source_uri for doc in dep.documents if doc.content and doc.source_uri}
+                        for dep in request.dependencies}
+            changed = False
+            for item in recommendation.dependencies:
+                known = supplied.get(item.name, set()) | followup_sources
+                if item.decision != "insufficient_evidence" and (not item.evidence or set(item.evidence) - known):
+                    item.decision = "insufficient_evidence"
+                    item.confidence = "low"
+                    item.rationale = "The recommendation lacks citations to retrieved documentation."
+                    item.target_version = None
+                    item.breaking_changes, item.suggested_changes, item.affected_call_sites, item.evidence = [], [], [], []
+                    changed = True
+            if changed:
+                recommendation.overall = "insufficient_evidence"
+                report = recommendation.summary = "One or more dependencies need further documentation. See the individual decisions."
         yield _line({
             "type": "result",
             "report": report,

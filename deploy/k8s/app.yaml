@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: backend}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: backend}}
+  template:
+    metadata: {labels: {app: backend}}
+    spec:
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: rag
+          image: ${IMAGE_PREFIX}/rag:${REVISION}
+          envFrom: [{configMapRef: {name: retrieval-${RELEASE_ID}}}]
+          env:
+            - {name: RETRIEVAL_MIN_SIMILARITY, value: "${CUTOFF}"}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: database-password, key: password}}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+          volumeMounts: [{name: repos, mountPath: /data/repos}]
+        - name: agent
+          image: ${IMAGE_PREFIX}/agent:${REVISION}
+          command: [bridgewatch-agent-serve]
+          env:
+            - {name: BRIDGEWATCH_OLLAMA_URL, value: 'http://ollama:11434'}
+            - {name: BRIDGEWATCH_AGENT_MODEL, value: 'qwen2.5:0.5b'}
+            - {name: BRIDGEWATCH_RAG_URL, value: 'http://localhost:8000'}
+          readinessProbe:
+            httpGet: {path: /health, port: 8001}
+          volumeMounts: [{name: repos, mountPath: /data/repos, readOnly: true}]
+      volumes: [{name: repos, persistentVolumeClaim: {claimName: repositories}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dashboard}
+spec:
+  selector: {matchLabels: {app: dashboard}}
+  template:
+    metadata: {labels: {app: dashboard}}
+    spec:
+      containers:
+        - name: nginx
+          image: ${IMAGE_PREFIX}/dashboard:${REVISION}
+          env:
+            - {name: RAG_API_URL, value: 'http://backend:8000'}
+            - {name: AGENT_API_URL, value: 'http://${BACKEND_IP}:8001'}
+          readinessProbe:
+            httpGet: {path: /api/health, port: 80}

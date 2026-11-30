@@ -1,0 +1,182 @@
+[
+  {
+    "name": "requests",
+    "ecosystem": "pypi",
+    "repository": "psf/requests",
+    "ref": "v2.32.3",
+    "commit_sha": "0e322af87745eff34caffe4df68456ebc20d9068",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/psf/requests/0e322af87745eff34caffe4df68456ebc20d9068/docs/user/quickstart.rst",
+      "sha256": "e2be6bd4a434b69e0c23c4ca5bcc12a2c7785ffd3b9eadd747ca98caea666bfd"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/psf/requests/0e322af87745eff34caffe4df68456ebc20d9068/pyproject.toml",
+      "sha256": "a5b52f2e3196da56ac62b0d48b2be83e36eccf62f9d062b93fca8488da49ab60"
+    }
+  },
+  {
+    "name": "express",
+    "ecosystem": "npm",
+    "repository": "expressjs/express",
+    "ref": "4.21.2",
+    "commit_sha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/expressjs/express/1faf228935aa0a13111f92c28ee795be64ce3f0f/Readme.md",
+      "sha256": "016f344ef66b81bbe03c8516e5414982244599fec6401f0fcc1ccb112123d370"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/expressjs/express/1faf228935aa0a13111f92c28ee795be64ce3f0f/package.json",
+      "sha256": "37ac624cec9a1a3d98596794bac913345ebb0b39c5dbab949fc84e5d9d500470"
+    }
+  },
+  {
+    "name": "click",
+    "ecosystem": "pypi",
+    "repository": "pallets/click",
+    "ref": "8.2.1",
+    "commit_sha": "fd183b2ced1cb5857784fe7fb22f4982f671f098",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/pallets/click/fd183b2ced1cb5857784fe7fb22f4982f671f098/docs/options.md",
+      "sha256": "d9d94ddb6593b558d2f0bdd6190da3c2520faecb44f61cef9d67b2f9e50d9652"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/pallets/click/fd183b2ced1cb5857784fe7fb22f4982f671f098/pyproject.toml",
+      "sha256": "45ed0b68cf314c5092b6460bff9a776427e26175353667f20a1c90709df6aff7"
+    }
+  },
+  {
+    "name": "axios",
+    "ecosystem": "npm",
+    "repository": "axios/axios",
+    "ref": "v1.7.9",
+    "commit_sha": "b2cb45d5a533a5465c99559b16987e4d5fc08cbc",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/axios/axios/b2cb45d5a533a5465c99559b16987e4d5fc08cbc/README.md",
+      "sha256": "91bd8b1d6207caa88a1d714337de5afee39675b465807c2b2c193c34288c861d"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/axios/axios/b2cb45d5a533a5465c99559b16987e4d5fc08cbc/package.json",
+      "sha256": "493c945800b2987a1d37f4e064bf1373d29795a74bf4c7a2de2112d59ff44b42"
+    }
+  },
+  {
+    "name": "flask",
+    "ecosystem": "pypi",
+    "repository": "pallets/flask",
+    "ref": "3.0.3",
+    "commit_sha": "c12a5d874c5a014495eb2db8a73f40037bc813ac",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/pallets/flask/c12a5d874c5a014495eb2db8a73f40037bc813ac/docs/quickstart.rst",
+      "sha256": "884564779240e5b9ad913875a8d18e1ac612d0ebe97204d68f0aa1f7c10ccbdd"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/pallets/flask/c12a5d874c5a014495eb2db8a73f40037bc813ac/pyproject.toml",
+      "sha256": "61823d03517dcc3df8a4ef19c25fd1b424db512a873c5e17dd4af6d1add10bd0"
+    }
+  },
+  {
+    "name": "zod",
+    "ecosystem": "npm",
+    "repository": "colinhacks/zod",
+    "ref": "v3.23.8",
+    "commit_sha": "ca42965df46b2f7e2747db29c40a26bcb32a51d5",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/colinhacks/zod/ca42965df46b2f7e2747db29c40a26bcb32a51d5/README.md",
+      "sha256": "db832fcf3654f3d8aaa7757d8fa8f960d7a6ef2275c4cc41242453e205efd61c"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/colinhacks/zod/ca42965df46b2f7e2747db29c40a26bcb32a51d5/package.json",
+      "sha256": "f1dba810436256442588d7ef201109bad744a2700d1991bec4852cdb674c59a6"
+    }
+  },
+  {
+    "name": "httpx",
+    "ecosystem": "pypi",
+    "repository": "encode/httpx",
+    "ref": "0.27.2",
+    "commit_sha": "609df7ecc0f7cb10a1c998aa9c269bba77337c5f",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/encode/httpx/609df7ecc0f7cb10a1c998aa9c269bba77337c5f/docs/quickstart.md",
+      "sha256": "9f8351551dd18be0ed7e40dea2f1c231523a2e8833a0bb5c471630178ec2aea8"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/encode/httpx/609df7ecc0f7cb10a1c998aa9c269bba77337c5f/pyproject.toml",
+      "sha256": "866c332aa3c2715bb958ed93b82daa7408a69b45ee1f23a2d6c1213324672144"
+    }
+  },
+  {
+    "name": "pydantic",
+    "ecosystem": "pypi",
+    "repository": "pydantic/pydantic",
+    "ref": "v2.9.2",
+    "commit_sha": "7cedbfb03df82ac55c844c97e6f975359cb51bb9",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/pydantic/pydantic/7cedbfb03df82ac55c844c97e6f975359cb51bb9/docs/concepts/models.md",
+      "sha256": "54b3c77238be8288dcade1bb43897f27c99c42c30b11782689a3a351c84a2fe1"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/pydantic/pydantic/7cedbfb03df82ac55c844c97e6f975359cb51bb9/pyproject.toml",
+      "sha256": "cd62cd45644326450891824e62bf0b84ac5bcd17b996be6f1abe62aa95ecbfad"
+    }
+  },
+  {
+    "name": "fastapi",
+    "ecosystem": "pypi",
+    "repository": "fastapi/fastapi",
+    "ref": "0.115.0",
+    "commit_sha": "40e33e492dbf4af6172997f4e3238a32e56cbe26",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/fastapi/fastapi/40e33e492dbf4af6172997f4e3238a32e56cbe26/docs/en/docs/tutorial/query-params.md",
+      "sha256": "d3d1f33349ed3d5a6028a74769af0d8e46cd6ae313167276c348b291fbabe45d"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/fastapi/fastapi/40e33e492dbf4af6172997f4e3238a32e56cbe26/pyproject.toml",
+      "sha256": "63be1bc3f916e74d718a7a295c120b2186cc7e36b0311a013f6dbc86db6d593c"
+    }
+  },
+  {
+    "name": "chalk",
+    "ecosystem": "npm",
+    "repository": "chalk/chalk",
+    "ref": "v5.3.0",
+    "commit_sha": "72c742d4716b1f94bb24bbda86d96fbb247ca646",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/chalk/chalk/72c742d4716b1f94bb24bbda86d96fbb247ca646/readme.md",
+      "sha256": "6786ead4bbaa069df98a9dce0334180b46afe783620e01ba4760a779487e4aa0"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/chalk/chalk/72c742d4716b1f94bb24bbda86d96fbb247ca646/package.json",
+      "sha256": "ff033c93b0d4256138f9e4c59283d9f5ffbb0630bf2e87a1b15033e51cddc582"
+    }
+  },
+  {
+    "name": "vite",
+    "ecosystem": "npm",
+    "repository": "vitejs/vite",
+    "ref": "v5.4.11",
+    "commit_sha": "c54c860f9d90e4074e5321648f9c5ee9fbda7038",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/vitejs/vite/c54c860f9d90e4074e5321648f9c5ee9fbda7038/docs/guide/env-and-mode.md",
+      "sha256": "928893d8b00858c155126ce1818d7e38acbdd378dca10d23717a68bce499ac6f"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/vitejs/vite/c54c860f9d90e4074e5321648f9c5ee9fbda7038/packages/vite/package.json",
+      "sha256": "73a9857d606d4e2d469bd39cdedc1bd22a8a858f25e6da63208de979e674dfe4"
+    }
+  },
+  {
+    "name": "prettier",
+    "ecosystem": "npm",
+    "repository": "prettier/prettier",
+    "ref": "3.4.2",
+    "commit_sha": "cca946176c3ec04ae46bf7bcb08c5bba8c041682",
+    "document": {
+      "source_uri": "https://raw.githubusercontent.com/prettier/prettier/cca946176c3ec04ae46bf7bcb08c5bba8c041682/docs/options.md",
+      "sha256": "04d1fd3b1d2f80394801a9dfad550abb1da01265c2bbf19175d15660d83c57f8"
+    },
+    "manifest": {
+      "source_uri": "https://raw.githubusercontent.com/prettier/prettier/cca946176c3ec04ae46bf7bcb08c5bba8c041682/package.json",
+      "sha256": "f805e62f837b100f3a07b87305501f6c613e7f50ad7d6d043cf26bb17cd2c2d1"
+    }
+  }
+]

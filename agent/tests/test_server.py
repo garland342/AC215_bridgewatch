@@ -25,7 +25,7 @@ RECOMMENDATION = {
             "affected_call_sites": [{"location": "app/images.py:12", "note": "passes size"}],
             "suggested_changes": [{"file": "app/images.py", "change": "rename size"}],
             "rationale": "One call site uses the renamed parameter.",
-            "evidence": ["https://github.com/openai/openai-python/blob/abc/CHANGELOG.md"],
+            "evidence": ["https://x/CHANGELOG.md"],
         }
     ],
 }
@@ -128,3 +128,76 @@ def test_analyze_rejects_unknown_repository_and_empty_input(repos):
     assert client.post("/analyze", json={"repo_id": "../etc", "dependencies": [DEPENDENCY]}).status_code == 404
     assert client.post("/analyze", json={"repo_id": "c" * 32, "dependencies": [DEPENDENCY]}).status_code == 404
     assert client.post("/analyze", json={"repo_id": REPO_ID, "dependencies": []}).status_code == 422
+
+
+def test_unknown_citation_requires_more_evidence(repos):
+    async def stream(task, workspace):
+        yield {"type": "final", "text": REPORT.replace("https://x/CHANGELOG.md", "https://unknown/citation")}
+
+    events = read_events(client_with(stream).post("/analyze", json={"repo_id": REPO_ID, "dependencies": [DEPENDENCY]}))
+    final = events[-1]
+    assert final["recommendation"]["overall"] == "insufficient_evidence"
+    item, = final["recommendation"]["dependencies"]
+    assert item["decision"] == "insufficient_evidence" and item["suggested_changes"] == []
+    assert "renamed" not in final["report"]
+
+
+@pytest.mark.parametrize("invalid_replies", [0, 1, 2])
+def test_ollama_analysis_passes_repository_and_document_evidence(repos, monkeypatch, invalid_replies):
+    import httpx
+
+    monkeypatch.setenv("BRIDGEWATCH_OLLAMA_URL", "http://ollama:11434")
+    (repos / REPO_ID / "src/client.py").write_text("import openai\n")
+    seen = []
+
+    async def post(client, url, **kwargs):
+        payload = kwargs["json"]
+
+        seen.append(json.loads(payload["messages"][1]["content"]))
+        assert url == "http://ollama:11434/api/chat"
+        content = "{" if len(seen) <= invalid_replies else json.dumps(RECOMMENDATION["dependencies"][0])
+        return httpx.Response(200, request=httpx.Request("POST", url), json={"message": {"content": content}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    events = read_events(TestClient(server.app).post("/analyze", json={"repo_id": REPO_ID, "dependencies": [DEPENDENCY]}))
+    assert len(seen) == min(invalid_replies + 1, 2)
+    if invalid_replies == 2:
+        assert events[-1]["type"] == "error"
+        assert "invalid recommendation twice" in events[-1]["message"]
+        return
+    assert [event["type"] for event in events] == ["started", "tool_call", "tool_result", "result"]
+    assert seen[0]["passages"][0]["source_uri"] == DEPENDENCY["documents"][0]["source_uri"]
+    assert "client.py" in str(seen[0]["repository_matches"])
+    assert events[-1]["recommendation"]["dependencies"][0]["decision"] == "update"
+
+
+def test_adk_stream_only_emits_visible_text_and_citations_with_passages(tmp_path, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from google.adk.runners import Runner
+    from google.genai import types
+
+    async def run(self, *, user_id, session_id, new_message):
+        assert user_id == "dashboard" and new_message.parts[0].text == "review"
+        records = [
+            (False, None),
+            (False, [types.Part(text="hidden", thought=True), types.Part(text=" progress ")]),
+            (False, [types.Part.from_function_call(name="search_documentation", args={"query": "x" * 250})]),
+            (False, [types.Part.from_function_response(name="search_documentation", response={"result": {"results": [
+                {"source_uri": "with-passage", "content": "evidence"}, {"source_uri": "no-passage"}]}})]),
+            (True, [types.Part(text="finished")]),
+        ]
+        for final, parts in records:
+            yield SimpleNamespace(content=types.Content(parts=parts) if parts else None,
+                                  is_final_response=lambda final=final: final)
+
+    monkeypatch.setattr(Runner, "run_async", run)
+
+    async def collect():
+        return [event async for event in server.run_agent_stream("review", tmp_path)]
+
+    events = asyncio.run(collect())
+    assert [e["type"] for e in events] == ["message", "tool_call", "tool_result", "final"]
+    assert events[1]["args"]["query"] == "x" * 200 + "…"
+    assert events[2]["source_uris"] == ["with-passage"]

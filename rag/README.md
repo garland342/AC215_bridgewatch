@@ -45,13 +45,12 @@ PostgreSQL full-text retrieval. HNSW is not implemented.
 The default manifest is [`docs/sources.json`](../docs/sources.json). A manifest
 with `snapshot_path` and `sha256` loads verified bytes relative to that manifest
 while keeping the original `source_uri` for citations. Normal sources are read
-from internal files or external UTF-8 Markdown URLs.
+from internal files or external UTF-8 URLs. The format parsers accept Markdown, plain text, RST, HTML, JSON, YAML and OpenAPI JSON/YAML. HTML retains alternative text and captions.
 
 The chunker follows Markdown headings outside code fences, packs paragraphs to
 approximately 700 tokens, and retains blocks up to about 1400 tokens where that
 preserves examples. Oversized fenced examples keep balanced fences/language
-labels on continuations. An individual code line exceeding the budget is
-rejected. Token counts are tiktoken approximations for the hosted model.
+labels on continuations. Oversized individual lines split at Unicode boundaries. Token counts are tiktoken approximations for the hosted model.
 
 `embedding_input()` adds stable document and section context. Matching
 tenant/model/input hashes reuse vectors, so a changed release title alone does
@@ -66,8 +65,7 @@ uncommitted document may need regeneration. Run one ingestion per scope at a tim
 Monitor manifests require `--manifest` and a separate `--repo-id`, usually
 `upstream-monitor`. For versioned `document_key` entries, the latest
 `committed_at` stays current regardless of ingestion order. Unversioned sources
-keep one current snapshot per URI. Unsupported formats such as `openapi_json`
-are skipped explicitly until a matching parser exists.
+keep one current snapshot per URI. Unsupported binary formats are logged and skipped.
 
 ## Retrieval
 

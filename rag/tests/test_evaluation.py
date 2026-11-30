@@ -270,3 +270,16 @@ def test_actual_postgres_vector_and_hybrid_ranking_with_fixed_embedding(tmp_path
         assert by_mode["hybrid"]["results"][0]["chunk_position"] == 1
     finally:
         connection.close()
+
+
+def test_all_required_evidence_and_calibration_use_separate_denominators():
+    from stress_retrieval import choose_cutoff
+
+    q = {"expected_evidence": [{"source_uri": URI, "contains": ["retry"]},
+                               {"source_uri": URI, "contains": ["other"]}]}
+    assert evaluation.score_query(q, [result()])["complete_evidence_at_5"] == 0
+    assert evaluation.score_query(q, [result(), result("other")])["complete_evidence_at_5"] == 1
+    positive = dict(evaluation.score_query(q, [result(), result("other")]), cutoff=None)
+    negative = dict(evaluation.score_query({"expected_evidence": []}, [result()]), cutoff=None)
+    dev = [positive, negative, {**positive, "cutoff": .6}, {**negative, "cutoff": .6, "result_count": 0}]
+    assert choose_cutoff(dev) == .6 and choose_cutoff([positive]) is None

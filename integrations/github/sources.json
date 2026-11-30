@@ -1,0 +1,8 @@
+[
+  {"ecosystem":"pypi","name":"openai","track":"releases","repository":"openai/openai-python","path":"CHANGELOG.md"},
+  {"ecosystem":"pypi","name":"requests","repository":"psf/requests","path":"HISTORY.md"},
+  {"ecosystem":"pypi","name":"httpx","repository":"encode/httpx","path":"CHANGELOG.md"},
+  {"ecosystem":"pypi","name":"flask","repository":"pallets/flask","path":"CHANGES.rst"},
+  {"ecosystem":"npm","name":"express","repository":"expressjs/express","path":"History.md"},
+  {"ecosystem":"npm","name":"axios","repository":"axios/axios","path":"CHANGELOG.md"}
+]
