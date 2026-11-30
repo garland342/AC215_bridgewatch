@@ -1,5 +1,10 @@
 # Bridgewatch runbook
 
+## Cloud SQL cost control
+
+Use local Compose for routine work. For an exclusive cloud session, run `./deploy/cloud-sql run COMMAND [ARGS...]` from the repository root. It prints the emergency stop command, starts the stopped instance, and requests shutdown when the foreground command exits. Keep asynchronous jobs inside the session until they finish. If the machine is killed or loses connectivity, run **`./deploy/cloud-sql stop`** from another authenticated checkout. Confirm **NEVER** with `./deploy/cloud-sql status`. Storage can still incur charges.
+
+
 Run commands from the repository root. This is the operational reference for
 local development, RAG evaluation, managed execution, deployment, and logging.
 Use the [architecture](internal/architecture.md),
