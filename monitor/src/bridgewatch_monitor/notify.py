@@ -32,6 +32,9 @@ Rules for what is sent:
 - Only once manifest has processed the event, so the envelope carries its
   evidence documents. Streams without document rules ("watch only") are
   never processed by manifest and are sent at once.
+- Not to a repository already on the released version or newer, when its
+  subscription records an exact pin (``"versions"``, written by
+  ``subscribe``). Only releases carry a version; commits are never skipped.
 - Each (event, repository) pair once. Deliveries are recorded in
   ``notified.txt`` as they happen; a failed one is not recorded, so the next
   run tries it again. Dispatches are not retried within a run, because each
@@ -52,6 +55,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from packaging.version import InvalidVersion, Version
+
 from bridgewatch_monitor.envelope import EnvelopeError, build_envelope
 from bridgewatch_monitor.github import GitHubClient, GitHubError, RateLimitExceeded
 from bridgewatch_monitor.models import ChangeEvent, Source
@@ -66,7 +71,7 @@ DEFAULT_SUBSCRIBERS_PATH = Path(__file__).resolve().parents[2] / "subscribers.js
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
-SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "notes"}
+SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "versions", "notes"}
 DELIVERIES = ("dispatch", "hosted")
 
 
@@ -86,6 +91,9 @@ class Subscriber:
         delivery: ``"dispatch"`` (the repository's workflow analyzes) or
             ``"hosted"`` (BridgeWatch's worker analyzes, via the outbox).
         notes: Free text for people; ignored by the code.
+        versions: The exact version the repository pins, per integration,
+            e.g. ``{"openai": "3.36.0"}``. A release at or below it is
+            skipped. Absent when unknown (unpinned), so nothing is skipped.
     """
 
     repository: str
@@ -93,6 +101,7 @@ class Subscriber:
     since: str
     notes: str | None = None
     delivery: str = "dispatch"
+    versions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -119,6 +128,8 @@ class NotifySummary:
     Attributes:
         results: One per notification attempted, in sending order.
         waiting: Events held back until manifest has processed them.
+        up_to_date: Deliveries skipped because the repository already pins
+            the released version or newer.
         dry_run: Nothing was sent or recorded.
         rate_limited: GitHub's rate limit stopped the run; the rest are
             still pending.
@@ -127,6 +138,7 @@ class NotifySummary:
 
     results: list[NotifyResult] = field(default_factory=list)
     waiting: int = 0
+    up_to_date: int = 0
     dry_run: bool = False
     rate_limited: bool = False
     reset_at: str | None = None
@@ -178,12 +190,14 @@ def load_subscribers(sources: list[Source], path: Path = DEFAULT_SUBSCRIBERS_PAT
 
 def pending_notifications(
     sources: list[Source], subscribers: list[Subscriber], store: Store
-) -> tuple[list[Notification], int]:
+) -> tuple[list[Notification], int, int]:
     """Work out what to send. Reads the data folder; sends and writes nothing.
 
     Returns:
-        The notifications to send, oldest detection first, and the number of
-        events held back because manifest has not processed them yet.
+        The notifications to send, oldest detection first; the number of
+        events held back because manifest has not processed them yet; and
+        the number of deliveries skipped because the repository is already
+        on the released version or newer.
     """
     events = [event for event in store.load_events() if event.origin == "check"]
     events.sort(key=lambda event: (event.detected_at, event.event_id))
@@ -195,6 +209,7 @@ def pending_notifications(
 
     notifications = []
     waiting = set()
+    up_to_date = 0
     for event in events:
         interested = [
             subscriber
@@ -203,6 +218,9 @@ def pending_notifications(
             and event.detected_at >= subscriber.since
             and (event.event_id, subscriber.repository) not in done
         ]
+        current = [subscriber for subscriber in interested if _already_current(event, subscriber)]
+        up_to_date += len(current)
+        interested = [subscriber for subscriber in interested if subscriber not in current]
         if not interested:
             continue
         if event.stream_key in with_documents and not _manifest_processed(event, progress.get(event.stream_key)):
@@ -211,7 +229,7 @@ def pending_notifications(
         notifications.extend(
             Notification(event, subscriber.repository, subscriber.delivery) for subscriber in interested
         )
-    return notifications, len(waiting)
+    return notifications, len(waiting), up_to_date
 
 
 def run_notify(
@@ -234,8 +252,8 @@ def run_notify(
             ``None`` for a dry run or when every subscriber is hosted.
         dry_run: Build every envelope, but send, write and record nothing.
     """
-    notifications, waiting = pending_notifications(sources, subscribers, store)
-    summary = NotifySummary(waiting=waiting, dry_run=dry_run)
+    notifications, waiting, up_to_date = pending_notifications(sources, subscribers, store)
+    summary = NotifySummary(waiting=waiting, dry_run=dry_run, up_to_date=up_to_date)
     for notification in notifications:
         event = notification.event
         try:
@@ -267,6 +285,21 @@ def run_notify(
 
 
 # -- helpers -----------------------------------------------------------------
+
+
+def _already_current(event: ChangeEvent, subscriber: Subscriber) -> bool:
+    """True if ``subscriber`` already pins this release's version or a newer one.
+
+    Only releases have a version (their tag, e.g. ``v3.60.0``); a commit, or
+    a tag or pin that isn't a version, is never treated as current.
+    """
+    pinned = subscriber.versions.get(event.integration)
+    if event.stream != "releases" or pinned is None:
+        return False
+    try:
+        return Version(event.ref.removeprefix("v")) <= Version(pinned)
+    except InvalidVersion:
+        return False
 
 
 def _manifest_processed(event: ChangeEvent, progress: Any) -> bool:
@@ -317,4 +350,15 @@ def _parse_subscriber(entry: Any, where: str, known_integrations: set[str]) -> S
     delivery = entry.get("delivery", "dispatch")
     if delivery not in DELIVERIES:
         raise SubscriberError(f'{where}: "delivery" must be one of {", ".join(DELIVERIES)}, not {delivery!r}')
-    return Subscriber(repository, tuple(integrations), moment.strftime("%Y-%m-%dT%H:%M:%SZ"), notes, delivery)
+
+    versions = entry.get("versions", {})
+    if not isinstance(versions, dict) or not all(
+        isinstance(name, str) and isinstance(version, str) for name, version in versions.items()
+    ):
+        raise SubscriberError(f'{where}: "versions" must map integration names to version strings')
+    unknown_versions = sorted(set(versions) - set(integrations))
+    if unknown_versions:
+        raise SubscriberError(f'{where}: "versions" names integrations not subscribed to: {", ".join(unknown_versions)}')
+    return Subscriber(
+        repository, tuple(integrations), moment.strftime("%Y-%m-%dT%H:%M:%SZ"), notes, delivery, dict(versions)
+    )

@@ -424,6 +424,8 @@ def _print_notify_report(summary: NotifySummary) -> None:
         print("Failed notifications are not recorded and will be tried again on the next run.")
     if summary.waiting:
         print(f"{_count(summary.waiting, 'event')} waiting for manifest to record their documents.")
+    if summary.up_to_date:
+        print(f"{_count(summary.up_to_date, 'delivery')} skipped: the repository already pins that version or newer.")
     if summary.rate_limited:
         print(f"Stopped early: GitHub rate limit reached (resets at {summary.reset_at or 'an unknown time'}).")
 

@@ -85,6 +85,7 @@ def test_release_task_names_the_change_evidence_and_tools():
     assert "read-only" in task
     assert "Versions reviewed" in task
     assert "Call sites checked and unaffected" in task
+    assert "The dependency declaration (e.g. requirements.txt) is not a call site" in task
 
 
 def test_release_task_asks_for_every_release_since_the_pinned_version():

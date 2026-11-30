@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
+from packaging.version import InvalidVersion, Version
+
 from bridgewatch_monitor.github import GitHubClient
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import DEFAULT_SUBSCRIBERS_PATH, REPOSITORY_PATTERN, load_subscribers
@@ -175,6 +177,26 @@ def discover(repository: str, sources: list[Source], github: GitHubClient) -> Di
     return discovery
 
 
+def pinned_versions(discovery: Discovery) -> dict[str, str]:
+    """Return the exact version pinned per integration, for notify's up-to-date skip.
+
+    With several declarations, the lowest pin wins: the oldest version in use
+    is the one most likely to be affected. An integration with any unpinned
+    declaration (``openai>=3``) is left out, because its version is unknown
+    and nothing must be skipped for it.
+    """
+    versions = {}
+    for integration, found in discovery.integrations.items():
+        pins = [dependency.pinned for dependency in found]
+        if not pins or None in pins:
+            continue
+        try:
+            versions[integration] = str(min(Version(pin) for pin in pins))
+        except InvalidVersion:
+            continue
+    return versions
+
+
 def subscribe(
     discovery: Discovery,
     sources: list[Source],
@@ -215,6 +237,9 @@ def subscribe(
         "delivery": delivery,
         "notes": f"Subscribed by `bridgewatch-monitor subscribe` on {moment[:10]} from {packages}.",
     }
+    versions = pinned_versions(discovery)
+    if versions:
+        entry["versions"] = versions
     if existing:
         entries[entries.index(existing)] = entry
     else:

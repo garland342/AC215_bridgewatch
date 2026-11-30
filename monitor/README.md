@@ -184,6 +184,10 @@ subscribing does not replay history. Rules:
 
 - live events only (backfill is never sent), each `(event, repository)` pair
   once, recorded in `data/notified.txt` as it is accepted;
+- not to a repository already on the released version: `subscribe` records
+  each integration's exact pin (`"versions": {"openai": "3.36.0"}`, the lowest
+  when several files pin it, none when any declaration is unpinned), and a
+  release at or below it is skipped and counted as up to date;
 - an event waits until `manifest` has processed it, so its envelope carries
   its evidence documents (watch-only streams are sent at once);
 - a failed dispatch is not recorded and is tried again on the next run.

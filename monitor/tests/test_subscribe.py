@@ -175,3 +175,16 @@ def test_command_reports_an_unreadable_repository(monkeypatch, cli, capsys):
     monkeypatch.setattr("bridgewatch_monitor.cli.GitHubClient", lambda token: fake_github(status=404))
     assert main(cli) == 1
     assert "404" in capsys.readouterr().err
+
+
+
+def test_subscribe_records_the_lowest_exact_pin_and_omits_unpinned(tmp_path):
+    files = {"requirements.txt": "openai==3.36.1\n", "svc/requirements.txt": "openai==3.30.0\n"}
+    entry = subscribe(discover(REPO, SOURCES, fake_github(files)), SOURCES, delivery="hosted",
+                      path=tmp_path / "a.json")
+    assert entry["versions"] == {"openai": "3.30.0"}  # the oldest version in use
+
+    files["svc/requirements.txt"] = "openai>=3\n"  # unknown version: never skip
+    entry = subscribe(discover(REPO, SOURCES, fake_github(files)), SOURCES, delivery="hosted",
+                      path=tmp_path / "b.json")
+    assert "versions" not in entry

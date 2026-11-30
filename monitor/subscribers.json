@@ -2,10 +2,27 @@
   "subscribers": [
     {
       "repository": "garland342/AC215_bridgewatch",
-      "integrations": ["openai"],
+      "integrations": [
+        "openai"
+      ],
       "since": "2026-11-26T00:00:00Z",
       "delivery": "hosted",
-      "notes": "BridgeWatch subscribes to itself. 'hosted': BridgeWatch's worker (bridgewatch-agent-analyze) clones the repository, runs the agent and reports as an issue. Use 'dispatch' to have the repository's own workflow (.github/workflows/bridgewatch.yml) receive the change instead. 'since' includes openai v3.60.0, the latest release when notify was added."
+      "notes": "Subscribed by `bridgewatch-monitor subscribe` on 2026-11-30 from openai==3.36.1 (examples/openai-decisions-app/requirements.txt).",
+      "versions": {
+        "openai": "3.36.1"
+      }
+    },
+    {
+      "repository": "onyinyeokonkwo3/bridgewatch-test-repo",
+      "integrations": [
+        "openai"
+      ],
+      "since": "2026-11-26T00:00:00Z",
+      "delivery": "hosted",
+      "notes": "Subscribed by `bridgewatch-monitor subscribe` on 2026-11-30 from openai==3.36.0 (requirements.txt).",
+      "versions": {
+        "openai": "3.36.0"
+      }
     }
   ]
 }
