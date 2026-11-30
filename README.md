@@ -14,6 +14,7 @@ retrieval through an authenticated API; automatic repair is future work.
 | Deploy to Kubernetes, reproduce scaling, or configure GKE promotion | [Kubernetes runbook](docs/kubernetes.md) |
 | Understand the services and storage | [Architecture](docs/internal/architecture.md) |
 | Call the backend | [API reference](docs/internal/backend-api.md) |
+| Understand or run the tests, CI and coverage | [Testing](docs/TESTING.md) |
 | Review measured results, screenshots, and submission evidence | [Milestone 3 evidence](docs/evidence/milestone3/README.md) |
 
 ## Milestone 4 RAG demo

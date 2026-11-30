@@ -90,6 +90,8 @@ See the [endpoint reference](internal/backend-api.md), [runbook](RUNBOOK.md), [G
 
 ## Test strategy and reproduction
 
+The [testing guide](TESTING.md) explains the strategy, tools, each suite, the CI jobs, coverage and manual commands in full. In summary:
+
 - RAG unit tests cover format handling, chunk boundaries, scoring, search requests, snapshot hashes and native refresh replay. Agent tests cover tool input and unsupported citations. The ordinary Python suites run without hosted model credentials.
 - The pgvector CI job exercises real SQL for historical snapshots, current selection, cosine rejection and exact package scope. The dashboard suite covers desktop/mobile user flows with mocked backend responses. A separate browser test uploads the real sample ZIP, checks source links from the seeded API, then runs Analyze and verifies the final dependency recommendation.
 - The CPU demo starts from [compose.demo.yaml](../compose.demo.yaml). The first run downloads model weights and dependencies. The credentialed agent uses the existing [agent setup](../agent/README.md). The stress benchmark reports retrieval quality and per-repository coverage independently of agent answer quality.
