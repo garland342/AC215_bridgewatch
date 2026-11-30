@@ -18,7 +18,8 @@ JSON file per (event, repository): ``{"repository": "owner/name",
 "envelope": {...}}``. A handled file moves to ``outbox/done/``; a file that
 can never be handled (malformed, or a refused event) moves to
 ``outbox/failed/``; anything that may work next time (network, model,
-GitHub) stays where it is, so the next run retries it. In the cloud the
+GitHub) stays where it is, so the next run retries it. ``--no-issue``
+previews: it prints each report and leaves the messages queued. In the cloud the
 folder becomes a queue carrying the same message.
 
 Code handling rules: the clone is read, never executed, and deleted after the
@@ -293,9 +294,9 @@ def process_outbox(
             results.append(OutboxResult(path, "skipped", reason))
             continue
         if issues is None:
+            # A preview: the message stays in the outbox for the run that reports.
             print(issue_body(envelope, analysis), file=out)
-            _move(path, outbox / "done")
-            results.append(OutboxResult(path, "printed"))
+            results.append(OutboxResult(path, "printed", "left in the outbox"))
             continue
         try:
             url, created = issues.report(repository, issue_title(envelope), issue_body(envelope, analysis),
@@ -326,7 +327,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--outbox", type=Path, required=True, metavar="DIR",
                         help="the monitor's outbox folder, e.g. monitor/data/outbox")
-    parser.add_argument("--no-issue", action="store_true", help="print each report instead of opening an issue")
+    parser.add_argument("--no-issue", action="store_true",
+                        help="preview: print each report instead of opening an issue, and leave the messages queued")
     args = parser.parse_args(argv)
 
     token = os.environ.get(TOKEN_VARIABLE, "").strip()

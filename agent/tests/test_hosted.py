@@ -226,6 +226,7 @@ def test_without_issues_the_report_is_printed(tmp_path):
     out = io.StringIO()
     (result,) = process_outbox(outbox, TOKEN, None, runner=fake_runner(), cloner=fake_cloner({}), out=out)
     assert result.outcome == "printed" and "**Affected** by 3.37.0" in out.getvalue()
+    assert (outbox / "a.json").exists()  # a preview leaves the message for the real run
 
 
 def test_command_needs_the_token(tmp_path, monkeypatch, capsys):

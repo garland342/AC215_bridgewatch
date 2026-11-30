@@ -349,7 +349,7 @@ def _print_notify_report(summary: NotifySummary) -> None:
     if summary.dry_run:
         print(f"Dry run: {_count(summary.sent, 'notification')} would be sent; nothing was sent or recorded.")
     else:
-        print(f"{_count(summary.sent, 'notification')} sent, {_count(summary.failed, 'failed')}.")
+        print(f"{_count(summary.sent, 'notification')} delivered, {summary.failed} failed.")
     if summary.failed:
         print("Failed notifications are not recorded and will be tried again on the next run.")
     if summary.waiting:

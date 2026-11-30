@@ -160,7 +160,7 @@ key. For each message the monitor's `notify` wrote to the outbox
 Malformed or refused messages (e.g. backfilled events) move to
 `outbox/failed/`; failures that may pass (network, model, GitHub) leave the
 message in place for the next run, and the command exits 1. `--no-issue`
-prints each report instead. The monitor's pipeline runs this as stage 5,
+previews: it prints each report and leaves the messages queued. The monitor's pipeline runs this as stage 5,
 after a successful ingestion, so the change's documents are already
 searchable.
 
