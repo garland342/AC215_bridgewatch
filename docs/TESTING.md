@@ -91,7 +91,7 @@ offline.
 | `test_server.py` | `/analyze` streaming order, failure reporting, input validation, **downgrading recommendations that cite unretrieved sources** to `insufficient_evidence`, and the local Qwen path |
 | `test_retrieval_smoke.py` | Pass and fail rules of the live retrieval smoke test, without calling Gemini |
 
-### Monitor: `monitor/tests/` (316 passed)
+### Monitor: `monitor/tests/` (339 passed)
 
 | File | Covers |
 | --- | --- |
@@ -99,6 +99,7 @@ offline.
 | `test_check.py`, `test_backfill.py` | Detecting new commits and releases, first-run baselines, history gaps, one failing stream not stopping the others, saving progress after a crash, rebuilding history without duplicates |
 | `test_manifest.py` | Turning events into versioned document manifests |
 | `test_envelope.py` | Building change event envelopes; refusing backfilled events; schema validation of real examples; drift guards |
+| `test_notify.py` | Delivering changes to subscribed repositories: `subscribers.json` validation; only live events since subscribing; waiting for manifest so envelopes carry evidence; each delivery once (ledger); the dispatch request, with its payload validated against the contract schema; failures, rate limits and network errors left pending, never retried within a run; dry run |
 | `test_registry.py`, `test_models.py`, `test_store.py`, `test_cli.py` | Source registry validation, models, the append-only data folder, and the command line |
 | `test_security*.py` (5 files) | The vulnerability monitor: feed HTTP contracts with synthetic records, manifest fallbacks, emergency policy and report display |
 
@@ -123,6 +124,7 @@ artifact as `junit-pipelines-deploy.xml`.
 | Unit suites inside containers | Each Python service's tests run inside its built Docker image, and the dashboard API-client test inside the dashboard build image, so the shipped environment is tested, not only the developer's | CI job **Containers** |
 | Compose smoke test | Dashboard → nginx proxy → RAG API: `/health` directly and through the proxy, a ZIP upload, and dependency extraction read back | CI job **Containers** |
 | Envelope pipe | Monitor envelope output validated by the agent's models, through the shared example files | Unit suites on both sides |
+| Monitor → GitHub dispatch | The dispatch request `notify` sends (mocked GitHub) and the receiving workflow's summary step, run against a real envelope | `test_notify.py`; the receiving step runs on each real dispatch in the **BridgeWatch dependency evidence** workflow |
 
 ## System and end-to-end tests
 
@@ -154,7 +156,7 @@ Line coverage measured locally on 2026-11-30 with the CI commands:
 
 | Service | Covered lines | Coverage |
 | --- | --- | --- |
-| Monitor | 2,247 / 2,402 | 93.6% |
+| Monitor | 2,449 / 2,610 | 93.8% |
 | RAG | 831 / 903 | 92.0% |
 | Agent | 622 / 848 | 73.4% |
 

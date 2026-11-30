@@ -145,6 +145,46 @@ Backfilled events are refused (exit 1): history never starts agent work. The
 tests check that the event dataclass and the schema match, so changing
 `ChangeEvent` means changing the contract too.
 
+## Notifying subscribed repositories
+
+`notify` delivers new changes to the repositories listed in
+[`subscribers.json`](subscribers.json). For each live event a repository
+subscribed to, it sends that repository a GitHub
+[`repository_dispatch`](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
+with event type `bridgewatch-upstream-change` and the event's envelope as
+`client_payload`. A workflow listening for that event starts on the
+repository's latest commit; BridgeWatch's own
+[`bridgewatch.yml`](../.github/workflows/bridgewatch.yml) is subscribed and
+writes each received change to its job summary.
+
+```bash
+uv run bridgewatch-monitor notify --dry-run   # what would be sent; sends and records nothing
+uv run --env-file ../.env bridgewatch-monitor notify
+```
+
+Each subscriber lists a `repository`, the `integrations` it uses (names from
+`sources.json`) and `since`: only events detected from then on are sent, so
+subscribing does not replay history. Rules:
+
+- live events only (backfill is never sent), each `(event, repository)` pair
+  once, recorded in `data/notified.txt` as it is accepted;
+- an event waits until `manifest` has processed it, so its envelope carries
+  its evidence documents (watch-only streams are sent at once);
+- a failed dispatch is not recorded and is tried again on the next run.
+  Dispatches are not retried within a run: each accepted request starts a
+  workflow run.
+
+Sending needs `BRIDGEWATCH_DISPATCH_TOKEN` in `.env`: a fine-grained token
+with **Contents: read and write** on the subscribed repositories only (GitHub
+requires write access to send a dispatch). It is kept separate from the
+read-only `GITHUB_TOKEN` so that polling never holds write access.
+
+`subscribers.json` and the token stand in for a GitHub App: installing an App
+would record the subscription (from the repository's dependency files) and
+provide a short-lived token per repository, with the same dispatch and
+payload. Exit codes: 0 sent or nothing to send, 1 a dispatch failed, 2 a
+broken `subscribers.json` or a missing token.
+
 ## Running in Docker
 
 From the repository root (the `monitor` service in `compose.yaml`):
@@ -181,7 +221,9 @@ hour on the hour with [`scripts/run-pipeline.sh`](scripts/run-pipeline.sh):
 1. `check` records new upstream changes;
 2. `manifest` turns new events into a manifest (it writes nothing and makes no
    requests when nothing is new);
-3. every manifest not yet listed in `data/ingested_manifests.txt` is ingested
+3. `notify` sends new changes to subscribed repositories (see above); skipped
+   unless `.env` sets `BRIDGEWATCH_DISPATCH_TOKEN`;
+4. every manifest not yet listed in `data/ingested_manifests.txt` is ingested
    into the RAG collection `upstream-monitor` (`rag/scripts/ingest.py`), oldest
    first. A manifest is added to that ledger only after it was ingested, so a
    failed ingestion (Docker not running, expired Google login, network) is
@@ -255,6 +297,7 @@ Written to `monitor/data/` (gitignored), one run at a time:
 | `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
 | `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `ingested_manifests.txt` | Appended by `scripts/run-pipeline.sh` after each successful ingestion | Names of manifests already ingested; any manifest not listed is ingested on the next run |
+| `notified.txt` | Appended by `notify` after each accepted dispatch | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated

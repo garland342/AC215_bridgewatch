@@ -17,4 +17,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A dispatch from `bridgewatch-monitor notify` carries one change event
+      # envelope (contracts/change_event.v1.schema.json). The payload is read
+      # with jq from the event file, never interpolated into the script:
+      # release titles are third-party text.
+      - name: Summarize the upstream change
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          jq -r '.client_payload as $p | $p.event as $e |
+            "### Upstream change: \($e.integration) (\($e.repository))",
+            "",
+            "- **\(if $e.stream == "releases" then "Release \($e.ref)" else "Commit \($e.ref[0:7])" end)**: \($e.title)",
+            "- Published \($e.occurred_at), detected \($e.detected_at)",
+            "- [Upstream link](\($e.url)) · event `\($e.event_id[0:12])` · contract v\($p.contract_version)",
+            "- Evidence: \(if ($p.documents | length) == 0 then "none recorded" else ($p.documents | map("[\(.title)](\(.source_uri))") | join(", ")) end)"
+          ' "$GITHUB_EVENT_PATH" >> "$GITHUB_STEP_SUMMARY"
+          jq '.client_payload' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/change-envelope.json"
+      - if: github.event_name == 'repository_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: change-envelope
+          path: ${{ runner.temp }}/change-envelope.json
       - uses: ./integrations/github

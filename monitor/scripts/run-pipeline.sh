@@ -1,16 +1,20 @@
 #!/bin/sh
-# Run the upstream-documentation pipeline once: check -> manifest -> ingest.
+# Run the upstream-documentation pipeline once: check -> manifest -> notify -> ingest.
 #
 #   monitor/scripts/run-pipeline.sh
 #
 # Meant to run hourly from launchd (see monitor/README.md, "Running hourly on
-# macOS"), and safe to run by hand. The three stages:
+# macOS"), and safe to run by hand. The four stages:
 #
 #   1. bridgewatch-monitor check     record new upstream changes (events.jsonl)
 #   2. bridgewatch-monitor manifest  turn new events into a manifest; writes
 #                                    nothing and calls nothing when no events
 #                                    are new, so running it every hour is free
-#   3. rag/scripts/ingest.py         ingest every manifest not yet listed in
+#   3. bridgewatch-monitor notify    send new changes to the repositories in
+#                                    subscribers.json (repository_dispatch);
+#                                    skipped unless .env sets
+#                                    BRIDGEWATCH_DISPATCH_TOKEN
+#   4. rag/scripts/ingest.py         ingest every manifest not yet listed in
 #                                    data/ingested_manifests.txt into the RAG
 #                                    collection "upstream-monitor"
 #
@@ -84,7 +88,18 @@ log "-- manifest"
 (cd "$MONITOR_DIR" && uv run --env-file "$ENV_FILE" bridgewatch-monitor manifest)
 manifest_status=$?
 
-# 3. ingest pending manifests, oldest first (file names are UTC timestamps).
+# 3. notify subscribed repositories. Opt-in: only a machine meant to send
+# dispatches has the write token, so without it the stage is skipped, not failed.
+log "-- notify"
+if [ -n "$(setting BRIDGEWATCH_DISPATCH_TOKEN)" ]; then
+    (cd "$MONITOR_DIR" && uv run --env-file "$ENV_FILE" bridgewatch-monitor notify)
+    notify_status=$?
+else
+    log "skipped: BRIDGEWATCH_DISPATCH_TOKEN is not set in .env"
+    notify_status=0
+fi
+
+# 4. ingest pending manifests, oldest first (file names are UTC timestamps).
 log "-- ingest"
 touch "$LEDGER"
 pending=""
@@ -165,8 +180,8 @@ else
     fi
 fi
 
-log "== pipeline end (check=$check_status manifest=$manifest_status ingest=$ingest_status)"
-for status in "$check_status" "$manifest_status" "$ingest_status"; do
+log "== pipeline end (check=$check_status manifest=$manifest_status notify=$notify_status ingest=$ingest_status)"
+for status in "$check_status" "$manifest_status" "$notify_status" "$ingest_status"; do
     if [ "$status" -ne 0 ]; then
         exit "$status"
     fi

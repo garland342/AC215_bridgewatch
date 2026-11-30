@@ -1,0 +1,10 @@
+{
+  "subscribers": [
+    {
+      "repository": "garland342/AC215_bridgewatch",
+      "integrations": ["openai"],
+      "since": "2026-11-26T00:00:00Z",
+      "notes": "BridgeWatch subscribes to itself: .github/workflows/bridgewatch.yml receives the dispatch. 'since' includes openai v3.60.0, the latest release when notify was added, so the first run delivers exactly one event end to end."
+    }
+  ]
+}

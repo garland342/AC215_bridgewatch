@@ -90,14 +90,24 @@ still valid evidence to cite, but its content is not in the search index.
 
 ### Delivery
 
-Today a pipe, so the agent never reads the monitor's files directly:
+The envelope is the payload in every delivery mechanism; consumers never read
+the monitor's files directly.
 
-```bash
-bridgewatch-monitor envelope <event_id> | bridgewatch-agent-handle-event -
-```
+- **GitHub `repository_dispatch`** (automatic): `bridgewatch-monitor notify`
+  sends each new live change to the repositories in `monitor/subscribers.json`
+  with event type `bridgewatch-upstream-change` and the envelope as
+  `client_payload`. A workflow reads it as `github.event.client_payload` (see
+  [`.github/workflows/bridgewatch.yml`](../.github/workflows/bridgewatch.yml)).
+  The envelope's three top-level properties fit GitHub's limit of ten.
+- **A pipe** (by hand):
 
-Later, the pipeline can publish each new envelope to a queue (e.g. Pub/Sub)
-for the agent to consume; the payload stays the same.
+  ```bash
+  bridgewatch-monitor envelope <event_id> | bridgewatch-agent-handle-event -
+  ```
+
+Later, a queue (e.g. Pub/Sub) can carry the same payload. Whatever the
+transport, a consumer may receive an envelope twice and should recognise the
+repeat by `event_id`.
 
 ### Not part of this contract (yet)
 

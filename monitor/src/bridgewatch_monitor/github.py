@@ -15,7 +15,11 @@ what changed since the last check.
 (``list_directory``), which lists a folder as it was at a commit or tag,
 with each file's blob hash.
 
-Two endpoints are used:
+``notify`` is the only writer: ``POST /repos/{owner}/{repo}/dispatches``
+(``dispatch``) starts workflows in a subscribed repository, with a separate
+token that has write access.
+
+Two endpoints are used for polling:
 
 - ``GET /repos/{owner}/{repo}/commits?path=...``: commits touching one path,
   newest first. GitHub filters by a single path per request, which is why
@@ -474,6 +478,41 @@ class GitHubClient:
         return sha
 
     # -- one request, with retries ------------------------------------------
+
+    def dispatch(self, repository: str, event_type: str, client_payload: dict[str, Any]) -> None:
+        """Send a ``repository_dispatch`` event, which starts workflows in ``repository``.
+
+        Workflows listening for ``repository_dispatch`` with this
+        ``event_type`` run on the repository's default branch and can read
+        ``client_payload`` as ``github.event.client_payload``. The token must
+        have write access to the repository's contents.
+
+        Unlike reads, this is never retried: each accepted request starts a
+        workflow run, so retrying after a lost response could start two. The
+        caller records successes and tries failures again on its next run.
+
+        Raises:
+            RateLimitExceeded: GitHub refused because of rate limits.
+            GitHubError: Any other failure, with the status (``None`` for a
+                network error) and a hint for the common causes.
+        """
+        url = f"/repos/{repository}/dispatches"
+        try:
+            response = self._http.post(url, json={"event_type": event_type, "client_payload": client_payload})
+        except httpx.TransportError as error:
+            raise GitHubError(f"POST {url}: network error: {error!r}") from None
+        if response.status_code == 204:
+            return
+        _raise_if_rate_limited(response)
+        hint = {
+            401: " (the token is missing, expired or invalid)",
+            403: " (the token cannot write to this repository)",
+            404: " (no such repository, or the token has no access to it)",
+            422: " (GitHub rejected the payload)",
+        }.get(response.status_code, "")
+        raise GitHubError(
+            f"POST {url} returned {response.status_code}: {_message(response)}{hint}", response.status_code
+        )
 
     def _get(
         self, url: str, params: dict[str, Any], etag: str | None, tally: "_Tally", *, accept: str | None = None
