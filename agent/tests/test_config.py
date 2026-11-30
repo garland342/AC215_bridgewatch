@@ -51,3 +51,28 @@ def test_load_config_parses_overrides() -> None:
 def test_load_config_rejects_invalid_values(name: str, value: str) -> None:
     with pytest.raises(ValueError):
         load_config({name: value})
+
+
+def test_model_resilience_settings_have_defaults_and_overrides() -> None:
+    defaults = load_config({})
+    assert defaults.fallback_models == ()
+    assert (defaults.model_retry_attempts, defaults.model_retry_initial_delay, defaults.model_retry_max_delay) == (5, 1.0, 60.0)
+
+    config = load_config({
+        "BRIDGEWATCH_AGENT_FALLBACK_MODELS": " gemini-3.5-pro , , gemini-3.5-flash",
+        "BRIDGEWATCH_MODEL_RETRY_ATTEMPTS": "3",
+        "BRIDGEWATCH_MODEL_RETRY_INITIAL_DELAY": "0.5",
+        "BRIDGEWATCH_MODEL_RETRY_MAX_DELAY": "20",
+    })
+    assert config.fallback_models == ("gemini-3.5-pro",)  # blanks and the primary model are dropped
+    assert (config.model_retry_attempts, config.model_retry_initial_delay, config.model_retry_max_delay) == (3, 0.5, 20.0)
+
+
+@pytest.mark.parametrize("name, value", [
+    ("BRIDGEWATCH_MODEL_RETRY_ATTEMPTS", "0"),
+    ("BRIDGEWATCH_MODEL_RETRY_INITIAL_DELAY", "-1"),
+    ("BRIDGEWATCH_MODEL_RETRY_MAX_DELAY", "soon"),
+])
+def test_invalid_model_resilience_settings_are_rejected(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        load_config({name: value})
