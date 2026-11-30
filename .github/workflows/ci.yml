@@ -52,6 +52,17 @@ jobs:
           set -o pipefail
           python ../deploy/coverage_report.py reports/coverage.json | tee reports/coverage-gaps.txt
 
+      # pipelines/ and deploy/ have no project of their own; their tests run in
+      # the RAG environment (all groups, for kfp), as in the runbook.
+      - name: Test pipelines and deploy
+        if: matrix.service == 'rag'
+        working-directory: .
+        run: >
+          uv run --project rag --all-groups --locked
+          pytest -c rag/pyproject.toml -p no:cacheprovider
+          --junitxml=rag/reports/junit-pipelines-deploy.xml
+          pipelines/tests deploy/tests
+
       - name: Coverage summary
         if: always()
         run: |
