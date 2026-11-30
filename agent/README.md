@@ -175,6 +175,42 @@ environment points at: locally, the search stack
 reads the `upstream-monitor` collection) and Gemini on Vertex AI through
 Application Default Credentials.
 
+### Try hosted analysis without Google Cloud
+
+Everything except search and the model is real (the clone and the issue);
+those two run locally: the credential-free demo stack's search API, and
+Gemini through a Google AI Studio API key instead of Vertex AI. This is how
+[issue #25](https://github.com/garland342/AC215_bridgewatch/issues/25) was
+produced. From the repository root, with `BRIDGEWATCH_REPO_TOKEN` and
+`GEMINI_API_KEY` in `.env`:
+
+```bash
+# 1. Search: start the demo stack and add the real CHANGELOG your monitor
+#    recorded for the change (here openai v3.60.0) to its collection.
+docker compose -f compose.demo.yaml up -d --build dashboard
+python3 -c "import json; m = json.load(open('monitor/data/manifests/2026-11-26T191307Z.json')); \
+json.dump([e for e in m if e['provider'] == 'openai'], open('/tmp/bw-evidence.json', 'w'))"
+docker compose -f compose.demo.yaml run --rm --no-deps -v /tmp/bw-evidence.json:/evidence/manifest.json:ro \
+  seed python scripts/ingest.py --manifest /evidence/manifest.json --repo-id local-seed --raw-dir /data/raw
+
+# 2. Queue the change for a repository subscribed with "delivery": "hosted"
+#    (monitor/subscribers.json). Delete the event's line from
+#    monitor/data/notified.txt first to deliver it again.
+(cd monitor && uv run bridgewatch-monitor notify)
+
+# 3. Analyze: preview with --no-issue, then run again without it to report.
+cd agent
+val() { sed -n "s/^$1=//p" ../.env | tail -1; }
+BRIDGEWATCH_REPO_TOKEN="$(val BRIDGEWATCH_REPO_TOKEN)" GOOGLE_API_KEY="$(val GEMINI_API_KEY)" \
+  GOOGLE_GENAI_USE_VERTEXAI=False BRIDGEWATCH_RAG_URL=http://localhost:8000 \
+  uv run bridgewatch-agent-analyze --outbox ../monitor/data/outbox --no-issue
+```
+
+Variables are passed explicitly rather than with `--env-file`, because the
+`.env` template selects Vertex AI (`GOOGLE_GENAI_USE_VERTEXAI=True`). Indexing
+the openai CHANGELOG takes two to three minutes on a laptop; an analysis takes
+one to two minutes and about twenty tool calls.
+
 ## Configuration and model access
 
 The agent will use Google ADK with Gemini hosted on Vertex AI. Model name, GCP
