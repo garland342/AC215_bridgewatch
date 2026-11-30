@@ -208,6 +208,9 @@ def test_outbox_messages_are_reported_skipped_rejected_or_kept_for_retry(tmp_pat
     outcomes = {result.path.name: result.outcome for result in results}
     assert outcomes == {"a.json": "reported", "b.json": "skipped", "c.json": "invalid", "d.json": "invalid"}
     assert sorted(p.name for p in (outbox / "done").iterdir()) == ["a.json", "b.json"]
+    (report,) = [json.loads(line) for line in (outbox / "reports.jsonl").read_text().splitlines()]
+    assert report["repository"] == REPO and report["change"] == "openai release v3.42.0"
+    assert report["issue_url"] == f"https://github.com/{REPO}/issues/7" and report["opened"] is True
     assert sorted(p.name for p in (outbox / "failed").iterdir()) == ["c.json", "d.json"]
     assert list(outbox.glob("*.json")) == []
 

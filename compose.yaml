@@ -20,6 +20,10 @@ services:
       - repo-data:/data/repos
       # Read-only access to the monitor's manifests, for ingest.py --manifest.
       - monitor-data:/data/monitor:ro
+      # Upstream-change subscriptions for the dashboard (GET /subscriptions):
+      # the monitor's subscriber list and the hosted worker's reports.
+      - ./monitor/subscribers.json:/data/subscriptions/subscribers.json:ro
+      - ./monitor/data/outbox:/data/subscriptions/outbox:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s

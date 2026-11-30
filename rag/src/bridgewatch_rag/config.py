@@ -38,6 +38,13 @@ REPO_STORAGE_DIR = Path(os.getenv("REPO_STORAGE_DIR", "/data/repos"))
 MONITOR_DATA_DIR = Path(os.getenv("MONITOR_DATA_DIR", "/data/monitor"))
 SECURITY_REPORT_MAX_AGE_SECONDS = 900
 
+# Upstream-change subscriptions, shown read-only on the dashboard: the
+# monitor's subscribers.json and the hosted analysis worker's reports.
+SUBSCRIBERS_PATH = Path(os.getenv("BRIDGEWATCH_SUBSCRIBERS_PATH", "/data/subscriptions/subscribers.json"))
+SUBSCRIPTION_REPORTS_PATH = Path(
+    os.getenv("BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH", "/data/subscriptions/outbox/reports.jsonl")
+)
+
 # Documentation search (bridgewatch_rag.retrieval). TENANT_ID matches the
 # ingestion scripts.
 #

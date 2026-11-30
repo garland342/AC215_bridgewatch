@@ -20,6 +20,10 @@ x-rag: &rag
     - models:/data/models
     - raw:/data/raw
     - repos:/data/repos
+    # Upstream-change subscriptions for the dashboard (GET /subscriptions):
+    # the monitor's subscriber list and the hosted worker's reports.
+    - ./monitor/subscribers.json:/data/subscriptions/subscribers.json:ro
+    - ./monitor/data/outbox:/data/subscriptions/outbox:ro
 
 services:
   db:

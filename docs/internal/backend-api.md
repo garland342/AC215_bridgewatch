@@ -80,6 +80,27 @@ Returns one repository's summary plus files: the extracted files under src,
 each with a relative path and size. At most 1000 files are listed; truncated
 is true when more exist. Unknown or malformed IDs return 404.
 
+## GET /subscriptions
+
+The repositories subscribed to upstream changes, for the dashboard's
+Subscriptions page (`/api/subscriptions` through the proxy). Read-only: it reads
+the monitor's `subscribers.json` (`BRIDGEWATCH_SUBSCRIBERS_PATH`, default
+`/data/subscriptions/subscribers.json`) and the hosted analysis worker's
+`reports.jsonl` (`BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH`, default
+`/data/subscriptions/outbox/reports.jsonl`), both mounted read-only by Compose.
+
+```json
+{"configured": true, "subscriptions": [{"repository": "owner/name", "url": "https://github.com/owner/name",
+  "integrations": ["openai"], "delivery": "hosted", "since": "2026-11-26T00:00:00Z", "notes": "...",
+  "reports": [{"event_id": "...", "change": "openai release v3.60.0", "opened": true,
+               "issue_url": "https://github.com/owner/name/issues/1", "reported_at": "2026-11-30T20:40:00Z"}]}]}
+```
+
+`configured` is false when no subscriber list is mounted (an empty state). Each
+subscription carries its five latest reports, newest first; report lines that
+are malformed or don't link to `https://github.com/` are skipped. An unreadable
+subscriber list returns 503 rather than an empty list.
+
 ## GET /security/reports
 
 Returns the latest saved security display reports, using `schema_version: 1`.

@@ -18,9 +18,10 @@ JSON file per (event, repository): ``{"repository": "owner/name",
 "envelope": {...}}``. A handled file moves to ``outbox/done/``; a file that
 can never be handled (malformed, or a refused event) moves to
 ``outbox/failed/``; anything that may work next time (network, model,
-GitHub) stays where it is, so the next run retries it. ``--no-issue``
-previews: it prints each report and leaves the messages queued. In the cloud the
-folder becomes a queue carrying the same message.
+GitHub) stays where it is, so the next run retries it. Each issue posted is
+recorded in ``outbox/reports.jsonl`` for the dashboard. ``--no-issue``
+previews: it prints each report and leaves the messages queued. In the cloud
+the folder becomes a queue carrying the same message.
 
 Code handling rules: the clone is read, never executed, and deleted after the
 run; only the verdict and its citations are kept, in the issue. The token
@@ -305,8 +306,27 @@ def process_outbox(
             results.append(OutboxResult(path, "retry", str(error)))
             continue
         _move(path, outbox / "done")
+        _record_report(outbox, envelope, repository, url, created)
         results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {url}"))
     return results
+
+
+def _record_report(outbox: Path, envelope: ChangeEnvelope, repository: str, url: str, created: bool) -> None:
+    """Append one line to ``outbox/reports.jsonl``: which issue reports which change.
+
+    The dashboard's Subscriptions panel reads this (through the RAG API) to
+    link each subscribed repository to its latest reports.
+    """
+    record = {
+        "repository": repository,
+        "event_id": envelope.event.event_id,
+        "change": f"{envelope.event.integration} {envelope.event.version_label}",
+        "issue_url": url,
+        "opened": created,
+        "reported_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    with (outbox / "reports.jsonl").open("a", encoding="utf-8") as file:
+        file.write(json.dumps(record) + "\n")
 
 
 def _move(path: Path, folder: Path) -> None:
