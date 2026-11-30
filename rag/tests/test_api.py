@@ -47,6 +47,8 @@ def test_upload_then_list_and_inspect(client, tmp_path):
 def test_upload_rejects_non_archive_and_cleans_up(client, tmp_path):
     response = upload(client, name="notes.zip", data=b"not a zip")
     assert response.status_code == 400
+    assert response.json()["detail"] == "notes.zip is not a .zip or tar archive."
+    assert str(tmp_path) not in response.text  # no server storage paths in the message
     assert list(tmp_path.iterdir()) == []
 
 

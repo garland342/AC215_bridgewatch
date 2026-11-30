@@ -74,6 +74,9 @@ h2 {
 }
 
 h1 {
+  /* Unitless, so it scales with the heading. The root's 145% line-height is
+     inherited as a fixed ~26px, which made a 56px title overlap the text below. */
+  line-height: 1.1;
   font-size: 56px;
   letter-spacing: -1.68px;
   margin: 32px 0;

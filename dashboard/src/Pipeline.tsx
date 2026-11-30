@@ -269,6 +269,13 @@ function Pipeline(props: Props) {
                         </span>
                       </summary>
                       <p className="query">{result.dependency.query}</p>
+                      {result.status === 'done' && result.passages.length === 0 && (
+                        <p className="hint empty">
+                          {result.dependency.latest_version
+                            ? 'No indexed documentation matched this query.'
+                            : `BridgeWatch doesn't monitor ${result.dependency.name} yet, so there is no documentation to search.`}
+                        </p>
+                      )}
                       <ol className="passages">
                         {result.passages.map((passage) => (
                           <li key={`${passage.rank}-${passage.source_uri}`}>

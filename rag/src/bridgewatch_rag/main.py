@@ -79,7 +79,9 @@ def upload_repo(file: UploadFile = File(...)) -> dict[str, str | int]:
         shutil.unpack_archive(archive_path, repo_dir / "src")
     except (shutil.ReadError, ValueError, OSError) as error:
         shutil.rmtree(repo_dir, ignore_errors=True)
-        raise HTTPException(400, f"Could not unpack {archive_path.name}: {error}") from error
+        # The underlying error names the server's storage path; keep it in the log.
+        logger.warning("Could not unpack upload %s: %s", archive_path.name, error)
+        raise HTTPException(400, f"{archive_path.name} is not a .zip or tar archive.") from error
 
     return {"repo_id": repo_id, "archive": archive_path.name, "file_count": len(_source_files(repo_dir))}
 
