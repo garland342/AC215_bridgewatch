@@ -157,17 +157,23 @@ def test_invalid_subscribers_are_rejected_with_their_position(tmp_path, entry, m
 def test_duplicate_repository_and_bad_files_are_rejected(tmp_path):
     with pytest.raises(SubscriberError, match="listed twice"):
         load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(), subscriber()))
-    with pytest.raises(SubscriberError, match="not found"):
-        load_subscribers(SOURCES, tmp_path / "missing.json")
+    # A missing file is not an error: no repository has subscribed yet.
+    assert load_subscribers(SOURCES, tmp_path / "missing.json") == []
     (tmp_path / "broken.json").write_text("[]", encoding="utf-8")
     with pytest.raises(SubscriberError, match='"subscribers"'):
         load_subscribers(SOURCES, tmp_path / "broken.json")
 
 
-def test_the_checked_in_subscribers_file_is_valid():
+def test_the_example_subscribers_file_is_valid():
+    from bridgewatch_monitor.notify import EXAMPLE_SUBSCRIBERS_PATH
     from bridgewatch_monitor.registry import load_sources
 
-    assert load_subscribers(load_sources())
+    assert load_subscribers(load_sources(), EXAMPLE_SUBSCRIBERS_PATH)
+
+
+def test_live_subscriptions_live_in_the_data_folder(tmp_path):
+    # Runtime data, gitignored like notified.txt and the outbox, not source code.
+    assert Store(tmp_path).subscribers_path == tmp_path / "subscribers.json"
 
 
 # -- what is pending ---------------------------------------------------------------
@@ -175,7 +181,8 @@ def test_the_checked_in_subscribers_file_is_valid():
 
 def pending(tmp_path, store, *entries):
     subscribers = load_subscribers(SOURCES, subscribers_file(tmp_path, *(entries or [subscriber()])))
-    return pending_notifications(SOURCES, subscribers, store)
+    notifications, waiting, _ = pending_notifications(SOURCES, subscribers, store)
+    return notifications, waiting
 
 
 def test_only_live_events_since_subscribing_for_subscribed_integrations(tmp_path, store):
@@ -327,3 +334,97 @@ def test_command_reports_a_broken_subscribers_file(tmp_path, cli_setup, capsys):
     (tmp_path / "subscribers.json").write_text("{", encoding="utf-8")
     assert main(cli_setup) == 2
     assert "not valid JSON" in capsys.readouterr().err
+
+
+# -- hosted delivery (outbox) ---------------------------------------------------------
+
+
+def hosted_store(tmp_path, store):
+    event = openai_release("v3.60.0")
+    store.append_events([event])
+    manifest_done_through(store, event)
+    subscribers = load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(delivery="hosted")))
+    return event, subscribers
+
+
+def test_delivery_defaults_to_dispatch_and_rejects_unknown_values(tmp_path):
+    (loaded,) = load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber()))
+    assert loaded.delivery == "dispatch"
+    with pytest.raises(SubscriberError, match='"delivery" must be one of dispatch, hosted'):
+        load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(delivery="email")))
+
+
+def test_hosted_delivery_writes_a_valid_envelope_to_the_outbox_without_github(tmp_path, store):
+    event, subscribers = hosted_store(tmp_path, store)
+
+    summary = run_notify(SOURCES, subscribers, store, None)  # no GitHub client needed
+
+    (path,) = store.outbox_dir.glob("*.json")
+    assert path.name == f"{event.event_id}.example-org__app.json"
+    message = json.loads(path.read_text(encoding="utf-8"))
+    assert message["repository"] == REPO
+    assert list(VALIDATOR.iter_errors(message["envelope"])) == []
+    assert summary.sent == 1 and store.load_notified() == {(event.event_id, REPO)}
+    # Recorded, so the next run queues nothing more.
+    assert run_notify(SOURCES, subscribers, store, None).results == []
+
+
+def test_hosted_dry_run_writes_nothing(tmp_path, store):
+    _, subscribers = hosted_store(tmp_path, store)
+    assert run_notify(SOURCES, subscribers, store, None, dry_run=True).sent == 1
+    assert not store.outbox_dir.exists() and store.load_notified() == set()
+
+
+def test_rewriting_an_outbox_message_replaces_it(tmp_path, store):
+    event, _ = hosted_store(tmp_path, store)
+    first = store.write_outbox(REPO, {"event": {"event_id": event.event_id}, "n": 1})
+    second = store.write_outbox(REPO, {"event": {"event_id": event.event_id}, "n": 2})
+    assert first == second and json.loads(second.read_text(encoding="utf-8"))["envelope"]["n"] == 2
+
+
+def test_command_needs_no_token_when_every_subscriber_is_hosted(tmp_path, store, monkeypatch, capsys):
+    hosted_store(tmp_path, store)
+    monkeypatch.setattr("bridgewatch_monitor.cli.load_sources", lambda: SOURCES)
+    monkeypatch.delenv("BRIDGEWATCH_DISPATCH_TOKEN", raising=False)
+    args = ["notify", "--data-dir", str(store.data_dir), "--subscribers", str(tmp_path / "subscribers.json")]
+    assert main(args) == 0
+    assert "queued for hosted analysis" in capsys.readouterr().out
+    assert len(list(store.outbox_dir.glob("*.json"))) == 1
+
+
+
+# -- already up to date (pinned version) -------------------------------------------------
+
+
+def test_a_repository_already_on_the_release_is_skipped(tmp_path, store):
+    older, newer = openai_release("v3.59.0", "2026-11-26T01:00:00Z"), openai_release("v3.60.0")
+    store.append_events([older, newer])
+    manifest_done_through(store, older, newer)
+    subscribers = load_subscribers(SOURCES, subscribers_file(
+        tmp_path, subscriber(versions={"openai": "3.59.0"}), subscriber(repository="old/app", versions={"openai": "3.36.0"}),
+        subscriber(repository="unpinned/app")))
+
+    notifications, waiting, up_to_date = pending_notifications(SOURCES, subscribers, store)
+
+    sent = sorted((n.event.ref, n.repository) for n in notifications)
+    # example-org/app pins 3.59.0: it gets v3.60.0 only; the others get both.
+    assert sent == [("v3.59.0", "old/app"), ("v3.59.0", "unpinned/app"),
+                    ("v3.60.0", REPO), ("v3.60.0", "old/app"), ("v3.60.0", "unpinned/app")]
+    assert up_to_date == 1 and waiting == 0
+    assert run_notify(SOURCES, subscribers, store, None, dry_run=True).up_to_date == 1
+
+
+def test_commits_and_non_version_tags_are_never_skipped(tmp_path, store):
+    store.append_events([stripe_commit(), openai_release("nightly")])
+    manifest_done_through(store, openai_release("nightly"))
+    subscribers = load_subscribers(SOURCES, subscribers_file(
+        tmp_path, subscriber(integrations=["openai", "stripe"], versions={"openai": "99.0.0"})))
+    notifications, _, up_to_date = pending_notifications(SOURCES, subscribers, store)
+    assert len(notifications) == 2 and up_to_date == 0
+
+
+def test_versions_must_name_subscribed_integrations(tmp_path):
+    with pytest.raises(SubscriberError, match="not subscribed to: stripe"):
+        load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(versions={"stripe": "1.0.0"})))
+    with pytest.raises(SubscriberError, match="version strings"):
+        load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(versions={"openai": 3})))

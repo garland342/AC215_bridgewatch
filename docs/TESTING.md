@@ -61,7 +61,7 @@ Principles the suites follow:
 Counts are test functions; parametrized tests run more cases. All pass
 offline.
 
-### RAG service: `rag/tests/` (167 passed, 15 live skipped)
+### RAG service: `rag/tests/` (173 passed, 14 live skipped)
 
 | File | Covers |
 | --- | --- |
@@ -76,22 +76,24 @@ offline.
 | `test_pipeline.py`, `test_manifest_cli.py`, `test_repo_watch.py` | Ingestion pipeline failure reporting, manifest scope, and the GitHub Action's upstream refresh with byte verification |
 | `test_observability.py` | Structured request logs, request ID handling, `/version` never leaking secrets, failure logging without request bodies |
 | `test_provision_database.py` | The serving database role is read-only |
+| `test_subscriptions.py` | `GET /subscriptions`: an unmounted subscriber list is an empty state, an unreadable one is unavailable (503); each repository gets its latest reports, newest first; malformed or non-GitHub report links are dropped |
 | `test_security_reports.py` | Serving security monitor reports: read-only access, staleness, malformed reports shown as unavailable rather than clean |
 | `test_database.py` | **Live only**: see [Integration tests](#integration-tests) |
 
-### Agent: `agent/tests/` (56 passed)
+### Agent: `agent/tests/` (77 passed)
 
 | File | Covers |
 | --- | --- |
-| `test_repository.py` | The read-only repository tools: sensitive, binary and symlinked files skipped; path traversal rejected; UTF-8-safe truncation; bounded search results |
+| `test_repository.py` | The read-only repository tools: sensitive, binary and symlinked files skipped; path traversal rejected; UTF-8-safe truncation; bounded search results; `read_file` numbers its lines, matching `search_code`, so citations are exact |
 | `test_retrieval_tool.py` | `search_documentation`: request body, filters, result trimming, and errors returned to the model rather than raised |
-| `test_agent.py` | Tool registration with and without a workspace |
-| `test_config.py` | Defaults and environment overrides, including the model and location |
+| `test_agent.py` | Tool registration with and without a workspace; model calls retry only transient statuses (429, 5xx) with exponential backoff; a still-unavailable model falls back to the next configured one, while other errors are raised without fallback |
+| `test_config.py` | Defaults and environment overrides, including the model, location, retry and fallback settings |
 | `test_events.py` | Change event envelopes: schema and model agreement, unknown fields ignored, readable validation errors, the task message, **prompt-injection containment**, the version-range regression, trigger rules and CLI exit codes |
+| `test_hosted.py` | The hosted analysis worker: the clone never puts the token in the command or `.git/config`; the agent works on the clone, which is deleted even when the run fails; trigger rules apply before cloning; the report issue is opened once and then updated (found by its event marker, ignoring pull requests); outbox messages move to `done/`, `failed/` or stay for retry; repository names are validated |
 | `test_server.py` | `/analyze` streaming order, failure reporting, input validation, **downgrading recommendations that cite unretrieved sources** to `insufficient_evidence`, and the local Qwen path |
 | `test_retrieval_smoke.py` | Pass and fail rules of the live retrieval smoke test, without calling Gemini |
 
-### Monitor: `monitor/tests/` (339 passed)
+### Monitor: `monitor/tests/` (360 passed)
 
 | File | Covers |
 | --- | --- |
@@ -99,7 +101,8 @@ offline.
 | `test_check.py`, `test_backfill.py` | Detecting new commits and releases, first-run baselines, history gaps, one failing stream not stopping the others, saving progress after a crash, rebuilding history without duplicates |
 | `test_manifest.py` | Turning events into versioned document manifests |
 | `test_envelope.py` | Building change event envelopes; refusing backfilled events; schema validation of real examples; drift guards |
-| `test_notify.py` | Delivering changes to subscribed repositories: `subscribers.json` validation; only live events since subscribing; waiting for manifest so envelopes carry evidence; each delivery once (ledger); the dispatch request, with its payload validated against the contract schema; failures, rate limits and network errors left pending, never retried within a run; dry run |
+| `test_subscribe.py` | Subscribing from a repository's own dependency files: requirements, pyproject (PEP 621, dependency groups, Poetry) and package.json parsing with PyPI name normalization; vendored folders skipped; packages matched to integrations; `subscribers.json` entries added or updated without moving `since`; repositories with no monitored package refused |
+| `test_notify.py` | Delivering changes to subscribed repositories, by dispatch or to the hosted worker's outbox: `subscribers.json` validation; only live events since subscribing; waiting for manifest so envelopes carry evidence; each delivery once (ledger); repositories already pinned at or past a release skipped; the dispatch request, with its payload validated against the contract schema; failures, rate limits and network errors left pending, never retried within a run; dry run |
 | `test_registry.py`, `test_models.py`, `test_store.py`, `test_cli.py` | Source registry validation, models, the append-only data folder, and the command line |
 | `test_security*.py` (5 files) | The vulnerability monitor: feed HTTP contracts with synthetic records, manifest fallbacks, emergency policy and report display |
 
@@ -131,12 +134,13 @@ artifact as `junit-pipelines-deploy.xml`.
 | Test | User flow | Backend |
 | --- | --- | --- |
 | `dashboard/tests/pipeline.spec.ts` | Upload → extract dependencies → search → analyze, in **Auto** and **Iterative** modes, alongside security navigation; checks the exact API requests the browser sends; the empty state explains a search with no passages (unmonitored package or no match) | Mocked with Playwright routes |
+| `dashboard/tests/subscriptions.spec.ts` | The Subscriptions page: repositories with links to their GitHub issues, "None yet" for unreported ones, dates shown in UTC, the unconfigured empty state, and an error that clears on Refresh | Mocked |
 | `dashboard/tests/security.spec.ts` | The security view: findings grouped by repository, loading and retry, unavailable data, unscanned repositories, malformed reports shown as errors without crashing | Mocked |
 | `dashboard/tests/live-rag.spec.ts` | The real flow: upload `examples/ex-repo.zip`, extract, search, check that each passage links to a commit-pinned OpenAI release, then **Analyze** and verify the streamed structured recommendation | The real `compose.demo.yaml` stack (pgvector, BGE, reranker, Qwen) |
 | Kubernetes release job | Build images → install on a kind cluster → build and gate the retrieval index → scale the dashboard 1 → 3 → 1 → upload a repository, search, run the agent and check an unsupported question returns no passages | kind, in CI |
 
 The mocked browser tests run in a desktop (1440×1000) and a mobile viewport:
-9 user-flow cases and the API-client test, each in both viewports (20 runs). The live
+12 user-flow cases and the API-client test, each in both viewports (26 runs). The live
 test runs on desktop only and is skipped unless `BRIDGEWATCH_DEMO_URL` is set.
 
 ## Coverage

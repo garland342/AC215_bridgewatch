@@ -457,6 +457,38 @@ class GitHubClient:
             raise GitHubError(f"{repository}/{path} at {ref} is a {data.get('type', 'file')}, not a folder", 200)
         return tuple(_parse_list(response, _parse_repo_file))
 
+    def repository_files(self, repository: str) -> tuple[str, str, tuple[str, ...]]:
+        """Return the default branch, its commit and every file path on it.
+
+        ``subscribe`` uses this to find a repository's dependency files with
+        two requests, whatever its size: the repository (for its default
+        branch) and that branch's whole tree (``?recursive=1``).
+
+        Raises:
+            GitHubError: E.g. 404 if the repository doesn't exist or the token
+                can't see it (private repositories need a token with access),
+                or if GitHub truncated the tree (more than 100,000 entries).
+            RateLimitExceeded: The hourly limit is used up.
+        """
+        branch = self._get(f"/repos/{repository}", {}, None, _Tally()).json()["default_branch"]
+        tree = self._get(f"/repos/{repository}/git/trees/{branch}", {"recursive": "1"}, None, _Tally()).json()
+        if tree.get("truncated"):
+            raise GitHubError(f"{repository}: the file tree is too large for GitHub to list in one response", 200)
+        paths = tuple(item["path"] for item in tree.get("tree", []) if item.get("type") == "blob")
+        return branch, tree["sha"], paths
+
+    def file_text(self, repository: str, path: str, ref: str) -> str:
+        """Return the text of one file at ``ref`` (the raw contents, decoded as UTF-8).
+
+        Raises:
+            GitHubError: E.g. 404 if the file didn't exist at ``ref``.
+            RateLimitExceeded: The hourly limit is used up.
+        """
+        response = self._get(
+            f"/repos/{repository}/contents/{path}", {"ref": ref}, None, _Tally(), accept="application/vnd.github.raw"
+        )
+        return response.content.decode("utf-8", errors="replace")
+
     def resolve_commit_sha(self, repository: str, ref: str) -> str:
         """Return the full commit SHA that ``ref`` (e.g. a release tag) points to.
 

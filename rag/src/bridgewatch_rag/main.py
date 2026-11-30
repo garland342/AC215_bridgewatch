@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from bridgewatch_rag import config, dependencies, local_models, retrieval
 from bridgewatch_rag.observability import deployment_metadata, log_request
 from bridgewatch_rag.security_reports import read_reports
+from bridgewatch_rag.subscriptions import read_subscriptions
 
 app = FastAPI(title="Bridgewatch RAG")
 app.middleware("http")(log_request)
@@ -44,6 +45,13 @@ def security_report(repo_id: str, response: Response) -> dict:
     """Use the repository ID from an upload or a --repo ID=PATH scan."""
     response.headers["Cache-Control"] = "no-store"
     return read_reports(repo_id)
+
+
+@app.get("/subscriptions")
+def subscriptions(response: Response) -> dict:
+    """Repositories subscribed to upstream changes, with their latest reported issues."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_subscriptions()
 
 
 @app.get("/version")

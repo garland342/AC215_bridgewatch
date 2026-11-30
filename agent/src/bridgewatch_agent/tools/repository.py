@@ -85,6 +85,8 @@ def create_repository_tools(workspace_root: Path) -> tuple[Callable[..., Any], .
     def read_file(path: str, max_bytes: int = 32_000) -> dict[str, Any]:
         """Read a bounded UTF-8 text file using a repository-relative path.
 
+        Each line of `content` starts with its line number and a tab, like
+        `cat -n`. Cite those numbers (path:line) rather than counting lines.
         Binary files, sensitive files, symlinks, invalid UTF-8, and paths outside
         the configured repository are rejected. The byte limit is applied without
         splitting a UTF-8 character, and `truncated` reports omitted content.
@@ -105,7 +107,10 @@ def create_repository_tools(workspace_root: Path) -> tuple[Callable[..., Any], .
             return _error(error)
         return {
             "path": file_path.relative_to(root).as_posix(),
-            "content": text,
+            # Numbered so the model cites exact lines instead of counting them,
+            # which drifted by a few lines in real reports.
+            "content": _number_lines(text),
+            "lines": len(text.splitlines()),
             "bytes": len(text.encode("utf-8")),
             "truncated": truncated,
             "max_bytes": limit,
@@ -286,6 +291,12 @@ def _read_utf8_prefix(path: Path, limit: int) -> tuple[str, bool, str | None]:
     except UnicodeDecodeError:
         return "", truncated, "file is not valid UTF-8 text"
     return text, truncated, None
+
+
+def _number_lines(text: str) -> str:
+    """Prefix each line with its 1-based number and a tab, as ``cat -n`` does."""
+
+    return "".join(f"{number:>6}\t{line}" for number, line in enumerate(text.splitlines(keepends=True), 1))
 
 
 def _utf8_prefix(text: str, limit: int) -> str:

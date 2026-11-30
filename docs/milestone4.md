@@ -29,6 +29,19 @@ Empty and error states:
 | A dependency no source covers | *not monitored* instead of a latest version, and after search: "BridgeWatch doesn't monitor requests yet, so there is no documentation to search." | [06-empty-unmonitored.png](evidence/milestone4/flow/06-empty-unmonitored.png) |
 | An upload that is not an archive | "notes.txt is not a .zip or tar archive." The server logs the technical detail without exposing storage paths. | [07-error-upload.png](evidence/milestone4/flow/07-error-upload.png) |
 
+### Second flow: an upstream release reaches a subscribed repository
+
+The first flow starts from an uploaded snapshot. BridgeWatch can also follow a GitHub repository and analyze it whenever one of its dependencies releases, with nothing to install or configure in that repository ("hosted analysis"):
+
+1. **Subscribe.** `bridgewatch-monitor subscribe owner/repo` reads the repository's dependency files on GitHub, matches its packages to monitored integrations through `monitor/sources.json`, and records the subscription with its pinned versions.
+2. **Detect and match.** The hourly monitor records a new release (for example openai v3.60.0) with its pinned evidence. `notify` queues it for each subscriber that uses that integration and is not already on that version, as a change event envelope ([contract](../contracts/README.md)) in the monitor's outbox.
+3. **Analyze.** The worker shallow-clones the repository at its latest commit and runs the same agent as the dashboard on it: the pinned version first, every release in between, the affected call sites as exact `path:line`, and citations to the pinned release notes. The clone is read, never executed, and deleted after the run.
+4. **Report.** The verdict is posted as a GitHub issue on the repository, updated rather than duplicated if the same change is analyzed again, and listed on the dashboard's **Subscriptions** page.
+
+![Subscriptions page: a subscribed repository, its integration and delivery, and a link to the issue reporting openai v3.60.0](evidence/milestone4/flow/08-subscriptions.png)
+
+Two real runs on 2026-11-30, both for the openai v3.60.0 change event: [issue #25](https://github.com/garland342/AC215_bridgewatch/issues/25) on this repository (the sample app in `examples/`), and an issue on a second, private repository written independently as a test. In both, the agent found the breaking change in an intermediate release (3.37.0) rather than in v3.60.0 itself; in the second, it traced the changed field into helper functions and correctly ruled out a same-named field on a different object. Both runs used local search with the monitor's recorded release notes and Gemini through an API key, because the project's Google Cloud services were unavailable (see [limitations](#status-at-submission-and-known-limitations)).
+
 ## Architecture and data flow
 
 ```mermaid
@@ -51,6 +64,14 @@ flowchart LR
   Agent --> Files
   Agent --> Search
   Agent --> UI
+  Source --> Notify[Notify subscribed repositories]
+  Notify --> Outbox[(Outbox of change events)]
+  Outbox --> Worker[Hosted analysis worker]
+  Worker --> Clone[(Shallow clone of the repository)]
+  Worker --> Search
+  Worker --> Issue[GitHub issue on the repository]
+  Outbox --> Subs[GET /subscriptions]
+  Subs --> UI
 ```
 
 ```mermaid
@@ -84,6 +105,7 @@ sequenceDiagram
 | API and storage | FastAPI in `rag/src/bridgewatch_rag/main.py` stores uploaded files and owns search. PostgreSQL stores versioned documents, metadata, vectors and keyword indexes. |
 | Data science | `rag/scripts/ingest.py` parses, versions and embeds documents. `retrieval.py` fuses lexical and vector ranks. The optional CPU cross-encoder reranks candidates. `rag/scripts/stress_retrieval.py` evaluates real retrieval on temporary tables. |
 | Monitoring | `monitor/` polls registered upstreams and tracks changes. `integrations/github/` runs a repository-specific refresh. Its artifact contains byte hashes, commit pins and uncovered dependencies. |
+| Hosted analysis | `monitor/` subscribes repositories from their dependency files (`subscribe`) and queues each relevant change (`notify`, outbox). `agent/src/bridgewatch_agent/hosted.py` clones each repository, runs the agent and reports a GitHub issue. The RAG API serves the subscriptions read-only to the dashboard. |
 | Agent | `agent/` owns Gemini calls, read-only repository inspection, follow-up searches and a structured update, keep or insufficient-evidence verdict. Citation checks can detect a missing or unseen source. Whether a cited passage entails the claim still needs human evaluation. |
 
 ## Technical architecture
@@ -143,6 +165,7 @@ Application code (`src/`) is kept separate from scripts and notebooks, which is 
 | POST `/search` | Query, limit, optional package/ecosystem, provider, source type, version, commit and cosine cutoff | Ranked passages with source, revision, chunk position and ranking diagnostics |
 | POST `/analyze` on the agent service | Repository ID and dependency evidence | NDJSON stream of progress and verdicts |
 | GET `/security/reports/{id}` | Repository ID | Stored findings and scan freshness |
+| GET `/subscriptions` | None | Subscribed repositories, their integrations and delivery, and links to their latest reported issues |
 | GET `/health`, GET `/version` | None | Process health and serving configuration |
 
 See the [endpoint reference](internal/backend-api.md), [runbook](RUNBOOK.md), [GitHub installation guide](../integrations/github/README.md) and [stress benchmark instructions](../data/rag-stress/README.md).
@@ -186,13 +209,16 @@ Verified on 2026-11-30 for the submitted commit:
 | Local application | The credential-free demo (`compose.demo.yaml`) built and started from scratch, and the full flow (upload, extraction, search, streamed analysis, empty and error states) was exercised in a browser; see the [step-by-step screenshots](#primary-user-flow-step-by-step). |
 | Continuous integration | Every job passed on the submitted commit: Python lint, tests and coverage gates; dashboard lint, build and browser tests; container builds and smoke test; SQL integration; the real dashboard-to-RAG browser test; and the Kubernetes release, gate and scaling job. The GKE deployment job is skipped until a cluster is configured. |
 | Upstream change delivery | The monitor's `notify` delivered a real change (openai v3.60.0) to this repository as a `repository_dispatch`; the BridgeWatch workflow received the change event envelope and summarized it in its run. |
+| Hosted analysis | End to end on two real GitHub repositories (one private): automatic subscription from dependency files, delivery of the change, a fresh clone of the latest commit, the agent's verdict with exact line citations, and a GitHub issue opened and later updated in place. Search and the model ran locally (see below). |
 
 Known limitations:
 
 - **Hosted Gemini path.** The team's GCP project currently has billing suspended, so Cloud SQL, Vertex AI and the authenticated Cloud Run API from Milestone 3 are unavailable. Everything above runs without cloud credentials; the credentialed Gemini session with independently reviewed call sites, recommendations and source entailment remains to be repeated once billing is restored.
+- **Model capacity, and why production needs Vertex AI.** Without the GCP project, the hosted runs reached Gemini through a free Google AI Studio API key. That tier has the lowest priority when demand is high, and during a live run on 2026-11-30 the model answered `503 UNAVAILABLE: This model is currently experiencing high demand`. The agent now retries every model call on 429 and 5xx responses with exponential backoff and jitter, falls back to a second model (e.g. `gemini-pro-latest`) if the first is still unavailable, and the hosted worker leaves the change queued for the next run only if every model is busy. Those measures make a spike a delay rather than a failure, but they do not create capacity: a production deployment should call Gemini through Vertex AI in the team's billed project, with its own quota and a service account (and provisioned throughput only if needed at scale). That move depends on restoring billing, the same blocker as Cloud SQL and Cloud Run.
 - **Agent quality is not yet measured.** The retrieval benchmarks measure search, not whether a verdict, its call sites and its citations are correct. The citation check catches unsupported sources but not whether a cited passage entails the claim; a labelled agent evaluation set is the next measurement.
 - **Demo model and corpus.** The CPU demo uses a 0.5B-parameter Qwen model and a two-release corpus (openai 3.36.1 and 3.49.0). It demonstrates the pipeline and its safeguards (an uncited answer is downgraded to insufficient evidence), not migration accuracy.
 - **Repository input.** Repositories are uploaded as ZIP snapshots. The dependency parser reads `requirements*.txt`, `pyproject.toml` and `package.json`, not lockfiles or `setup.py`, and one analysis request accepts at most 100 dependencies. Authorizing and isolating private documentation per repository on a shared hosted backend is not designed yet.
 - **GitHub Action.** Installing the documentation-refresh action in another repository requires a published action revision.
+- **Hosted analysis access.** Subscriptions are recorded in a file in the monitor's data folder (`monitor/data/subscribers.json`, gitignored runtime data) and repositories are reached with a personal access token, which only reaches repositories its owner can access. A GitHub App (installation as consent, short-lived per-repository tokens, reports from a bot identity, subscriptions kept current by push webhooks) replaces both. The worker and monitor run on a laptop for now; in the cloud the outbox becomes a queue.
 
-Work continuing after this milestone: BridgeWatch analyzing subscribed repositories on its own and reporting each verdict as a GitHub issue, subscribing a repository from its dependency files, a GitHub App for installation and per-repository access, and running the monitor in the cloud instead of on a laptop.
+Work continuing after this milestone: the GitHub App, so repositories are connected by installing BridgeWatch; running the monitor and the analysis worker in the cloud; proposing fixes as pull requests that the repository's own CI then tests; and a labelled evaluation of the agent's verdicts.

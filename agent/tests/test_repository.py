@@ -32,7 +32,7 @@ def test_read_file_handles_utf8_byte_limit_without_splitting_character(tmp_path:
 
     result = read_file("greeting.txt", max_bytes=4)
 
-    assert result["content"] == "aé"
+    assert result["content"] == "     1\taé"
     assert result["bytes"] == 3
     assert result["truncated"] is True
 
@@ -85,3 +85,15 @@ def test_tools_reject_invalid_workspace_root(tmp_path: Path) -> None:
         assert "does not exist" in str(error)
     else:
         raise AssertionError("missing workspace root was accepted")
+
+
+def test_read_file_numbers_lines_so_citations_are_exact(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("import openai\n\n\nx = q.instructions.strip()\n", encoding="utf-8")
+    _, read_file, search_code = make_tools(tmp_path)
+
+    result = read_file("app.py")
+
+    assert result["content"].splitlines()[3] == "     4\tx = q.instructions.strip()"
+    assert result["lines"] == 4
+    # The same number search_code reports for that line.
+    assert search_code("instructions.strip")["matches"][0]["line"] == 4

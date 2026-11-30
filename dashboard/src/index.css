@@ -637,3 +637,16 @@ a {
   max-height: 480px;
   overflow: auto;
 }
+
+/* Subscriptions page: one row per repository, its latest report links stacked. */
+table.subscriptions .tag {
+  margin-right: 4px;
+}
+
+ul.reports {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}

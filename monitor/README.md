@@ -148,7 +148,10 @@ tests check that the event dataclass and the schema match, so changing
 ## Notifying subscribed repositories
 
 `notify` delivers new changes to the repositories listed in
-[`subscribers.json`](subscribers.json). For each live event a repository
+`subscribers.json` in the data folder (`data/subscribers.json`, gitignored:
+subscriptions are runtime data, like the ledger and the outbox;
+[`subscribers.example.json`](subscribers.example.json) shows the format and can
+be copied there to start). For each live event a repository
 subscribed to, it sends that repository a GitHub
 [`repository_dispatch`](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
 with event type `bridgewatch-upstream-change` and the event's envelope as
@@ -162,12 +165,32 @@ uv run bridgewatch-monitor notify --dry-run   # what would be sent; sends and re
 uv run --env-file ../.env bridgewatch-monitor notify
 ```
 
+Subscribe a repository with `subscribe` rather than editing the file: it
+reads the repository's dependency files on GitHub (`requirements*.txt`,
+`pyproject.toml`, `package.json`), matches the packages to integrations
+through `sources.json`'s `packages`, and adds or updates its entry, subscribed
+from now on. A private repository needs `BRIDGEWATCH_REPO_TOKEN` (otherwise
+`GITHUB_TOKEN` is used). Re-run it after dependencies change; `since` is kept.
+
+```bash
+uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo --dry-run   # what it would subscribe to
+uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo             # hosted delivery (default), from now
+uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo --since 2026-11-26   # testing: also deliver recent changes
+```
+
+This is what a GitHub App would do on installation and on each push that
+changes a dependency file.
+
 Each subscriber lists a `repository`, the `integrations` it uses (names from
 `sources.json`) and `since`: only events detected from then on are sent, so
 subscribing does not replay history. Rules:
 
 - live events only (backfill is never sent), each `(event, repository)` pair
   once, recorded in `data/notified.txt` as it is accepted;
+- not to a repository already on the released version: `subscribe` records
+  each integration's exact pin (`"versions": {"openai": "3.36.0"}`, the lowest
+  when several files pin it, none when any declaration is unpinned), and a
+  release at or below it is skipped and counted as up to date;
 - an event waits until `manifest` has processed it, so its envelope carries
   its evidence documents (watch-only streams are sent at once);
 - a failed dispatch is not recorded and is tried again on the next run.
@@ -178,6 +201,15 @@ Sending needs `BRIDGEWATCH_DISPATCH_TOKEN` in `.env`: a fine-grained token
 with **Contents: read and write** on the subscribed repositories only (GitHub
 requires write access to send a dispatch). It is kept separate from the
 read-only `GITHUB_TOKEN` so that polling never holds write access.
+
+Each subscriber also chooses how changes are delivered with `"delivery"`:
+`"dispatch"` (the default, described above: the repository's own workflow
+receives the envelope) or `"hosted"`: `notify` writes
+`{"repository": ..., "envelope": ...}` to `data/outbox/`, and BridgeWatch's
+analysis worker (`bridgewatch-agent-analyze`, pipeline stage 5) clones the
+repository, runs the agent and reports the verdict as an issue on it. Hosted
+delivery needs no dispatch token; the repository needs no workflow or model
+key. See the [agent README](../agent/README.md#hosted-analysis).
 
 `subscribers.json` and the token stand in for a GitHub App: installing an App
 would record the subscription (from the repository's dependency files) and
@@ -221,8 +253,8 @@ hour on the hour with [`scripts/run-pipeline.sh`](scripts/run-pipeline.sh):
 1. `check` records new upstream changes;
 2. `manifest` turns new events into a manifest (it writes nothing and makes no
    requests when nothing is new);
-3. `notify` sends new changes to subscribed repositories (see above); skipped
-   unless `.env` sets `BRIDGEWATCH_DISPATCH_TOKEN`;
+3. `notify` delivers new changes to subscribed repositories (see above):
+   dispatches, or messages in `data/outbox/` for hosted analysis;
 4. every manifest not yet listed in `data/ingested_manifests.txt` is ingested
    into the RAG collection `upstream-monitor` (`rag/scripts/ingest.py`), oldest
    first. A manifest is added to that ledger only after it was ingested, so a
@@ -297,7 +329,9 @@ Written to `monitor/data/` (gitignored), one run at a time:
 | `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
 | `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `ingested_manifests.txt` | Appended by `scripts/run-pipeline.sh` after each successful ingestion | Names of manifests already ingested; any manifest not listed is ingested on the next run |
-| `notified.txt` | Appended by `notify` after each accepted dispatch | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
+| `subscribers.json` | Written by `subscribe` (replaced whole); read by `notify` and, read-only, by the dashboard | The subscribed repositories, their integrations, delivery, `since` and pinned versions |
+| `notified.txt` | Appended by `notify` after each delivery | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
+| `outbox/` | Written by `notify` for hosted subscribers; read by `bridgewatch-agent-analyze` | One message per (event, repository); handled ones move to `outbox/done/`, unusable ones to `outbox/failed/` |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated
