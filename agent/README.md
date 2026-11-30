@@ -265,11 +265,12 @@ commit-pinned `source_uri`s. Compose may warn about an orphan `sql-proxy`
 container because this command omits the overlay file; do not pass
 `--remove-orphans`, which would stop the proxy.
 
-The model and location overrides are needed because the configured default,
+The defaults are now `gemini-3.5-flash` with `GOOGLE_CLOUD_LOCATION=us`
+(`config.py`, `.env.example` and `compose.yaml`). The previous default,
 `gemini-2.5-flash`, is no longer offered: it returned 404 NOT_FOUND for the team
 project in every location tested on 2026-11-02 (seven US regions, `us`, `eu`,
-`global`). `gemini-3.5-flash` works; the commands here use it with
-`GOOGLE_CLOUD_LOCATION=global`.
+`global`). The explicit overrides in the commands here (`global`) also work, and
+are only needed if your `.env` still names the old model or a single region.
 
 #### Model location and 429 errors
 
@@ -291,11 +292,12 @@ each of `us` and `global`) got no 429s on either, so it could not tell them
 apart: limits may count tokens per minute, which large agent prompts reach and
 tiny test requests do not, and busy periods come and go.
 
-Suggested (not decided yet):
+Adopted, and still suggested:
 
-1. Model `gemini-3.5-flash` with location `us`: it works and keeps processing
-   in the US; no reliability difference from `global` was measured.
-2. Retry model calls with backoff in the agent's model configuration,
+1. Model `gemini-3.5-flash` with location `us` (now the default): it works and
+   keeps processing in the US; no reliability difference from `global` was
+   measured.
+2. Not done yet: retry model calls with backoff in the agent's model configuration,
    whatever the location, so a busy signal becomes a short delay instead of a
    failed run.
 3. Reserved capacity (Vertex AI provisioned throughput) only if 429s persist;

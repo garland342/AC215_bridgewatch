@@ -10,7 +10,7 @@ def test_load_config_uses_safe_defaults() -> None:
 
     assert config.project == ""
     assert config.region == "us-central1"
-    assert config.model == "gemini-2.5-flash"
+    assert config.model == "gemini-3.5-flash"
     assert config.workspace_root is None
     assert config.rag_url == "http://localhost:8000"
     assert config.max_test_retries == 2

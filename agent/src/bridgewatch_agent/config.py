@@ -30,7 +30,7 @@ def load_config(environ: dict[str, str] | None = None) -> AgentConfig:
     values = os.environ if environ is None else environ
     project = values.get("GCP_PROJECT", "").strip()
     region = values.get("GCP_REGION", "us-central1").strip()
-    model = values.get("BRIDGEWATCH_AGENT_MODEL", "gemini-2.5-flash").strip()
+    model = values.get("BRIDGEWATCH_AGENT_MODEL", "gemini-3.5-flash").strip()
     workspace = values.get("BRIDGEWATCH_WORKSPACE_ROOT", "").strip()
     rag_url = values.get("BRIDGEWATCH_RAG_URL", "http://localhost:8000").strip()
 
