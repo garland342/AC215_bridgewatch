@@ -327,3 +327,59 @@ def test_command_reports_a_broken_subscribers_file(tmp_path, cli_setup, capsys):
     (tmp_path / "subscribers.json").write_text("{", encoding="utf-8")
     assert main(cli_setup) == 2
     assert "not valid JSON" in capsys.readouterr().err
+
+
+# -- hosted delivery (outbox) ---------------------------------------------------------
+
+
+def hosted_store(tmp_path, store):
+    event = openai_release("v3.60.0")
+    store.append_events([event])
+    manifest_done_through(store, event)
+    subscribers = load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(delivery="hosted")))
+    return event, subscribers
+
+
+def test_delivery_defaults_to_dispatch_and_rejects_unknown_values(tmp_path):
+    (loaded,) = load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber()))
+    assert loaded.delivery == "dispatch"
+    with pytest.raises(SubscriberError, match='"delivery" must be one of dispatch, hosted'):
+        load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(delivery="email")))
+
+
+def test_hosted_delivery_writes_a_valid_envelope_to_the_outbox_without_github(tmp_path, store):
+    event, subscribers = hosted_store(tmp_path, store)
+
+    summary = run_notify(SOURCES, subscribers, store, None)  # no GitHub client needed
+
+    (path,) = store.outbox_dir.glob("*.json")
+    assert path.name == f"{event.event_id}.example-org__app.json"
+    message = json.loads(path.read_text(encoding="utf-8"))
+    assert message["repository"] == REPO
+    assert list(VALIDATOR.iter_errors(message["envelope"])) == []
+    assert summary.sent == 1 and store.load_notified() == {(event.event_id, REPO)}
+    # Recorded, so the next run queues nothing more.
+    assert run_notify(SOURCES, subscribers, store, None).results == []
+
+
+def test_hosted_dry_run_writes_nothing(tmp_path, store):
+    _, subscribers = hosted_store(tmp_path, store)
+    assert run_notify(SOURCES, subscribers, store, None, dry_run=True).sent == 1
+    assert not store.outbox_dir.exists() and store.load_notified() == set()
+
+
+def test_rewriting_an_outbox_message_replaces_it(tmp_path, store):
+    event, _ = hosted_store(tmp_path, store)
+    first = store.write_outbox(REPO, {"event": {"event_id": event.event_id}, "n": 1})
+    second = store.write_outbox(REPO, {"event": {"event_id": event.event_id}, "n": 2})
+    assert first == second and json.loads(second.read_text(encoding="utf-8"))["envelope"]["n"] == 2
+
+
+def test_command_needs_no_token_when_every_subscriber_is_hosted(tmp_path, store, monkeypatch, capsys):
+    hosted_store(tmp_path, store)
+    monkeypatch.setattr("bridgewatch_monitor.cli.load_sources", lambda: SOURCES)
+    monkeypatch.delenv("BRIDGEWATCH_DISPATCH_TOKEN", raising=False)
+    args = ["notify", "--data-dir", str(store.data_dir), "--subscribers", str(tmp_path / "subscribers.json")]
+    assert main(args) == 0
+    assert "queued for hosted analysis" in capsys.readouterr().out
+    assert len(list(store.outbox_dir.glob("*.json"))) == 1

@@ -139,6 +139,42 @@ shows that fewer modules are clearer.
 Each phase should be implemented and verified separately before the next phase
 begins.
 
+## Hosted analysis
+
+`bridgewatch-agent-analyze --outbox monitor/data/outbox` is BridgeWatch's
+own analysis worker, for repositories subscribed with `"delivery": "hosted"`
+in `monitor/subscribers.json`: BridgeWatch runs the agent with its own model
+and its real documentation index, so the repository needs no workflow or API
+key. For each message the monitor's `notify` wrote to the outbox
+(`{"repository": "owner/name", "envelope": {...}}`), it:
+
+1. shallow-clones the repository's default branch into a temporary folder;
+2. runs the same trigger rules, task message and agent as
+   `bridgewatch-agent-handle-event`, with the clone as the workspace and
+   `BRIDGEWATCH_RAG_URL` as the search service;
+3. opens an issue titled "BridgeWatch: <integration> <version>" with the
+   report, or updates the one it opened for the same event (found by a hidden
+   `<!-- bridgewatch-event: ... -->` marker);
+4. deletes the clone, and moves the message to `outbox/done/`.
+
+Malformed or refused messages (e.g. backfilled events) move to
+`outbox/failed/`; failures that may pass (network, model, GitHub) leave the
+message in place for the next run, and the command exits 1. `--no-issue`
+prints each report instead. The monitor's pipeline runs this as stage 5,
+after a successful ingestion, so the change's documents are already
+searchable.
+
+It needs `BRIDGEWATCH_REPO_TOKEN`: read access to the repository's code and
+write access to its issues (a GitHub App's per-repository token later). The
+token reaches git through `GIT_CONFIG_*` environment variables as an HTTP
+header, never on the command line or in the clone's `.git/config`. The clone
+is read, never executed, and deleted after each run; only the verdict and its
+citations are kept, in the issue. Search and the model are whatever the
+environment points at: locally, the search stack
+(`docker compose -f compose.yaml -f compose.search.yaml up -d rag`, which
+reads the `upstream-monitor` collection) and Gemini on Vertex AI through
+Application Default Credentials.
+
 ## Configuration and model access
 
 The agent will use Google ADK with Gemini hosted on Vertex AI. Model name, GCP

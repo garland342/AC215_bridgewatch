@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import sys
 from collections import Counter
+from pathlib import Path
 
 from bridgewatch_agent.events import ChangeEnvelope, EnvelopeError, build_task_message, load_envelope
 
@@ -47,8 +49,15 @@ def should_handle(envelope: ChangeEnvelope, *, allow_prerelease: bool = False) -
     return True, ""
 
 
-async def run_agent(task: str) -> tuple[str, Counter[str]]:
-    """Run the agent on one task; return its final text and tool-call counts."""
+async def run_agent(task: str, workspace: Path | None = None) -> tuple[str, Counter[str]]:
+    """Run the agent on one task; return its final text and tool-call counts.
+
+    Args:
+        task: The first message, from ``build_task_message``.
+        workspace: The repository the agent may inspect. Defaults to
+            ``BRIDGEWATCH_WORKSPACE_ROOT``; the hosted worker passes a fresh
+            clone instead.
+    """
     # Imported here so --print-prompt and the tests never load ADK or Gemini.
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
@@ -57,7 +66,10 @@ async def run_agent(task: str) -> tuple[str, Counter[str]]:
     from bridgewatch_agent.agent import create_agent
     from bridgewatch_agent.config import load_config
 
-    agent = create_agent(load_config())
+    config = load_config()
+    if workspace is not None:
+        config = dataclasses.replace(config, workspace_root=workspace)
+    agent = create_agent(config)
     sessions = InMemorySessionService()
     session = await sessions.create_session(app_name="bridgewatch", user_id="handle-event")
     runner = Runner(agent=agent, app_name="bridgewatch", session_service=sessions)

@@ -179,6 +179,15 @@ with **Contents: read and write** on the subscribed repositories only (GitHub
 requires write access to send a dispatch). It is kept separate from the
 read-only `GITHUB_TOKEN` so that polling never holds write access.
 
+Each subscriber also chooses how changes are delivered with `"delivery"`:
+`"dispatch"` (the default, described above: the repository's own workflow
+receives the envelope) or `"hosted"`: `notify` writes
+`{"repository": ..., "envelope": ...}` to `data/outbox/`, and BridgeWatch's
+analysis worker (`bridgewatch-agent-analyze`, pipeline stage 5) clones the
+repository, runs the agent and reports the verdict as an issue on it. Hosted
+delivery needs no dispatch token; the repository needs no workflow or model
+key. See the [agent README](../agent/README.md#hosted-analysis).
+
 `subscribers.json` and the token stand in for a GitHub App: installing an App
 would record the subscription (from the repository's dependency files) and
 provide a short-lived token per repository, with the same dispatch and
@@ -221,8 +230,8 @@ hour on the hour with [`scripts/run-pipeline.sh`](scripts/run-pipeline.sh):
 1. `check` records new upstream changes;
 2. `manifest` turns new events into a manifest (it writes nothing and makes no
    requests when nothing is new);
-3. `notify` sends new changes to subscribed repositories (see above); skipped
-   unless `.env` sets `BRIDGEWATCH_DISPATCH_TOKEN`;
+3. `notify` delivers new changes to subscribed repositories (see above):
+   dispatches, or messages in `data/outbox/` for hosted analysis;
 4. every manifest not yet listed in `data/ingested_manifests.txt` is ingested
    into the RAG collection `upstream-monitor` (`rag/scripts/ingest.py`), oldest
    first. A manifest is added to that ledger only after it was ingested, so a
@@ -297,7 +306,8 @@ Written to `monitor/data/` (gitignored), one run at a time:
 | `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
 | `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `ingested_manifests.txt` | Appended by `scripts/run-pipeline.sh` after each successful ingestion | Names of manifests already ingested; any manifest not listed is ingested on the next run |
-| `notified.txt` | Appended by `notify` after each accepted dispatch | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
+| `notified.txt` | Appended by `notify` after each delivery | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
+| `outbox/` | Written by `notify` for hosted subscribers; read by `bridgewatch-agent-analyze` | One message per (event, repository); handled ones move to `outbox/done/`, unusable ones to `outbox/failed/` |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated

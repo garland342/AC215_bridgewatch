@@ -1,12 +1,21 @@
 """Tell subscribed repositories about new upstream changes (``bridgewatch-monitor notify``).
 
-For each live change event a subscribed repository cares about, send that
-repository a GitHub ``repository_dispatch`` with event type
-``bridgewatch-upstream-change`` and the change event envelope
-(``contracts/change_event.v1.schema.json``) as its ``client_payload``. A
-workflow in that repository listening for the event (BridgeWatch's GitHub
-Action) then starts on the repository's latest commit and can read the
-envelope as ``github.event.client_payload``.
+For each live change event a subscribed repository cares about, deliver the
+change event envelope (``contracts/change_event.v1.schema.json``) in one of
+two ways, chosen per subscriber with ``"delivery"``:
+
+- ``"dispatch"`` (the default): send the repository a GitHub
+  ``repository_dispatch`` with event type ``bridgewatch-upstream-change`` and
+  the envelope as its ``client_payload``. A workflow in that repository
+  listening for the event (BridgeWatch's GitHub Action) then starts on the
+  repository's latest commit and reads the envelope as
+  ``github.event.client_payload``. The repository runs the analysis itself.
+- ``"hosted"``: write ``{"repository": ..., "envelope": ...}`` to the data
+  folder's ``outbox/``. BridgeWatch's own analysis worker
+  (``bridgewatch-agent-analyze --outbox``) picks it up, analyzes the
+  repository and reports back. This is the outbox pattern: the monitor never
+  calls the worker directly, and in the cloud the folder becomes a queue
+  (e.g. Pub/Sub) carrying the same message.
 
 Who is subscribed, and to what, is ``monitor/subscribers.json``: a stand-in
 for what a GitHub App installation would record automatically (which
@@ -28,8 +37,8 @@ Rules for what is sent:
   run tries it again. Dispatches are not retried within a run, because each
   accepted request starts a workflow run.
 
-Sending needs ``BRIDGEWATCH_DISPATCH_TOKEN``, a token with write access to the
-subscribed repositories' contents. It is deliberately separate from
+Dispatches need ``BRIDGEWATCH_DISPATCH_TOKEN``, a token with write access to the
+subscribed repositories' contents; hosted delivery needs no token. It is deliberately separate from
 ``GITHUB_TOKEN``: polling public repositories needs only read access, so the
 token every monitoring command uses never holds write access.
 """
@@ -54,8 +63,11 @@ TOKEN_VARIABLE = "BRIDGEWATCH_DISPATCH_TOKEN"
 # monitor/subscribers.json, next to sources.json.
 DEFAULT_SUBSCRIBERS_PATH = Path(__file__).resolve().parents[2] / "subscribers.json"
 
-REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-SUBSCRIBER_KEYS = {"repository", "integrations", "since", "notes"}
+# GitHub names: the owner starts with a letter or digit (letters, digits, '-');
+# the repository may use '.', but is never '.' or '..' (a path segment).
+REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
+SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "notes"}
+DELIVERIES = ("dispatch", "hosted")
 
 
 class SubscriberError(ValueError):
@@ -71,6 +83,8 @@ class Subscriber:
         integrations: Integration names from ``sources.json`` (e.g. ``openai``).
         since: Only events detected at or after this time
             (``YYYY-MM-DDTHH:MM:SSZ``) are sent.
+        delivery: ``"dispatch"`` (the repository's workflow analyzes) or
+            ``"hosted"`` (BridgeWatch's worker analyzes, via the outbox).
         notes: Free text for people; ignored by the code.
     """
 
@@ -78,14 +92,16 @@ class Subscriber:
     integrations: tuple[str, ...]
     since: str
     notes: str | None = None
+    delivery: str = "dispatch"
 
 
 @dataclass(frozen=True)
 class Notification:
-    """One event to deliver to one repository."""
+    """One event to deliver to one repository, by ``delivery``."""
 
     event: ChangeEvent
     repository: str
+    delivery: str = "dispatch"
 
 
 @dataclass(frozen=True)
@@ -181,7 +197,7 @@ def pending_notifications(
     waiting = set()
     for event in events:
         interested = [
-            subscriber.repository
+            subscriber
             for subscriber in subscribers
             if event.integration in subscriber.integrations
             and event.detected_at >= subscriber.since
@@ -192,7 +208,9 @@ def pending_notifications(
         if event.stream_key in with_documents and not _manifest_processed(event, progress.get(event.stream_key)):
             waiting.add(event.event_id)
             continue
-        notifications.extend(Notification(event, repository) for repository in interested)
+        notifications.extend(
+            Notification(event, subscriber.repository, subscriber.delivery) for subscriber in interested
+        )
     return notifications, len(waiting)
 
 
@@ -204,13 +222,17 @@ def run_notify(
     *,
     dry_run: bool = False,
 ) -> NotifySummary:
-    """Send every pending notification and record each one that was accepted.
+    """Deliver every pending notification and record each one that was accepted.
+
+    Hosted deliveries are written to the outbox; dispatches are sent to
+    GitHub. Either way the delivery is recorded in ``notified.txt`` right
+    after it succeeds.
 
     Args:
         sources, subscribers, store: As for ``pending_notifications``.
         github: A client authenticated with the dispatch token; may be
-            ``None`` for a dry run.
-        dry_run: Build every envelope, but send and record nothing.
+            ``None`` for a dry run or when every subscriber is hosted.
+        dry_run: Build every envelope, but send, write and record nothing.
     """
     notifications, waiting = pending_notifications(sources, subscribers, store)
     summary = NotifySummary(waiting=waiting, dry_run=dry_run)
@@ -222,6 +244,11 @@ def run_notify(
             summary.results.append(NotifyResult(notification, str(error)))
             continue
         if dry_run:
+            summary.results.append(NotifyResult(notification))
+            continue
+        if notification.delivery == "hosted":
+            store.write_outbox(notification.repository, envelope)
+            store.append_notified(event.event_id, notification.repository)
             summary.results.append(NotifyResult(notification))
             continue
         if github is None:
@@ -286,4 +313,8 @@ def _parse_subscriber(entry: Any, where: str, known_integrations: set[str]) -> S
     notes = entry.get("notes")
     if notes is not None and not isinstance(notes, str):
         raise SubscriberError(f'{where}: "notes" must be text')
-    return Subscriber(repository, tuple(integrations), moment.strftime("%Y-%m-%dT%H:%M:%SZ"), notes)
+
+    delivery = entry.get("delivery", "dispatch")
+    if delivery not in DELIVERIES:
+        raise SubscriberError(f'{where}: "delivery" must be one of {", ".join(DELIVERIES)}, not {delivery!r}')
+    return Subscriber(repository, tuple(integrations), moment.strftime("%Y-%m-%dT%H:%M:%SZ"), notes, delivery)

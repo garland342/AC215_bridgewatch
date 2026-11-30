@@ -79,7 +79,7 @@ offline.
 | `test_security_reports.py` | Serving security monitor reports: read-only access, staleness, malformed reports shown as unavailable rather than clean |
 | `test_database.py` | **Live only**: see [Integration tests](#integration-tests) |
 
-### Agent: `agent/tests/` (56 passed)
+### Agent: `agent/tests/` (68 passed)
 
 | File | Covers |
 | --- | --- |
@@ -88,10 +88,11 @@ offline.
 | `test_agent.py` | Tool registration with and without a workspace |
 | `test_config.py` | Defaults and environment overrides, including the model and location |
 | `test_events.py` | Change event envelopes: schema and model agreement, unknown fields ignored, readable validation errors, the task message, **prompt-injection containment**, the version-range regression, trigger rules and CLI exit codes |
+| `test_hosted.py` | The hosted analysis worker: the clone never puts the token in the command or `.git/config`; the agent works on the clone, which is deleted even when the run fails; trigger rules apply before cloning; the report issue is opened once and then updated (found by its event marker, ignoring pull requests); outbox messages move to `done/`, `failed/` or stay for retry; repository names are validated |
 | `test_server.py` | `/analyze` streaming order, failure reporting, input validation, **downgrading recommendations that cite unretrieved sources** to `insufficient_evidence`, and the local Qwen path |
 | `test_retrieval_smoke.py` | Pass and fail rules of the live retrieval smoke test, without calling Gemini |
 
-### Monitor: `monitor/tests/` (339 passed)
+### Monitor: `monitor/tests/` (344 passed)
 
 | File | Covers |
 | --- | --- |
@@ -99,7 +100,7 @@ offline.
 | `test_check.py`, `test_backfill.py` | Detecting new commits and releases, first-run baselines, history gaps, one failing stream not stopping the others, saving progress after a crash, rebuilding history without duplicates |
 | `test_manifest.py` | Turning events into versioned document manifests |
 | `test_envelope.py` | Building change event envelopes; refusing backfilled events; schema validation of real examples; drift guards |
-| `test_notify.py` | Delivering changes to subscribed repositories: `subscribers.json` validation; only live events since subscribing; waiting for manifest so envelopes carry evidence; each delivery once (ledger); the dispatch request, with its payload validated against the contract schema; failures, rate limits and network errors left pending, never retried within a run; dry run |
+| `test_notify.py` | Delivering changes to subscribed repositories, by dispatch or to the hosted worker's outbox: `subscribers.json` validation; only live events since subscribing; waiting for manifest so envelopes carry evidence; each delivery once (ledger); the dispatch request, with its payload validated against the contract schema; failures, rate limits and network errors left pending, never retried within a run; dry run |
 | `test_registry.py`, `test_models.py`, `test_store.py`, `test_cli.py` | Source registry validation, models, the append-only data folder, and the command line |
 | `test_security*.py` (5 files) | The vulnerability monitor: feed HTTP contracts with synthetic records, manifest fallbacks, emergency policy and report display |
 

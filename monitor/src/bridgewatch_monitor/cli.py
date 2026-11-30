@@ -283,12 +283,16 @@ def _run_notify_command(args: argparse.Namespace) -> int:
         sources = load_sources()
         subscribers = load_subscribers(sources, args.subscribers)
         store = Store(args.data_dir)
+        needs_token = any(subscriber.delivery == "dispatch" for subscriber in subscribers)
         if args.dry_run:
             summary = run_notify(sources, subscribers, store, None, dry_run=True)
+        elif not needs_token:
+            # Every subscriber is hosted: deliveries go to the outbox, no GitHub call.
+            summary = run_notify(sources, subscribers, store, None)
         elif not token:
             print(
-                f"error: set {TOKEN_VARIABLE} to a token with write access to the subscribed "
-                "repositories (or use --dry-run)",
+                f"error: set {TOKEN_VARIABLE} to a token with write access to the repositories "
+                'subscribed with "delivery": "dispatch" (or use --dry-run)',
                 file=sys.stderr,
             )
             return EXIT_CONFIG
@@ -335,7 +339,10 @@ def _print_notify_report(summary: NotifySummary) -> None:
     for result in summary.results:
         event = result.notification.event
         label = f"{event.integration} {event.ref if event.stream == 'releases' else event.ref[:7]}"
-        outcome = f"ERROR  {result.error}" if result.error else verb
+        done = ("would queue" if summary.dry_run else "queued for hosted analysis") if (
+            result.notification.delivery == "hosted"
+        ) else verb
+        outcome = f"ERROR  {result.error}" if result.error else done
         print(f"{label:<24} -> {result.notification.repository}  {outcome}")
     if summary.results:
         print()

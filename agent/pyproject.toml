@@ -17,6 +17,7 @@ bridgewatch-agent-smoke = "bridgewatch_agent.smoke_test:main"
 bridgewatch-agent-volume-inspection = "bridgewatch_agent.volume_inspection_smoke_test:main"
 bridgewatch-agent-retrieval-smoke = "bridgewatch_agent.retrieval_smoke_test:main"
 bridgewatch-agent-handle-event = "bridgewatch_agent.handle_event:main"
+bridgewatch-agent-analyze = "bridgewatch_agent.hosted:main"
 bridgewatch-agent-serve = "bridgewatch_agent.server:main"
 
 [dependency-groups]

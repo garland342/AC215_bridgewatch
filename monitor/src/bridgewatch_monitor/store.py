@@ -15,6 +15,9 @@ The data folder holds:
   something, for ingestion. Written once, never changed.
 - ``notified.txt``: one ``<event_id> <owner/repo>`` line per change event
   ``notify`` delivered to a subscribed repository. Only ever *appended to*.
+- ``outbox/<event_id>.<owner>__<repo>.json``: one message per change event
+  handed to BridgeWatch's hosted analysis worker, which moves it to
+  ``outbox/done/`` once handled. Written once, never changed.
 
 The folder defaults to ``monitor/data/``. Setting the ``MONITOR_DATA_DIR``
 environment variable moves it somewhere else (for example a mounted Docker
@@ -95,6 +98,7 @@ class Store:
         self.manifest_state_path = self.data_dir / "manifest_state.json"
         self.manifests_dir = self.data_dir / "manifests"
         self.notified_path = self.data_dir / "notified.txt"
+        self.outbox_dir = self.data_dir / "outbox"
 
     # -- state.json ---------------------------------------------------------
 
@@ -224,6 +228,23 @@ class Store:
             counter += 1
         data = [dataclasses.asdict(entry) for entry in entries]
         _write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        return path
+
+    # -- outbox/ ------------------------------------------------------------
+
+    def write_outbox(self, repository: str, envelope: dict[str, Any]) -> Path:
+        """Write one message for the hosted analysis worker and return its path.
+
+        The message is ``{"repository": "owner/name", "envelope": {...}}``.
+        It is written atomically, so the worker never reads half a file, and
+        named after the event and repository, so writing the same delivery
+        again (after a crash before it was recorded) replaces it instead of
+        queueing a duplicate.
+        """
+        event_id = envelope["event"]["event_id"]
+        path = self.outbox_dir / f"{event_id}.{repository.replace('/', '__')}.json"
+        message = {"repository": repository, "envelope": envelope}
+        _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
         return path
 
     # -- notified.txt -------------------------------------------------------

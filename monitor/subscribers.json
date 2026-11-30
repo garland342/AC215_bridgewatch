@@ -4,7 +4,8 @@
       "repository": "garland342/AC215_bridgewatch",
       "integrations": ["openai"],
       "since": "2026-11-26T00:00:00Z",
-      "notes": "BridgeWatch subscribes to itself: .github/workflows/bridgewatch.yml receives the dispatch. 'since' includes openai v3.60.0, the latest release when notify was added, so the first run delivers exactly one event end to end."
+      "delivery": "hosted",
+      "notes": "BridgeWatch subscribes to itself. 'hosted': BridgeWatch's worker (bridgewatch-agent-analyze) clones the repository, runs the agent and reports as an issue. Use 'dispatch' to have the repository's own workflow (.github/workflows/bridgewatch.yml) receive the change instead. 'since' includes openai v3.60.0, the latest release when notify was added."
     }
   ]
 }

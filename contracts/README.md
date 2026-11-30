@@ -99,6 +99,10 @@ the monitor's files directly.
   `client_payload`. A workflow reads it as `github.event.client_payload` (see
   [`.github/workflows/bridgewatch.yml`](../.github/workflows/bridgewatch.yml)).
   The envelope's three top-level properties fit GitHub's limit of ten.
+- **An outbox message** (hosted analysis): for subscribers with
+  `"delivery": "hosted"`, `notify` writes `{"repository": "owner/name",
+  "envelope": ...}` to `monitor/data/outbox/`, which BridgeWatch's worker
+  (`bridgewatch-agent-analyze`) consumes.
 - **A pipe** (by hand):
 
   ```bash
