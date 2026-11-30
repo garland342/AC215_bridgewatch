@@ -11,6 +11,7 @@ retrieval through an authenticated API; automatic repair is future work.
 | Task | Documentation |
 | --- | --- |
 | Configure, run locally, evaluate, deploy, or inspect logs | [Runbook](docs/RUNBOOK.md) |
+| Deploy to Kubernetes, reproduce scaling, or configure GKE promotion | [Kubernetes runbook](docs/kubernetes.md) |
 | Understand the services and storage | [Architecture](docs/internal/architecture.md) |
 | Call the backend | [API reference](docs/internal/backend-api.md) |
 | Review measured results, screenshots, and submission evidence | [Milestone 3 evidence](docs/evidence/milestone3/README.md) |

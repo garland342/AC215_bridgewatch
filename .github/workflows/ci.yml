@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -119,6 +119,17 @@ jobs:
       - name: Build all service images
         run: docker compose -f compose.yaml build rag dashboard monitor agent-api
 
+      - name: Run unit suites in the first-party container environments
+        run: |
+          for service in rag agent monitor; do
+            docker run --rm --user 0:0 --entrypoint uv -v "$PWD:/workspace:ro" \
+              -w "/workspace/$service" -e UV_PROJECT_ENVIRONMENT=/tmp/unit-env \
+              "bridgewatch-$service" run --locked --group dev pytest -p no:cacheprovider
+          done
+          docker build --target build -t dashboard-unit dashboard
+          docker run --rm -e BRIDGEWATCH_DEMO_URL=http://localhost dashboard-unit \
+            npx playwright test tests/api-unit.spec.ts --project desktop
+
       # The documented single command; no .env or cloud credentials are needed
       # for the dashboard + API to come up and talk to each other.
       - name: Start dashboard and API
@@ -216,13 +227,19 @@ jobs:
           deploy/k8s/scale.sh 2>&1 | tee release-evidence/scaling.log
       - name: Test cluster API with a real repository and release citation
         run: |
+          set -o pipefail
           kubectl -n "$NAMESPACE" port-forward svc/dashboard 8081:80 >/tmp/api-forward.log 2>&1 &
           url=http://127.0.0.1:8081
           curl -fsS --retry 10 --retry-connrefused "$url/agent/health" | jq -e '.model == "qwen2.5:0.5b"'
           repo=$(curl -fsS -F file=@examples/ex-repo.zip "$url/api/repos" | jq -er .repo_id)
           curl -fsS "$url/api/repos/$repo/dependencies" | jq -e 'any(.dependencies[]; .name=="openai")'
           curl -fsS -H 'Content-Type: application/json' -d '{"query":"honor per-call WebSocket query settings","package_name":"openai","ecosystem":"pypi"}' "$url/api/search" |
-            jq -e 'any(.results[]; .source_uri=="https://github.com/openai/openai-python/releases/tag/v3.36.1")'
+            tee /tmp/passages.json | jq -e 'any(.results[]; .source_uri=="https://github.com/openai/openai-python/releases/tag/v3.36.1")'
+          jq --arg repo "$repo" '{repo_id:$repo, dependencies:[{name:"openai", version:"3.36.0", latest_version:"3.36.1", documents:.results}]}' /tmp/passages.json |
+            curl -fsS --max-time 300 -H 'Content-Type: application/json' --data-binary @- "$url/agent/analyze" |
+            jq -se 'last | .type=="result" and .recommendation.dependencies[0].name=="openai"'
+          curl -fsS -H 'Content-Type: application/json' -d '{"query":"Which HTTPX setting controls Apache Kafka partition reassignment?","package_name":"httpx","ecosystem":"pypi"}' "$url/api/search" |
+            jq -e '.results == []'
       - name: Inspect failed deployment
         if: failure()
         run: |

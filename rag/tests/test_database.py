@@ -59,12 +59,16 @@ def test_historical_scope_and_similarity_gate(mode):
             db.execute("INSERT INTO documents VALUES (%s,%s,'scope',%s,'external',%s,'raw',%s)",
                        (sha, TENANT, sha, Jsonb(meta), current))
             db.execute("INSERT INTO chunks (document_id,position,content,input_hash,embedding_model,embedding)"
-                       " VALUES (%s,0,'upgrade','hash',%s,%s)", (sha, config.EMBEDDING_MODEL, vector))
-        def find(**kw):
-            return [r.commit_sha for r in retrieval.search("upgrade", connection=db, embed=lambda _: query_vector,
+                       " VALUES (%s,0,'upgrade with these four exact words','hash',%s,%s)", (sha, config.EMBEDDING_MODEL, vector))
+        def find(query="upgrade", **kw):
+            return [r.commit_sha for r in retrieval.search(query, connection=db, embed=lambda _: query_vector,
                     collections=["scope"], mode=mode, package_name="example-sdk", ecosystem="pypi", **kw)]
         assert find() == ["new"]
         assert find(min_similarity=0.5) == []
         assert find(sdk_version="1", min_similarity=0.99) == ["old"]
         assert find(commit_sha="old", api_version="1") == ["old"]
         assert find(commit_sha="old", api_version="2") == []
+        assert find("these four exact words", min_similarity=0.5) == []
+        assert find("four exact", min_similarity=0.5, allow_scoped_phrase=True) == []
+        assert find("these four exact words", min_similarity=0.5, allow_scoped_phrase=True) == (
+            ["new"] if mode == "hybrid" else [])

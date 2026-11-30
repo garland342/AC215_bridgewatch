@@ -1,0 +1,76 @@
++ k=(kubectl -n "${NAMESPACE:?}")
++ for replicas in 1 3 1
++ kubectl -n bridgewatch scale deployment/dashboard --replicas=1
+deployment.apps/dashboard scaled
++ kubectl -n bridgewatch rollout status deployment/dashboard --timeout=180s
+deployment "dashboard" successfully rolled out
++ kubectl -n bridgewatch get deployment/dashboard
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+dashboard   1/1     1            1           13s
++ kubectl -n bridgewatch get pods -l app=dashboard -o wide
+NAME                         READY   STATUS    RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+dashboard-784b7fc8fc-s8hwt   1/1     Running   0          12s   10.244.0.10   bridgewatch-control-plane   <none>           <none>
++ kubectl -n bridgewatch get deployment/dashboard -o json
++ jq -e --argjson n 1 '.status.readyReplicas == $n'
+true
++ forward=15771
++ trap 'kill "$forward" 2>/dev/null || true' EXIT
++ curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/api/health
++ kubectl -n bridgewatch port-forward svc/dashboard 8080:80
+curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Could not connect to server
+{"status":"ok","service":"rag"}+ kill 15771
++ wait 15771
++ true
++ trap - EXIT
++ for replicas in 1 3 1
++ kubectl -n bridgewatch scale deployment/dashboard --replicas=3
+deployment.apps/dashboard scaled
++ kubectl -n bridgewatch rollout status deployment/dashboard --timeout=180s
+Waiting for deployment "dashboard" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "dashboard" rollout to finish: 2 of 3 updated replicas are available...
+deployment "dashboard" successfully rolled out
++ kubectl -n bridgewatch get deployment/dashboard
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+dashboard   3/3     3            3           16s
++ kubectl -n bridgewatch get pods -l app=dashboard -o wide
+NAME                         READY   STATUS    RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+dashboard-784b7fc8fc-gc7gn   1/1     Running   0          2s    10.244.0.14   bridgewatch-control-plane   <none>           <none>
+dashboard-784b7fc8fc-htddn   1/1     Running   0          2s    10.244.0.13   bridgewatch-control-plane   <none>           <none>
+dashboard-784b7fc8fc-s8hwt   1/1     Running   0          15s   10.244.0.10   bridgewatch-control-plane   <none>           <none>
++ kubectl -n bridgewatch get deployment/dashboard -o json
++ jq -e --argjson n 3 '.status.readyReplicas == $n'
+true
++ forward=16085
++ trap 'kill "$forward" 2>/dev/null || true' EXIT
++ curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/api/health
++ kubectl -n bridgewatch port-forward svc/dashboard 8080:80
+curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Could not connect to server
+{"status":"ok","service":"rag"}+ kill 16085
++ wait 16085
++ true
++ trap - EXIT
++ for replicas in 1 3 1
++ kubectl -n bridgewatch scale deployment/dashboard --replicas=1
+deployment.apps/dashboard scaled
++ kubectl -n bridgewatch rollout status deployment/dashboard --timeout=180s
+deployment "dashboard" successfully rolled out
++ kubectl -n bridgewatch get deployment/dashboard
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+dashboard   1/1     1            1           17s
++ kubectl -n bridgewatch get pods -l app=dashboard -o wide
+NAME                         READY   STATUS        RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+dashboard-784b7fc8fc-gc7gn   1/1     Terminating   0          3s    10.244.0.14   bridgewatch-control-plane   <none>           <none>
+dashboard-784b7fc8fc-htddn   1/1     Terminating   0          3s    10.244.0.13   bridgewatch-control-plane   <none>           <none>
+dashboard-784b7fc8fc-s8hwt   1/1     Running       0          16s   10.244.0.10   bridgewatch-control-plane   <none>           <none>
++ kubectl -n bridgewatch get deployment/dashboard -o json
++ jq -e --argjson n 1 '.status.readyReplicas == $n'
+true
++ kubectl -n bridgewatch port-forward svc/dashboard 8080:80
++ forward=16124
++ trap 'kill "$forward" 2>/dev/null || true' EXIT
++ curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/api/health
+curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Could not connect to server
+{"status":"ok","service":"rag"}+ kill 16124
++ wait 16124
++ true
++ trap - EXIT

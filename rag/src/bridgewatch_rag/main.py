@@ -247,6 +247,7 @@ def search_docs(
             provider=request.provider, sdk_version=request.sdk_version, api_version=request.api_version,
             commit_sha=request.commit_sha, package_name=request.package_name, ecosystem=request.ecosystem,
             min_similarity=request.min_similarity,
+            allow_scoped_phrase="min_similarity" not in request.model_fields_set,
             source_type=request.source_type,
             limit=max(min(15, config.RETRIEVAL_CANDIDATES), request.limit) if config.RERANK_ENABLED else request.limit,
         )

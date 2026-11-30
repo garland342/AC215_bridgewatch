@@ -149,13 +149,13 @@ def test_ollama_analysis_passes_repository_and_document_evidence(repos, monkeypa
     (repos / REPO_ID / "src/client.py").write_text("import openai\n")
     seen = []
 
-    async def post(client, url, *, json):
-        from json import loads
+    async def post(client, url, **kwargs):
+        payload = kwargs["json"]
 
-        seen.append(loads(json["messages"][1]["content"]))
+        seen.append(json.loads(payload["messages"][1]["content"]))
         assert url == "http://ollama:11434/api/chat"
         return httpx.Response(200, request=httpx.Request("POST", url), json={
-            "message": {"content": __import__("json").dumps(RECOMMENDATION["dependencies"][0])}})
+            "message": {"content": json.dumps(RECOMMENDATION["dependencies"][0])}})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
     events = read_events(TestClient(server.app).post("/analyze", json={"repo_id": REPO_ID, "dependencies": [DEPENDENCY]}))

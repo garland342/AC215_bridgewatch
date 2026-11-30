@@ -28,6 +28,10 @@ def main():
         seen.add(q["query"])
     with psycopg.connect("") as db:
         for doc in snapshots.load_manifest(manifest):
+            # Source bytes are also in the serving image. A Job-local file
+            # would become inaccessible as soon as its pod is collected.
+            db.execute("UPDATE documents SET raw_uri=%s WHERE tenant_id=%s AND repo_id=%s AND source_uri=%s",
+                       ((directory / doc["snapshot_path"]).as_uri(), config.TENANT_ID, collection, doc["source_uri"]))
             if doc.get("is_current") is False:
                 db.execute("UPDATE documents SET is_current=false WHERE tenant_id=%s AND repo_id=%s AND source_uri=%s",
                            (config.TENANT_ID, collection, doc["source_uri"]))
