@@ -3,7 +3,7 @@
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
 prints a short report and returns an exit code. Commands: ``check``,
-``backfill``, ``manifest``, ``envelope`` and ``notify``.
+``backfill``, ``manifest``, ``envelope``, ``subscribe`` and ``notify``.
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
@@ -36,7 +36,7 @@ from pathlib import Path
 from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_backfill
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
 from bridgewatch_monitor.envelope import EnvelopeError, build_envelope
-from bridgewatch_monitor.github import GitHubClient
+from bridgewatch_monitor.github import GitHubClient, GitHubError
 from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import (
@@ -49,6 +49,7 @@ from bridgewatch_monitor.notify import (
 )
 from bridgewatch_monitor.registry import RegistryError, load_sources
 from bridgewatch_monitor.store import Store, StoreError
+from bridgewatch_monitor.subscribe import SubscribeError, discover, subscribe
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -137,6 +138,39 @@ def _build_parser() -> argparse.ArgumentParser:
         help="data folder to read (default: $MONITOR_DATA_DIR, else monitor/data)",
     )
     envelope.set_defaults(handler=_run_envelope_command)
+
+    subscribe = commands.add_parser(
+        "subscribe",
+        help="subscribe a GitHub repository to the changes its dependencies need",
+        description=(
+            "Read a repository's dependency files on GitHub (requirements*.txt, pyproject.toml, "
+            "package.json), match its packages to the integrations in sources.json, and add or "
+            "update its entry in subscribers.json, subscribed from now on. Uses "
+            "BRIDGEWATCH_REPO_TOKEN if set (needed for private repositories), else GITHUB_TOKEN."
+        ),
+    )
+    subscribe.add_argument("repository", help="owner/name on GitHub")
+    subscribe.add_argument(
+        "--delivery",
+        choices=("hosted", "dispatch"),
+        default="hosted",
+        help="hosted: BridgeWatch analyzes and reports (default); dispatch: the repository's workflow does",
+    )
+    subscribe.add_argument(
+        "--since",
+        type=_parse_since,
+        metavar="DATE",
+        help="deliver changes detected from this date (YYYY-MM-DD, UTC) instead of from now; for testing",
+    )
+    subscribe.add_argument("--dry-run", action="store_true", help="show what was found; change nothing")
+    subscribe.add_argument(
+        "--subscribers",
+        type=Path,
+        default=DEFAULT_SUBSCRIBERS_PATH,
+        metavar="PATH",
+        help="subscriber list (default: monitor/subscribers.json)",
+    )
+    subscribe.set_defaults(handler=_run_subscribe_command)
 
     notify = commands.add_parser(
         "notify",
@@ -273,6 +307,42 @@ def _run_envelope_command(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
     print(json.dumps(envelope, indent=2, ensure_ascii=False))
+    return EXIT_OK
+
+
+def _run_subscribe_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor subscribe``."""
+    token = os.environ.get("BRIDGEWATCH_REPO_TOKEN", "").strip() or os.environ.get("GITHUB_TOKEN", "").strip()
+    try:
+        sources = load_sources()
+        with GitHubClient(token or None) as github:
+            discovery = discover(args.repository, sources, github)
+    except (RegistryError, SubscribeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    except GitHubError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    print(f"{discovery.repository} ({discovery.branch} at {discovery.commit[:7]}): "
+          f"{_count(len(discovery.dependencies), 'package')} in {_count(len(discovery.files), 'dependency file')}")
+    for integration, found in sorted(discovery.integrations.items()):
+        uses = ", ".join(f"{d.name}{'==' + d.pinned if d.pinned else ''} in {d.path}" for d in found)
+        print(f"  monitored  {integration}: {uses}")
+    unmonitored = sorted({d.name for d in discovery.unmonitored})
+    if unmonitored:
+        shown = ", ".join(unmonitored[:12]) + (f", and {len(unmonitored) - 12} more" if len(unmonitored) > 12 else "")
+        print(f"  not monitored yet: {shown}")
+    if args.dry_run:
+        print("Dry run: subscribers.json not changed.")
+        return EXIT_OK
+    try:
+        entry = subscribe(discovery, sources, delivery=args.delivery, path=args.subscribers, since=args.since)
+    except (SubscribeError, SubscriberError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    print(f"Subscribed to {', '.join(entry['integrations'])} since {entry['since']} "
+          f"({entry['delivery']} delivery) in {args.subscribers}.")
     return EXIT_OK
 
 

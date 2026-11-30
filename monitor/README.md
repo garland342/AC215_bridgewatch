@@ -162,6 +162,22 @@ uv run bridgewatch-monitor notify --dry-run   # what would be sent; sends and re
 uv run --env-file ../.env bridgewatch-monitor notify
 ```
 
+Subscribe a repository with `subscribe` rather than editing the file: it
+reads the repository's dependency files on GitHub (`requirements*.txt`,
+`pyproject.toml`, `package.json`), matches the packages to integrations
+through `sources.json`'s `packages`, and adds or updates its entry, subscribed
+from now on. A private repository needs `BRIDGEWATCH_REPO_TOKEN` (otherwise
+`GITHUB_TOKEN` is used). Re-run it after dependencies change; `since` is kept.
+
+```bash
+uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo --dry-run   # what it would subscribe to
+uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo             # hosted delivery (default), from now
+uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo --since 2026-11-26   # testing: also deliver recent changes
+```
+
+This is what a GitHub App would do on installation and on each push that
+changes a dependency file.
+
 Each subscriber lists a `repository`, the `integrations` it uses (names from
 `sources.json`) and `since`: only events detected from then on are sent, so
 subscribing does not replay history. Rules:
