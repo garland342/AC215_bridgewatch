@@ -4,6 +4,8 @@
 
 A maintainer uploads a ZIP and runs the investigation automatically or one step at a time. The dashboard shows each package's declared version, newest indexed version, generated query and cited passages. The credentialed agent can inspect call sites and stream a recommendation. An evidence gap can produce an insufficient-evidence verdict. The separate security view displays monitor reports. Package extraction, search and agent analysis have independent progress and error states.
 
+**Why a workflow rather than a chat box.** BridgeWatch answers one question per repository and dependency, "is upgrading safe, and what must change?", so the interface is an upload-and-results workflow instead of free-form chat. The elements of an LLM chat interface are all present in it: the generated question for each dependency is the prompt, the agent's tool calls and progress stream into the page as they happen, retrieved passages are shown with links to their pinned sources, and the final answer is a structured verdict whose evidence must cite passages the agent actually retrieved.
+
 The earlier mockups show the intended [connection screen](archive/mockup/1-connect.png), [change list](archive/mockup/3-changes.png) and [investigation detail](archive/mockup/4-detail.png). The screenshot below shows the implemented desktop dashboard after a real upload, package extraction and API search with the local BGE model and MiniLM reranker. It was captured with FastAPI, PostgreSQL and the Vite proxy running locally.
 
 ![Actual dashboard search with retrieved release notes and source links](evidence/milestone4/dashboard-search.png)
@@ -175,11 +177,22 @@ docker compose -f compose.demo.yaml up -d --build dashboard
 (cd dashboard && BRIDGEWATCH_DEMO_URL=http://localhost:8080 npx playwright test tests/live-rag.spec.ts --project desktop)
 ```
 
-## Team handoff before submission
+## Status at submission and known limitations
 
-| Area | Evidence or outstanding work |
+Verified on 2026-11-30 for the submitted commit:
+
+| Area | Status |
 | --- | --- |
-| RAG and native integration | The local CPU retrieval path, version filters, byte-verified upstream sources, browser screenshot and benchmark are implemented. App installation in an external repository and delivery of an upstream dispatch require a published action revision and a configured sender. |
-| Agent and product | Verify a full credentialed Gemini session with independently reviewed expected call sites, recommendations and source entailment. The CPU demo runs Analyze with Qwen via Ollama and checks the structured result in the desktop browser test. The agent accepts at most 100 dependencies per analysis request. Several repository types and lockfile-resolved versions still need parser coverage. |
-| Frontend and ops | Review a clean-machine Compose startup and the full remote CI run. Capture the complete streaming agent demo once model access is available. Decide how uploaded private documentation will be authorized and isolated before serving multiple repositories from one hosted backend. |
-| Submission | The team owns the final `milestone4` branch, green GitHub run, full commit hash on Canvas by 10 PM ET December 1, and 15-minute TF presentation. Include a walkthrough of an unsupported question alongside a successful search. |
+| Local application | The credential-free demo (`compose.demo.yaml`) built and started from scratch, and the full flow (upload, extraction, search, streamed analysis, empty and error states) was exercised in a browser; see the [step-by-step screenshots](#primary-user-flow-step-by-step). |
+| Continuous integration | Every job passed on the submitted commit: Python lint, tests and coverage gates; dashboard lint, build and browser tests; container builds and smoke test; SQL integration; the real dashboard-to-RAG browser test; and the Kubernetes release, gate and scaling job. The GKE deployment job is skipped until a cluster is configured. |
+| Upstream change delivery | The monitor's `notify` delivered a real change (openai v3.60.0) to this repository as a `repository_dispatch`; the BridgeWatch workflow received the change event envelope and summarized it in its run. |
+
+Known limitations:
+
+- **Hosted Gemini path.** The team's GCP project currently has billing suspended, so Cloud SQL, Vertex AI and the authenticated Cloud Run API from Milestone 3 are unavailable. Everything above runs without cloud credentials; the credentialed Gemini session with independently reviewed call sites, recommendations and source entailment remains to be repeated once billing is restored.
+- **Agent quality is not yet measured.** The retrieval benchmarks measure search, not whether a verdict, its call sites and its citations are correct. The citation check catches unsupported sources but not whether a cited passage entails the claim; a labelled agent evaluation set is the next measurement.
+- **Demo model and corpus.** The CPU demo uses a 0.5B-parameter Qwen model and a two-release corpus (openai 3.36.1 and 3.49.0). It demonstrates the pipeline and its safeguards (an uncited answer is downgraded to insufficient evidence), not migration accuracy.
+- **Repository input.** Repositories are uploaded as ZIP snapshots. The dependency parser reads `requirements*.txt`, `pyproject.toml` and `package.json`, not lockfiles or `setup.py`, and one analysis request accepts at most 100 dependencies. Authorizing and isolating private documentation per repository on a shared hosted backend is not designed yet.
+- **GitHub Action.** Installing the documentation-refresh action in another repository requires a published action revision.
+
+Work continuing after this milestone: BridgeWatch analyzing subscribed repositories on its own and reporting each verdict as a GitHub issue, subscribing a repository from its dependency files, a GitHub App for installation and per-repository access, and running the monitor in the cloud instead of on a laptop.
