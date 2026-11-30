@@ -12,27 +12,36 @@ retrieval through an authenticated API; automatic repair is future work.
 | --- | --- |
 | Configure, run locally, evaluate, deploy, or inspect logs | [Runbook](docs/RUNBOOK.md) |
 | Deploy to Kubernetes, reproduce scaling, or configure GKE promotion | [Kubernetes runbook](docs/kubernetes.md) |
+| Understand the application design, data flow and code organization | [Milestone 4 design](docs/milestone4.md) |
 | Understand the services and storage | [Architecture](docs/internal/architecture.md) |
 | Call the backend | [API reference](docs/internal/backend-api.md) |
 | Understand or run the tests, CI and coverage | [Testing](docs/TESTING.md) |
 | Review measured results, screenshots, and submission evidence | [Milestone 3 evidence](docs/evidence/milestone3/README.md) |
 
-## Milestone 4 RAG demo
+## Quick start
 
-Start the dashboard, seeded local pgvector database and CPU retrieval API with one command. On first use the containers download the public embedding and reranking models. No GCP account or `.env` is needed for retrieval.
+Install Docker Desktop. After startup, the dashboard is at
+http://localhost:8080 and the RAG API at http://localhost:8000
+([OpenAPI documentation](http://localhost:8000/docs)). The dashboard reaches
+the agent API through its `/agent` proxy; the full stack below also publishes
+it at http://localhost:8001.
+
+### Credential-free demo
+
+Start the dashboard, seeded local pgvector database, CPU retrieval API and local
+agent with one command. On first use the containers download the public
+embedding, reranking and Qwen models. No GCP account or `.env` is needed.
 
 ```bash
 docker compose -f compose.demo.yaml up --build -d dashboard
 ```
 
-Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The local API exposes its [OpenAPI documentation](http://localhost:8000/docs). The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. Select **Analyze** to run the local Qwen model on the release passages and read-only repository matches. Compose downloads its weights on first startup. The credentialed stack below uses Gemini.
+Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. Select **Analyze** to run the local Qwen model on the release passages and read-only repository matches.
 
-See the [Milestone 4 design and handoff](docs/milestone4.md), [retrieval stress benchmark](data/rag-stress/README.md), and [GitHub integration](integrations/github/README.md).
+### Upload and dependency extraction only
 
-## Quick start
-
-Install Docker Desktop for the local app. Copy `.env.example` to `.env` if you
-have not configured the project, then start the dashboard and API:
+Copy `.env.example` to `.env` if you have not configured the project, then
+start the dashboard and API:
 
 ```bash
 docker compose up --build -d rag dashboard
@@ -42,9 +51,58 @@ Open http://localhost:8080 to upload and inspect a repository. This basic flow
 needs no Google Cloud credentials. For documentation search, follow the
 [local search setup](docs/RUNBOOK.md#run-locally).
 
+### Full stack with cloud search and the Gemini agent
+
+With `.env` configured for the team's GCP project and Application Default
+Credentials signed in:
+
+```bash
+docker compose -f compose.yaml -f compose.search.yaml --profile agent up --build -d rag dashboard agent-api
+```
+
+The agent defaults to `gemini-3.5-flash` in Vertex AI location `us`, as in
+`.env.example`; the model is not served from single regions such as
+`us-central1`. See the [agent README](agent/README.md).
+
 The authenticated cloud API is
 `https://bridgewatch-rag-730570661910.us-east1.run.app`. Access instructions and
 an example request are in the [runbook](docs/RUNBOOK.md#deploy-and-call-the-api).
+
+## Using the dashboard (Milestone 4)
+
+The dashboard runs the full upgrade analysis on an uploaded repository:
+
+- **Auto and Iterative modes.** Auto runs every step as soon as a repository is
+  uploaded; Iterative runs each step from its own button. Each step shows its
+  own status, elapsed time, and progress.
+- **Step 1: dependency extraction and query generation.**
+  `GET /repos/{id}/dependencies` parses `requirements*.txt`, `pyproject.toml`,
+  and `package.json`, and generates one question per dependency, e.g. "Are
+  there any code breaking changes in openai between version 3.36.1 and the
+  latest version 3.49.0?"
+- **Latest versions come from the upstream monitor, not public registries.** A
+  monitored source declares the packages it publishes (`packages` in
+  [monitor/sources.json](monitor/sources.json)), and the latest version is the
+  newest release ingested into the documentation database. Dependencies no
+  source covers are shown as "not monitored".
+  `rag/scripts/tag_packages.py` backfills `packages` onto documents ingested
+  before this change.
+- **Step 2: retrieval.** Each query goes to documentation search, and the top-k
+  passages per dependency are kept for the agent.
+- **Step 3: agent recommendation.** The `agent-api` service streams the agent's
+  tool calls and final verdict to the dashboard: for each dependency, update,
+  keep, or insufficient evidence, with breaking changes, affected call sites,
+  suggested edits, rationale, and cited evidence. A recommendation that cites a
+  source the agent never retrieved is downgraded to insufficient evidence. The
+  full stack uses Gemini (`--profile agent`); the demo uses local Qwen.
+  Generating a pull request from the recommendation is future work. See the
+  [agent README](agent/README.md).
+
+Design, architecture, API contract and test strategy are in the
+[Milestone 4 design document](docs/milestone4.md); see also the
+[testing guide](docs/TESTING.md), the
+[retrieval stress benchmark](data/rag-stress/README.md), and the
+[GitHub integration](integrations/github/README.md).
 
 ## Repository map
 
@@ -89,40 +147,6 @@ no model weights are trained or fine-tuned. Acceptance of that substitution
 should be confirmed with the TF. See the [evidence](docs/evidence/milestone3/README.md)
 for actual execution results and limitations, and the
 [runbook](docs/RUNBOOK.md) for reproduction and tests.
-
-The dashboard now runs the full upgrade analysis on an uploaded repository:
-
-- **Auto and Iterative modes.** Auto runs every step as soon as a repository is
-  uploaded; Iterative runs each step from its own button. Each step shows its
-  own status, elapsed time, and progress.
-- **Step 1: dependency extraction and query generation.**
-  `GET /repos/{id}/dependencies` parses `requirements*.txt`, `pyproject.toml`,
-  and `package.json`, and generates one question per dependency, e.g. "Are
-  there any code breaking changes in openai between version 3.36.1 and the
-  latest version 3.49.0?"
-- **Latest versions come from the upstream monitor, not public registries.** A
-  monitored source declares the packages it publishes (`packages` in
-  [monitor/sources.json](monitor/sources.json)), and the latest version is the
-  newest release ingested into the documentation database. Dependencies no
-  source covers are shown as "not monitored".
-  `rag/scripts/tag_packages.py` backfills `packages` onto documents ingested
-  before this change.
-- **Step 2: retrieval.** Each query goes to documentation search, and the top-k
-  passages per dependency are kept for the agent.
-- **Step 3: agent recommendation.** A new `agent-api` service (`--profile agent`)
-  streams the Gemini agent's tool calls and final verdict to the dashboard: for
-  each dependency, update or keep, with breaking changes, affected call sites,
-  suggested edits, rationale, and cited evidence. Generating a pull request from
-  the recommendation is future work. See the [agent README](agent/README.md).
-
-Run the full stack with search and the agent:
-
-```bash
-docker compose -f compose.yaml -f compose.search.yaml --profile agent up --build -d rag dashboard agent-api
-```
-
-The agent's model needs `GOOGLE_CLOUD_LOCATION=us` (or `global`) in `.env`,
-because gemini-3.5-flash is not served from `us-central1`.
 
 ## Milestone 3 reproduction and evidence
 
