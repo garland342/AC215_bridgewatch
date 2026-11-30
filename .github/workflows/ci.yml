@@ -237,7 +237,8 @@ jobs:
             tee /tmp/passages.json | jq -e 'any(.results[]; .source_uri=="https://github.com/openai/openai-python/releases/tag/v3.36.1")'
           jq --arg repo "$repo" '{repo_id:$repo, dependencies:[{name:"openai", version:"3.36.0", latest_version:"3.36.1", documents:.results}]}' /tmp/passages.json |
             curl -fsS --max-time 300 -H 'Content-Type: application/json' --data-binary @- "$url/agent/analyze" |
-            jq -se 'last | .type=="result" and .recommendation.dependencies[0].name=="openai"'
+            tee release-evidence/agent.ndjson |
+            jq -se 'last | if .type=="result" and .recommendation.dependencies[0].name=="openai" then true else error(.message // "missing structured result") end'
           curl -fsS -H 'Content-Type: application/json' -d '{"query":"Which HTTPX setting controls Apache Kafka partition reassignment?","package_name":"httpx","ecosystem":"pypi"}' "$url/api/search" |
             jq -e '.results == []'
       - name: Inspect failed deployment

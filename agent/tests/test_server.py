@@ -142,7 +142,8 @@ def test_unknown_citation_requires_more_evidence(repos):
     assert "renamed" not in final["report"]
 
 
-def test_ollama_analysis_passes_repository_and_document_evidence(repos, monkeypatch):
+@pytest.mark.parametrize("invalid_replies", [0, 1, 2])
+def test_ollama_analysis_passes_repository_and_document_evidence(repos, monkeypatch, invalid_replies):
     import httpx
 
     monkeypatch.setenv("BRIDGEWATCH_OLLAMA_URL", "http://ollama:11434")
@@ -154,11 +155,16 @@ def test_ollama_analysis_passes_repository_and_document_evidence(repos, monkeypa
 
         seen.append(json.loads(payload["messages"][1]["content"]))
         assert url == "http://ollama:11434/api/chat"
-        return httpx.Response(200, request=httpx.Request("POST", url), json={
-            "message": {"content": json.dumps(RECOMMENDATION["dependencies"][0])}})
+        content = "{" if len(seen) <= invalid_replies else json.dumps(RECOMMENDATION["dependencies"][0])
+        return httpx.Response(200, request=httpx.Request("POST", url), json={"message": {"content": content}})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
     events = read_events(TestClient(server.app).post("/analyze", json={"repo_id": REPO_ID, "dependencies": [DEPENDENCY]}))
+    assert len(seen) == min(invalid_replies + 1, 2)
+    if invalid_replies == 2:
+        assert events[-1]["type"] == "error"
+        assert "invalid recommendation twice" in events[-1]["message"]
+        return
     assert [event["type"] for event in events] == ["started", "tool_call", "tool_result", "result"]
     assert seen[0]["passages"][0]["source_uri"] == DEPENDENCY["documents"][0]["source_uri"]
     assert "client.py" in str(seen[0]["repository_matches"])
