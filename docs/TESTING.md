@@ -130,13 +130,13 @@ artifact as `junit-pipelines-deploy.xml`.
 
 | Test | User flow | Backend |
 | --- | --- | --- |
-| `dashboard/tests/pipeline.spec.ts` | Upload → extract dependencies → search → analyze, in **Auto** and **Iterative** modes, alongside security navigation; checks the exact API requests the browser sends | Mocked with Playwright routes |
+| `dashboard/tests/pipeline.spec.ts` | Upload → extract dependencies → search → analyze, in **Auto** and **Iterative** modes, alongside security navigation; checks the exact API requests the browser sends; the empty state explains a search with no passages (unmonitored package or no match) | Mocked with Playwright routes |
 | `dashboard/tests/security.spec.ts` | The security view: findings grouped by repository, loading and retry, unavailable data, unscanned repositories, malformed reports shown as errors without crashing | Mocked |
 | `dashboard/tests/live-rag.spec.ts` | The real flow: upload `examples/ex-repo.zip`, extract, search, check that each passage links to a commit-pinned OpenAI release, then **Analyze** and verify the streamed structured recommendation | The real `compose.demo.yaml` stack (pgvector, BGE, reranker, Qwen) |
 | Kubernetes release job | Build images → install on a kind cluster → build and gate the retrieval index → scale the dashboard 1 → 3 → 1 → upload a repository, search, run the agent and check an unsupported question returns no passages | kind, in CI |
 
 The mocked browser tests run in a desktop (1440×1000) and a mobile viewport:
-8 user-flow cases × 2 viewports = 16 runs, plus the API-client test. The live
+9 user-flow cases and the API-client test, each in both viewports (20 runs). The live
 test runs on desktop only and is skipped unless `BRIDGEWATCH_DEMO_URL` is set.
 
 ## Coverage

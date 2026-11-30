@@ -8,6 +8,25 @@ The earlier mockups show the intended [connection screen](archive/mockup/1-conne
 
 ![Actual dashboard search with retrieved release notes and source links](evidence/milestone4/dashboard-search.png)
 
+### Primary user flow, step by step
+
+Captured on 2026-11-30 from a clean start of the documented demo (`docker compose -f compose.demo.yaml up --build -d dashboard`), driven in Chromium at 1440×1000 against the real services: FastAPI, pgvector with BGE embeddings, and the agent API with Qwen 2.5 (0.5B) through Ollama. The uploaded repository is [`examples/ex-repo.zip`](../examples/README.md), a sample app pinned to `openai==3.36.1`.
+
+1. **Upload.** Choose Auto (every step runs after upload) or Iterative (one button per step). Service health is shown at the top. [Screenshot](evidence/milestone4/flow/01-upload.png)
+2. **Extract.** `GET /repos/{id}/dependencies` finds `openai` 3.36.1 in `requirements.txt`, the newest indexed version (3.49.0, marked *newer*) and the generated question. [Screenshot](evidence/milestone4/flow/02-extract.png)
+3. **Search, then Analyze.** Each question goes to `POST /search`; the five passages carry their release, SDK version and a `source` link. Analyze streams the agent's progress: a *Running* badge, a progress bar, a Stop button, each tool call as it happens, and a placeholder until the recommendation arrives.
+
+   ![Analysis running: streamed agent activity and a pending recommendation](evidence/milestone4/flow/04-analyze-running.png)
+
+4. **Recommendation.** The verdict per dependency, with confidence, rationale and the full report. In this run the small CPU model did not cite its sources, so the server's citation check downgraded its answer to *Insufficient evidence* rather than show an unsupported recommendation. The demo corpus holds only the 3.36.1 and 3.49.0 release notes, not the 3.37.0 release whose breaking change affects this app, so this run demonstrates the pipeline and its safeguards, not a correct migration finding. [Screenshot](evidence/milestone4/flow/05-recommendation.png)
+
+Empty and error states:
+
+| State | What the user sees | Screenshot |
+| --- | --- | --- |
+| A dependency no source covers | *not monitored* instead of a latest version, and after search: "BridgeWatch doesn't monitor requests yet, so there is no documentation to search." | [06-empty-unmonitored.png](evidence/milestone4/flow/06-empty-unmonitored.png) |
+| An upload that is not an archive | "notes.txt is not a .zip or tar archive." The server logs the technical detail without exposing storage paths. | [07-error-upload.png](evidence/milestone4/flow/07-error-upload.png) |
+
 ## Architecture and data flow
 
 ```mermaid
