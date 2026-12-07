@@ -140,3 +140,14 @@ def test_unknown_citation_requires_more_evidence(repos):
     item, = final["recommendation"]["dependencies"]
     assert item["decision"] == "insufficient_evidence" and item["suggested_changes"] == []
     assert "renamed" not in final["report"]
+
+
+@pytest.mark.parametrize(("payload", "summary"), [
+    ({"error": "offline"}, "error: offline"),
+    ({"count": 0}, "0 results"),
+    ({"matches": [1, 2]}, "2 matches"),
+    ({"content": "abc", "path": "a.py"}, "read a.py (3 characters)"),
+    (None, "ok"),
+])
+def test_activity_log_summary(payload, summary):
+    assert server._summarize(payload) == summary

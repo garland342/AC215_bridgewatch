@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: Service
+metadata: {name: rag}
+spec:
+  selector: {app: backend}
+  ports: [{port: 8000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: agent-api}
+spec:
+  selector: {app: backend}
+  ports: [{port: 8001}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: backend}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: backend}}
+  template:
+    metadata: {labels: {app: backend}}
+    spec:
+      serviceAccountName: bridgewatch
+      securityContext: {fsGroup: 1000}
+      initContainers:
+        - name: schema
+          image: pgvector/pgvector:pg16
+          command: [psql, -v, ON_ERROR_STOP=1, -f, /schema/schema.sql]
+          envFrom: &dbEnv
+            - configMapRef: {name: runtime}
+            - secretRef: {name: database}
+          volumeMounts:
+            - {name: schema, mountPath: /schema}
+        - name: seed
+          image: RAG_IMAGE
+          command: [python, scripts/ingest.py, --manifest, /seed/manifest.json, --repo-id, production, --raw-dir, /data/raw]
+          envFrom: *dbEnv
+          volumeMounts:
+            - {name: seed, mountPath: /seed}
+            - {name: data, mountPath: /data}
+      containers:
+        - name: rag
+          image: RAG_IMAGE
+          envFrom: *dbEnv
+          volumeMounts:
+            - {name: data, mountPath: /data}
+          readinessProbe: {httpGet: {path: /health, port: 8000}}
+        - name: agent
+          image: AGENT_IMAGE
+          command: [bridgewatch-agent-serve]
+          envFrom:
+            - configMapRef: {name: runtime}
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+          readinessProbe: {httpGet: {path: /health, port: 8001}}
+        - name: monitor
+          image: MONITOR_IMAGE
+          command: [/bin/sh, -c, 'while true; do /app/docker-entrypoint.sh; sleep 300; done']
+          env: [{name: BRIDGEWATCH_POLL_MODEL, value: /app/poll-model.json}]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+        - name: security
+          image: MONITOR_IMAGE
+          args: [security-watch, --repos-dir, /data/repos, --interval, '300']
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: app-data}
+        - {name: seed, configMap: {name: seed}}
+        - {name: schema, configMap: {name: schema}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dashboard}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: dashboard}}
+  template:
+    metadata: {labels: {app: dashboard}}
+    spec:
+      containers:
+        - name: dashboard
+          image: DASHBOARD_IMAGE
+          env:
+            - {name: AGENT_API_URL, value: 'http://agent-api.bridgewatch.svc.cluster.local:8001'}
+            - {name: RAG_API_URL, value: 'http://rag:8000'}
+            - name: AGENT_DNS
+              valueFrom: {configMapKeyRef: {name: runtime, key: AGENT_DNS}}
+          readinessProbe: {httpGet: {path: /, port: 80}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: dashboard}
+spec:
+  type: LoadBalancer
+  selector: {app: dashboard}
+  ports: [{port: 80}]

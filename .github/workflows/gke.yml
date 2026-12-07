@@ -1,0 +1,49 @@
+name: Publish to GKE
+on: workflow_call
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: bridgewatch-production
+      cancel-in-progress: false
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      REGISTRY: ${{ vars.GCP_REGISTRY }}
+      RUNTIME_GSA: ${{ vars.GKE_RUNTIME_GSA }}
+      AGENT_MODEL: ${{ vars.BRIDGEWATCH_AGENT_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: validated-poll-model, path: monitor}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ vars.GKE_CLUSTER }}
+          location: ${{ vars.GKE_LOCATION }}
+      - name: Build and publish images
+        run: |
+          set -euo pipefail
+          gcloud auth configure-docker "${REGISTRY%%/*}" --quiet
+          for service in rag agent monitor dashboard; do
+            image="$REGISTRY/$service:$GITHUB_SHA"
+            docker build --build-arg "SOURCE_COMMIT=$GITHUB_SHA" -t "$image" "$service"
+            docker push "$image"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
+            echo "${service^^}_IMAGE=$digest" >> "$GITHUB_ENV"
+          done
+      - run: deploy/k8s/release.sh
+      - run: sudo apt-get update && sudo apt-get install -y qrencode
+      - run: deploy/k8s/evidence.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: gke-release-evidence, path: release-evidence/}
+      - run: cat release-evidence/url.txt >> "$GITHUB_STEP_SUMMARY"

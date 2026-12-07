@@ -1,5 +1,5 @@
 # Continuous integration: lint, test (with coverage), and build every service
-# on every push and pull request. Deployment is Milestone 5.
+# on every push and pull request. Release validated main revisions to GKE.
 name: CI
 
 on:
@@ -40,12 +40,21 @@ jobs:
         run: uv run ruff check . --output-format github
 
       # Unit + integration tests. Live cloud tests are skipped (they need --live).
-      # Coverage below 50% (see [tool.coverage.report]) fails the job.
+      # Coverage below 70% (see [tool.coverage.report]) fails the job.
       - name: Test with coverage
         run: >
           uv run pytest
           --junitxml=reports/junit.xml
-          --cov --cov-report=term --cov-report=xml:reports/coverage.xml
+          --cov --cov-report=json:reports/coverage.json --cov-report=term --cov-report=xml:reports/coverage.xml
+
+      - name: Enforce backend line coverage
+        run: |
+          python - <<'PYTHON'
+          import json
+          totals = json.load(open("reports/coverage.json"))["totals"]
+          if totals["covered_lines"] * 100 < 70 * totals["num_statements"]:
+              raise SystemExit("Less than 70% line coverage")
+          PYTHON
 
       - name: Coverage summary
         if: always()
@@ -81,6 +90,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Unit test dashboard API client
+        run: node --experimental-strip-types --test tests/api.unit.mjs
 
       - name: Lint (oxlint)
         run: npm run lint
@@ -176,3 +188,60 @@ jobs:
           BRIDGEWATCH_DEMO_URL: http://127.0.0.1:8080
       - if: failure()
         run: docker compose -f compose.demo.yaml logs --no-color
+
+  cluster-test:
+    name: Kubernetes rollout and replica scaling
+    runs-on: ubuntu-latest
+    needs: train
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with: {cluster_name: bridgewatch}
+      - uses: actions/download-artifact@v4
+        with: {name: validated-poll-model, path: monitor}
+      - name: Load service images into disposable cluster
+        run: |
+          for service in rag agent dashboard monitor; do
+            docker build --build-arg LOCAL_MODELS=true --build-arg SOURCE_COMMIT="$GITHUB_SHA" -t "$service:ci" "$service"
+            kind load docker-image "$service:ci" --name bridgewatch
+          done
+      - run: deploy/k8s/release.sh
+        env:
+          GCP_PROJECT: local-ci
+          EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+          RAG_IMAGE: rag:ci
+          MONITOR_IMAGE: monitor:ci
+          AGENT_IMAGE: agent:ci
+          DASHBOARD_IMAGE: dashboard:ci
+      - name: Exercise API and capture scaling
+        run: |
+          kubectl -n bridgewatch port-forward svc/dashboard 8080:80 &
+          SMOKE_URL=http://localhost:8080 deploy/k8s/evidence.sh
+      - if: failure()
+        run: |
+          kubectl -n bridgewatch get pods,events
+          kubectl -n bridgewatch logs deploy/backend -c seed --tail=80 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: kubernetes-scaling, path: release-evidence/}
+
+
+  train:
+    name: Train and validate polling model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install pytest && python -m pytest -q pipelines/tests/test_train_polling.py
+      - run: python pipelines/train_polling.py data/polling/releases.jsonl poll-model.json
+      - uses: actions/upload-artifact@v4
+        with: {name: validated-poll-model, path: poll-model.json}
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [python, dashboard, containers, search-database, local-rag-browser, cluster-test, train]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/gke.yml

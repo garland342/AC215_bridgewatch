@@ -343,3 +343,5 @@ cannot establish cloud connectivity. See [selected evidence](evidence/milestone3
 for actual results, screenshots, known limits, and experiment restoration.
 Generated working outputs stay in ignored `artifacts/` and `rag/artifacts/`;
 only selected review artifacts are kept in `docs/evidence/`.
+
+[GKE deployment, scaling evidence and ML acceptance criteria](../deploy/k8s/README.md)

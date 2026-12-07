@@ -435,3 +435,17 @@ def test_rerun_after_lost_state_does_not_duplicate_events(tmp_path):
 
     assert summary.new_events == 0
     assert [event.ref for event in store.load_events()] == ["c2", "c3", "v1.3.0"]
+
+
+def test_poll_model_defers_recent_release_check(tmp_path, monkeypatch):
+    import json
+
+    model = tmp_path / "model.json"
+    model.write_text(json.dumps({"median_hours": {RELEASES_KEY: 48}}))
+    monkeypatch.setenv("BRIDGEWATCH_POLL_MODEL", str(model))
+    store = Store(tmp_path)
+    github = both_changed()
+    first = run_check([OPENAI], store, github, now=lambda: NOW)
+    assert len(first.results) == 1
+    assert not run_check([OPENAI], store, github, now=lambda: NOW).results
+    assert len(github.calls) == 1
