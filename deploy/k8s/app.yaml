@@ -35,7 +35,11 @@ spec:
             - {name: schema, mountPath: /schema}
         - name: seed
           image: RAG_IMAGE
-          command: [python, scripts/ingest.py, --manifest, /seed/manifest.json, --repo-id, production, --raw-dir, /data/raw]
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              mkdir -p /data/repos /data/monitor /data/models /data/raw
+              exec python scripts/ingest.py --manifest /seed/manifest.json --repo-id production --raw-dir /data/raw
           envFrom: *dbEnv
           volumeMounts:
             - {name: seed, mountPath: /seed}
