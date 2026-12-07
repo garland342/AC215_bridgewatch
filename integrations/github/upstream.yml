@@ -1,0 +1,16 @@
+name: Notify BridgeWatch consumer
+on:
+  push:
+    paths: ['CHANGELOG.md']
+  release:
+    types: [published]
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deliver upstream change
+        env:
+          GH_TOKEN: ${{ secrets.BRIDGEWATCH_DISPATCH_TOKEN }}
+          CONSUMER: ${{ vars.BRIDGEWATCH_CONSUMER }}
+        run: gh api --method POST "repos/$CONSUMER/dispatches" -f event_type=bridgewatch-upstream-change

@@ -29,3 +29,9 @@ PYTHONPATH=rag/src python3 rag/scripts/watch_repo.py \
 uv run --project rag --locked python rag/scripts/ingest.py \
   --dry-run --manifest /tmp/bridgewatch-docs/manifest.json --repo-id github-demo
 ```
+
+### Event delivery and pull requests
+
+For an upstream repository you administer, install [upstream.yml](upstream.yml) in its workflows directory, adjust the documentation paths, set `BRIDGEWATCH_CONSUMER` to the consumer's owner/repository, and configure `BRIDGEWATCH_DISPATCH_TOKEN` with contents write access to that consumer. For third-party upstreams the consumer's scheduled reconciliation supplies delivery.
+
+Set the consumer Actions variable `BRIDGEWATCH_PULL_REQUEST=true` and enable GitHub Actions pull request creation to publish tested migrations as PRs. Reserve the branch `bridgewatch/maintenance` for the workflow. While its PR is open, subsequent polls defer agent reviews until the PR closes. Keep decisions still commit their checkpoint directly to the default branch.
