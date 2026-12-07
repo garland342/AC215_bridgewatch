@@ -205,6 +205,7 @@ jobs:
             docker build --build-arg LOCAL_MODELS=true --build-arg SOURCE_COMMIT="$GITHUB_SHA" -t "$service:ci" "$service"
             kind load docker-image "$service:ci" --name bridgewatch
           done
+      - run: kubectl create namespace bridgewatch
       - run: deploy/k8s/release.sh
         env:
           GCP_PROJECT: local-ci
