@@ -25,6 +25,8 @@ Merge into `main` to deploy. The backend runs the API, agent, and both monitor p
 
 ## Replica demonstration
 
+The disposable Kubernetes cluster reached 3/3 ready dashboard replicas and then 1/1. [Captured kubectl output](scaling.log) · [Successful CI run on 95d12f4](https://github.com/garland342/AC215_bridgewatch/actions/runs/47913401502)
+
 ```bash
 kubectl -n bridgewatch scale deployment/dashboard --replicas=3
 kubectl -n bridgewatch rollout status deployment/dashboard
