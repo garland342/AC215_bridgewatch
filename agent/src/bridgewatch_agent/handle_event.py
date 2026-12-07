@@ -47,7 +47,7 @@ def should_handle(envelope: ChangeEnvelope, *, allow_prerelease: bool = False) -
     return True, ""
 
 
-async def run_agent(task: str) -> tuple[str, Counter[str]]:
+async def run_agent(task: str, *, extra_tools=()) -> tuple[str, Counter[str]]:
     """Run the agent on one task; return its final text and tool-call counts."""
     # Imported here so --print-prompt and the tests never load ADK or Gemini.
     from google.adk.runners import Runner
@@ -58,6 +58,7 @@ async def run_agent(task: str) -> tuple[str, Counter[str]]:
     from bridgewatch_agent.config import load_config
 
     agent = create_agent(load_config())
+    agent.tools.extend(extra_tools)
     sessions = InMemorySessionService()
     session = await sessions.create_session(app_name="bridgewatch", user_id="handle-event")
     runner = Runner(agent=agent, app_name="bridgewatch", session_service=sessions)

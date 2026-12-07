@@ -11,6 +11,10 @@ Use the [architecture](internal/architecture.md),
 [Deployment](#deploy-and-call-the-api) · [Logs](#monitor-production) ·
 [Tests](#test-and-review-evidence)
 
+## Run automatic repository maintenance
+
+Install the GitHub workflow once in the target repository and configure its Gemini key, test image and test command. The default-branch workflow monitors mapped dependencies, reviews changed documentation against the checkout, runs the repository tests for proposed edits, and pushes successful migrations. Use the Actions run history for status and the coverage artifact for unmapped packages. [Installation and retry behavior](../integrations/github/README.md)
+
 ## Configure
 
 The local app requires Docker Desktop. Python development and cloud tools use

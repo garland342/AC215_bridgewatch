@@ -54,9 +54,12 @@ def load_plan(dataset: Path, params_path: Path, modes: list[str] | None = None) 
     corpus_hash = corpus_fingerprint(manifest)
     query_hash = hashlib.sha256((dataset / "queries.jsonl").read_bytes()).hexdigest()
     model = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
-    ingest_code_hash = hashlib.sha256((ROOT / "rag/scripts/ingest.py").read_bytes()).hexdigest()
+    ingest_code_hash = hashlib.sha256(
+        (ROOT / "rag/scripts/ingest.py").read_bytes() + b"\0" +
+        (ROOT / "rag/src/bridgewatch_rag/documents.py").read_bytes()
+    ).hexdigest()
     identity = {"corpus": corpus_hash, "model": model, "dimensions": 768,
-                "chunker": "markdown-paragraphs-v2", "ingestion_code_sha256": ingest_code_hash}
+                "ingestion_code_sha256": ingest_code_hash}
     collection = "m3-eval-" + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:20]
     return {
         "dataset": str(dataset), "manifest": str(manifest),

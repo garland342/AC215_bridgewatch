@@ -33,8 +33,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
-from psycopg.rows import dict_row
-
 Ecosystem = Literal["pypi", "npm"]
 # (ecosystem, normalized package name) -> newest ingested release version.
 LatestVersions = Mapping[tuple[str, str], str]
@@ -125,6 +123,8 @@ def ingested_latest_versions(connection: Any, *, tenant: str, collections: Seque
     so a backported patch release published after a newer major does not
     count as the latest.
     """
+    from psycopg.rows import dict_row
+
     newest: dict[tuple[str, str], tuple[tuple[int, ...], str]] = {}
     # dict_row regardless of how the caller's connection was configured.
     with connection.cursor(row_factory=dict_row) as cursor:
@@ -175,14 +175,15 @@ def _declared(src_dir: Path) -> Iterator[Dependency]:
 
 
 def _manifests(src_dir: Path) -> Iterator[Path]:
-    for path in sorted(src_dir.rglob("*")):
-        if any(part in IGNORED_DIRECTORIES for part in path.relative_to(src_dir).parts[:-1]):
-            continue
-        if not path.is_file() or path.is_symlink():
-            continue
-        name = path.name
-        if name in ("pyproject.toml", "package.json") or (name.startswith("requirements") and name.endswith(".txt")):
-            yield path
+    matches = []
+    for directory, subdirectories, files in src_dir.walk():
+        subdirectories[:] = [name for name in subdirectories if name not in IGNORED_DIRECTORIES]
+        for name in files:
+            if name in ("pyproject.toml", "package.json") or (name.startswith("requirements") and name.endswith(".txt")):
+                path = directory / name
+                if path.is_file() and not path.is_symlink():
+                    matches.append(path)
+    yield from sorted(matches)
 
 
 def _from_requirements(lines: Iterable[str], manifest: str) -> Iterator[Dependency]:

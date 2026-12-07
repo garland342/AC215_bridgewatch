@@ -1,11 +1,11 @@
 import json
 import sys
 
+import freeze_corpus
+import ingest
 import pytest
 import yaml
 
-import freeze_corpus
-import ingest
 from bridgewatch_rag.documents import FORMATS, source_format
 from bridgewatch_rag.snapshots import read_snapshot
 
@@ -157,3 +157,10 @@ def test_ingestion_writes_parsed_evidence_and_original_snapshot(tmp_path, monkey
     document = next(args for sql, args in calls if 'INSERT INTO documents' in sql)
     assert document[5].obj['format'] == format
     assert document[5].obj['chunker_version'] == 'structured-documents-v1'
+
+
+def test_html_image_evidence_requires_publisher_text():
+    html = '<p>Diagram</p><img src="secret-name.png" alt="RAG API"><figcaption>Request flow</figcaption>'
+    text = ' '.join(body for _, body in ingest.chunk_document(html, 'html'))
+    assert 'RAG API' in text and 'Request flow' in text and 'secret-name' not in text
+    assert list(ingest.chunk_document('<img src="unlabeled.png">', 'html')) == []

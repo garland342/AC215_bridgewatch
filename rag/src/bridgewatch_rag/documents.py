@@ -7,7 +7,6 @@ from urllib.parse import urlsplit
 
 import yaml
 
-
 FORMATS = {
     "markdown": ("md", "text/markdown"),
     "json": ("json", "application/json"),
@@ -45,6 +44,8 @@ class HTMLText(HTMLParser):
         if not self.hidden and tag in {"p", "div", "br", "li", "pre", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}:
             self.parts.append("\n")
 
+        if tag == "img" and not self.hidden and (alt := dict(attrs).get("alt")):
+            self.parts.extend((" ", alt, " "))
         if not self.hidden and tag in {"td", "th"}:
             self.parts.append(" ")
 

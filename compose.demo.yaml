@@ -1,0 +1,81 @@
+name: bridgewatch-local-demo
+
+x-rag: &rag
+  build:
+    context: ./rag
+    args:
+      LOCAL_MODELS: 'true'
+  environment:
+    RETRIEVAL_RERANK: 'true'
+    EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+    FASTEMBED_CACHE_PATH: /data/models
+    TIKTOKEN_CACHE_DIR: /data/models/tiktoken
+    SEARCH_COLLECTIONS: local-seed
+    MONITOR_COLLECTION: local-seed
+    PGHOST: db
+    PGDATABASE: bridgewatch
+    PGUSER: bridgewatch
+    PGPASSWORD: local-demo
+  volumes:
+    - models:/data/models
+    - raw:/data/raw
+    - repos:/data/repos
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: bridgewatch
+      POSTGRES_USER: bridgewatch
+      POSTGRES_PASSWORD: local-demo
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./rag/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bridgewatch -d bridgewatch"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  seed:
+    <<: *rag
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - models:/data/models
+      - raw:/data/raw
+      - ./data/demo-docs:/demo-docs:ro
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        python scripts/ingest.py --manifest /demo-docs/manifest.json --repo-id local-seed --raw-dir /data/raw
+        python -c 'from bridgewatch_rag.local_models import cross_encoder; cross_encoder()'
+  rag:
+    <<: *rag
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  dashboard:
+    build:
+      context: ./dashboard
+      target: prod
+    depends_on:
+      rag:
+        condition: service_healthy
+    environment:
+      RAG_API_URL: http://rag:8000
+      AGENT_API_URL: http://agent-api:8001
+    ports: ["127.0.0.1:8080:80"]
+
+volumes:
+  database:
+  models:
+  raw:
+  repos:

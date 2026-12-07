@@ -40,8 +40,9 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
-from bridgewatch_rag import config
+from bridgewatch_rag import config, local_models
 
 DEFAULT_LIMIT = 5
 # Each chunk is up to ~700 tokens (examples up to ~1,400), so 20 results is
@@ -73,8 +74,7 @@ class SearchResult:
         vector_rank, keyword_rank: The chunk's position in each candidate
             list, or ``None`` if it was not in that list. Shows *why* a chunk
             was returned, which is useful when evaluating retrieval.
-        distance: Cosine distance to the question (0 = same direction), or
-            ``None`` when the chunk came only from the keyword list.
+        distance: Cosine distance to the question (0 = same direction).
         content: The stored chunk text, starting with its ``Section: ...``
             breadcrumb, which tells the reader where in the document it is.
         title, provider, source_type, source_uri: Identify the document.
@@ -104,6 +104,7 @@ class SearchResult:
     api_version: str | None
     document_id: str | None = None
     chunk_position: int | None = None
+    rerank_score: float | None = None
 
 
 # One statement so the database does all filtering, ranking and fusion.
@@ -116,7 +117,12 @@ WITH scoped AS (
     JOIN documents d ON d.id = c.document_id
     WHERE d.tenant_id = %(tenant)s
       AND d.repo_id = ANY(%(collections)s)  -- repo_id holds the collection name
-      AND d.is_current
+      AND (d.is_current OR %(sdk_version)s::text IS NOT NULL OR %(commit_sha)s::text IS NOT NULL
+           OR %(api_version)s::text IS NOT NULL)
+      AND (%(sdk_version)s::text IS NULL OR d.metadata->>'sdk_version' = %(sdk_version)s)
+      AND (%(api_version)s::text IS NULL OR d.metadata->>'api_version' = %(api_version)s)
+      AND (%(commit_sha)s::text IS NULL OR d.metadata->>'commit_sha' = %(commit_sha)s)
+      AND (%(package)s::jsonb IS NULL OR d.metadata->'packages' @> %(package)s)
       AND c.embedding_model = %(model)s
       AND (%(source_type)s::text IS NULL OR d.source_type = %(source_type)s)
       AND (%(provider)s::text IS NULL OR d.metadata->>'provider' = %(provider)s)
@@ -152,12 +158,13 @@ fused AS (
     FROM vector_hits v
     FULL OUTER JOIN keyword_hits k USING (document_id, position)
 )
-SELECT f.score, f.vector_rank, f.keyword_rank, f.distance, c.content,
+SELECT f.score, f.vector_rank, f.keyword_rank, COALESCE(f.distance, c.embedding <=> %(vector)s) AS distance, c.content,
        d.repo_id, d.source_type, d.source_uri, d.metadata,
        c.document_id, c.position AS chunk_position
 FROM fused f
 JOIN chunks c ON c.document_id = f.document_id AND c.position = f.position
 JOIN documents d ON d.id = f.document_id
+WHERE (%(min_similarity)s::float8 IS NULL OR 1 - (c.embedding <=> %(vector)s) >= %(min_similarity)s)
 ORDER BY f.score DESC, f.vector_rank NULLS LAST, f.document_id, f.position
 LIMIT %(limit)s
 """
@@ -173,6 +180,7 @@ SELECT 1.0 - (s.embedding <=> %(vector)s) AS score,
 FROM scoped s
 JOIN chunks c ON c.document_id = s.document_id AND c.position = s.position
 JOIN documents d ON d.id = s.document_id
+WHERE (%(min_similarity)s::float8 IS NULL OR 1 - (s.embedding <=> %(vector)s) >= %(min_similarity)s)
 ORDER BY distance, s.document_id, s.position
 LIMIT %(limit)s
 """
@@ -187,6 +195,12 @@ def search(
     source_type: str | None = "external",
     limit: int = DEFAULT_LIMIT,
     collections: Sequence[str] | None = None,
+    sdk_version: str | None = None,
+    api_version: str | None = None,
+    commit_sha: str | None = None,
+    package_name: str | None = None,
+    ecosystem: str | None = None,
+    min_similarity: float | None = None,
     mode: str | None = None,
     candidates: int | None = None,
     rrf_k: int | None = None,
@@ -241,7 +255,16 @@ def search(
     if not searched:
         raise ValueError("at least one document collection is required")
 
+    if package_name is not None and not package_name.strip():
+        raise ValueError("package_name must be nonempty")
+    if (package_name is None) != (ecosystem is None) or ecosystem not in {None, "pypi", "npm"}:
+        raise ValueError("package_name and ecosystem (pypi or npm) must be supplied together")
+    if min_similarity is not None and not -1 <= min_similarity <= 1:
+        raise ValueError("min_similarity must be between -1 and 1")
     params = {
+        "package": Jsonb([{"name": package_name, "ecosystem": ecosystem}]) if package_name else None,
+        "sdk_version": sdk_version, "api_version": api_version, "commit_sha": commit_sha,
+        "min_similarity": min_similarity,
         "tenant": config.TENANT_ID,
         "collections": searched,
         "model": config.EMBEDDING_MODEL,
@@ -337,6 +360,8 @@ def embed_query(text: str) -> np.ndarray:
     """
     from google.genai import types
 
+    if config.EMBEDDING_MODEL == local_models.EMBEDDER:
+        return checked_vector(next(local_models.encoder().query_embed(text)))
     if not config.GCP_PROJECT:
         raise RuntimeError("GCP_PROJECT must be set to embed search queries")
     response = _vertex_client(config.GCP_PROJECT, config.GCP_REGION).models.embed_content(

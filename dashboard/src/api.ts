@@ -43,7 +43,7 @@ export type Passage = {
 }
 
 // The agent's verdict (agent/src/bridgewatch_agent/analysis.py)
-export type Decision = 'update' | 'keep'
+export type Decision = 'update' | 'keep' | 'insufficient_evidence'
 
 export type DependencyRecommendation = {
   name: string
@@ -130,11 +130,11 @@ export function getDependencies(repoId: string, signal?: AbortSignal) {
   return getJson<DependencyListing>(`/api/repos/${repoId}/dependencies`, signal)
 }
 
-export async function searchDocs(query: string, limit: number, signal?: AbortSignal) {
+export async function searchDocs(dependency: Dependency, limit: number, signal?: AbortSignal) {
   const res = await fetch('/api/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, limit }),
+    body: JSON.stringify({ query: dependency.query, package_name: dependency.name, ecosystem: dependency.ecosystem, limit }),
     signal,
   })
   if (!res.ok) throw new Error(await errorMessage(res))

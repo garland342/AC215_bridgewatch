@@ -1,0 +1,46 @@
+[
+  {
+    "tier": 1,
+    "name": "architecture",
+    "source_uri": "docs/internal/architecture.md",
+    "sha256": "26865950936b72a19e7b008f6280c8807acd918b571243482a087170e48bb7f1",
+    "git_revision": "d000b5267f6d926deacb04b765c115159a2bcbea"
+  },
+  {
+    "tier": 4,
+    "name": "backend",
+    "source_uri": "docs/internal/backend-api.md",
+    "sha256": "fd45a3687dba52c2cc101003c08e49cea88e03265e66483aa306fbbe4c7f1d8d",
+    "git_revision": "d000b5267f6d926deacb04b765c115159a2bcbea"
+  },
+  {
+    "tier": 8,
+    "name": "contract",
+    "source_uri": "contracts/change_event.v1.schema.json",
+    "sha256": "0097f632afb4ba7fafcf2b0bb4b2507fba476de2a0f893d7b9ccfebd6000bd2c",
+    "git_revision": "d000b5267f6d926deacb04b765c115159a2bcbea"
+  },
+  {
+    "tier": 12,
+    "name": "ci",
+    "source_uri": ".github/workflows/ci.yml",
+    "sha256": "56d6065849ccf772f6ce384d8461924d6dfa5c1e467709c432f243a40d5e99fb",
+    "git_revision": "d000b5267f6d926deacb04b765c115159a2bcbea"
+  },
+  {
+    "tier": 12,
+    "name": "matplotlib",
+    "source_uri": "https://raw.githubusercontent.com/matplotlib/matplotlib.github.com/18d6294cda6061bbde0ea26c2a54bfae7573df8b/3.9.2/gallery/lines_bars_and_markers/simple_plot.html",
+    "sha256": "1a2064dd74e73557fe37f855c5c18e356ed867eed019e976f7c196d303d62c92"
+  },
+  {
+    "tier": 8,
+    "name": "pydantic-v1",
+    "provider": "pydantic",
+    "sdk_version": "1.10.15",
+    "commit_sha": "5476a758c8ac59887dbfa3aa1c3481d0a0e20837",
+    "is_current": false,
+    "source_uri": "https://raw.githubusercontent.com/pydantic/pydantic/5476a758c8ac59887dbfa3aa1c3481d0a0e20837/docs/usage/models.md",
+    "sha256": "93a04c0e93631d0e7be8910014a3176b07502b4852e5ba606ffa693d7c2a6c21"
+  }
+]

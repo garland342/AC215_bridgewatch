@@ -131,6 +131,7 @@ def score_query(query: dict[str, Any], results: Sequence[retrieval.SearchResult]
         "hit_at_1": float(1 in relevant_ranks) if answerable else None,
         "hit_at_5": float(any(rank <= 5 for rank in relevant_ranks)) if answerable else None,
         "reciprocal_rank": (1.0 / min(relevant_ranks) if relevant_ranks else 0.0) if answerable else None,
+        "complete_evidence_at_5": float(all(rank is not None and rank <= 5 for rank in matches)) if answerable else None,
         "evidence_recall_at_5": (
             sum(rank is not None and rank <= 5 for rank in matches) / len(evidence)
         ) if answerable else None,
@@ -147,8 +148,12 @@ def aggregate(records: Sequence[dict[str, Any]]) -> dict[str, int | float]:
     }
     if answerable:
         for output, field in (("hit_at_1", "hit_at_1"), ("hit_at_5", "hit_at_5"),
-                              ("mrr", "reciprocal_rank"), ("evidence_recall_at_5", "evidence_recall_at_5")):
+                              ("mrr", "reciprocal_rank"), ("complete_evidence_at_5", "complete_evidence_at_5"), ("evidence_recall_at_5", "evidence_recall_at_5")):
             metrics[output] = statistics.mean(record[field] for record in answerable)
+    if unanswerable:
+        metrics["false_accept_rate"] = statistics.mean(record["result_count"] > 0 for record in unanswerable)
+    if answerable:
+        metrics["answerable_coverage"] = statistics.mean(record["result_count"] > 0 for record in answerable)
     if records:
         metrics["retrieval_seconds_mean"] = statistics.mean(record["retrieval_seconds"] for record in records)
     return metrics
@@ -243,7 +248,7 @@ def write_html(output: Path, report: dict[str, Any], metrics: dict[str, Any]) ->
     content += "<style>body{font:16px system-ui;max-width:1100px;margin:3rem auto}pre{white-space:pre-wrap}td,th{padding:.5rem;text-align:left}table{border-collapse:collapse}tr{border-bottom:1px solid #ddd}</style>"
     content += "<h1>Bridgewatch retrieval evaluation</h1>"
     content += f"<p>Run: {html.escape(report['run_id'])}. Success: {report['success']}.</p>"
-    content += "<p>Hit@1/@5, MRR and evidence recall score answerable queries only. MRR is truncated at the configured retrieval limit. Evidence recall is the mean fraction of evidence items found in the first five chunks. Unanswerable queries are reported separately; retrieval has no abstention threshold. Retrieval timings exclude embedding time; paired modes reuse the identical query vector.</p>"
+    content += "<p>Hit@1/@5, MRR and evidence recall score answerable queries only. MRR is truncated at the configured retrieval limit. Evidence recall is the mean fraction of evidence items found in the first five chunks. Unanswerable queries are reported separately; this baseline uses no similarity cutoff. Retrieval timings exclude embedding time; paired modes reuse the identical query vector.</p>"
     content += "<h2>Metrics</h2><pre>" + html.escape(json.dumps(metrics, indent=2)) + "</pre>"
     content += "<h2>Per-query results</h2><table><tr><th>Query</th><th>Mode</th><th>Evidence first ranks</th><th>Retrieval seconds</th></tr>"
     for record in report["queries"]:

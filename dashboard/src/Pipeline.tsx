@@ -356,7 +356,7 @@ function RecommendationFrame({
     <section className={`card recommendation ${overall ?? ''}`}>
       <div className="card-head">
         <h2>Agent recommendation</h2>
-        {overall && <span className={`verdict ${overall}`}>{overall === 'update' ? 'Incorporate changes' : 'Leave repository as is'}</span>}
+        {overall && <span className={`verdict ${overall}`}>{({ update: 'Incorporate changes', keep: 'Leave repository as is', insufficient_evidence: 'Insufficient evidence' })[overall]}</span>}
       </div>
       {recommendation ? (
         <>
@@ -389,7 +389,7 @@ function DecisionCard({ item }: { item: DependencyRecommendation }) {
         <span className="versions">
           {item.current_version ?? '?'} {item.decision === 'update' ? '→' : '·'} {item.target_version ?? item.current_version ?? '?'}
         </span>
-        <span className={`verdict small ${item.decision}`}>{item.decision === 'update' ? 'Update' : 'Keep'}</span>
+        <span className={`verdict small ${item.decision}`}>{({ update: 'Update', keep: 'Keep', insufficient_evidence: 'Insufficient evidence' })[item.decision]}</span>
         <span className="tag">confidence: {item.confidence}</span>
       </header>
       {item.rationale && <p className="rationale">{item.rationale}</p>}

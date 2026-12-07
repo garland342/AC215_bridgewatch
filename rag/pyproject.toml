@@ -15,8 +15,14 @@ dependencies = [
     "numpy>=2.5.4",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.6",
+    "pyyaml>=6.0.3",
     "python-multipart>=0.0.32",
     "tiktoken>=0.14.0",
+]
+
+[project.optional-dependencies]
+local = [
+    "fastembed==0.9.1",
 ]
 
 [build-system]
@@ -41,7 +47,6 @@ pipeline = [
 tracking = [
     "dvc[gs]>=3.67.1",
     "dvclive>=3.49.1",
-    "pyyaml>=6.0.3",
 ]
 
 [tool.ruff]

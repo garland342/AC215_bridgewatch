@@ -13,11 +13,13 @@ from google.genai import types
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 
+from bridgewatch_rag import local_models
+
 ROOT = Path(__file__).resolve().parents[2]
 
-PROJECT = os.environ["GCP_PROJECT"]
+PROJECT = os.getenv("GCP_PROJECT", "")
 REGION = os.getenv("GCP_REGION", "us-central1")
-BUCKET = os.environ["DOCS_BUCKET"]
+BUCKET = os.getenv("DOCS_BUCKET", "")
 
 MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 DIMENSIONS = 768
@@ -84,6 +86,9 @@ def embedding_client():
 
 
 def embed(text, task_type):
+    if MODEL == local_models.EMBEDDER:
+        encoder = local_models.encoder()
+        return next(encoder.query_embed(text) if task_type == "RETRIEVAL_QUERY" else encoder.passage_embed(text))
     response = embedding_client().models.embed_content(
         model=MODEL,
         contents=text,
