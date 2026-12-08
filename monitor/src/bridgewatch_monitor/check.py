@@ -20,10 +20,14 @@ The work is split in two:
   makes a crash harmless).
 """
 
+import json
 import logging
+import os
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from datetime import datetime
+from pathlib import Path
 
 from bridgewatch_monitor.github import Commit, GitHubClient, GitHubError, ListResult, RateLimitExceeded, Release
 from bridgewatch_monitor.models import (
@@ -229,14 +233,24 @@ def run_check(
     """
     selected = select_streams(sources, only)
     state = store.load_state()
+    model_path = os.getenv("BRIDGEWATCH_POLL_MODEL")
+    intervals = json.loads(Path(model_path).read_text())["median_hours"] if model_path else {}
     known_event_ids = store.load_event_ids()
     results: list[StreamCheck] = []
 
     try:
         for source, stream in selected:
             key = source.stream_key(stream)
+            checked_at = now()
+            previous = state.get(key)
+            if key in intervals and previous and previous.last_checked_at:
+                elapsed = datetime.fromisoformat(checked_at) - datetime.fromisoformat(previous.last_checked_at)
+                # Aim for 48 observations per typical release interval, bounded to 5–360 minutes.
+                interval_seconds = min(21600, max(300, intervals[key] * 3600 / 48))
+                if 0 <= elapsed.total_seconds() < interval_seconds:
+                    continue
             result = check_stream(
-                source, stream, state.get(key), github, known_event_ids=known_event_ids, checked_at=now()
+                source, stream, state.get(key), github, known_event_ids=known_event_ids, checked_at=checked_at
             )
             results.append(result)
             if result.rate_limited:

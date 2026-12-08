@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -eu
+instance=bridgewatch-pg
+project=bridgewatch-511901
+sql=(gcloud sql instances)
+policy() {
+  "${sql[@]}" describe "$instance" --project="$project" --format='value(settings.activationPolicy)'
+}
+patch() {
+  "${sql[@]}" patch "$instance" --project="$project" --activation-policy="$1" --quiet
+}
+stop() {
+  echo "Stopping $project/$instance. If interrupted, run ./deploy/cloud-sql stop" >&2
+  if patch NEVER && [[ $(policy) == NEVER ]]; then
+    echo "Verified activation policy NEVER." >&2
+  else
+    echo "STOP UNVERIFIED. Run ./deploy/cloud-sql stop and check Cloud SQL in the console." >&2
+    return 1
+  fi
+}
+case "${1:-}" in
+  stop) stop ;;
+  status) "${sql[@]}" describe "$instance" --project="$project" --format='table(name,state,settings.activationPolicy)' ;;
+  run)
+    shift
+    [[ $# -gt 0 ]] || { echo 'Usage: ./deploy/cloud-sql run COMMAND [ARGS...]' >&2; exit 2; }
+    echo "Billable session for $project/$instance. Emergency stop: ./deploy/cloud-sql stop" >&2
+    current=$(policy)
+    [[ $current == NEVER ]] || { echo "Expected a stopped instance (NEVER), found $current. Check for other users before stopping it." >&2; exit 1; }
+    trap 'rc=$?; trap - EXIT; stop || exit 1; exit "$rc"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    patch ALWAYS
+    "$@"
+    ;;
+  *) echo 'Usage: ./deploy/cloud-sql {status|stop|run COMMAND [ARGS...]}' >&2; exit 2 ;;
+esac

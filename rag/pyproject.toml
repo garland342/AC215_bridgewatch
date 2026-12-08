@@ -63,6 +63,6 @@ source = ["src"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 50
+fail_under = 70
 show_missing = true
 skip_empty = true
