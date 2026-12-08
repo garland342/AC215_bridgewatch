@@ -7,24 +7,6 @@ inputs:
   ingest-collection:
     description: Optional dedicated collection for a runner configured with BridgeWatch database and Google credentials
     default: ''
-  pull-request:
-    description: Publish tested edits through a pull request
-    default: 'false'
-  live:
-    description: Review changed documents and push tested edits to the default branch
-    default: 'false'
-  gemini-api-key:
-    description: Gemini API key for live review
-    default: ''
-  model:
-    description: Gemini model for live review
-    default: gemini-3.5-flash
-  test-image:
-    description: Container image with the runtime for the consumer test suite
-    default: ''
-  test-command:
-    description: Consumer install and test command to execute inside the test image
-    default: ''
   token:
     description: GitHub read token for upstream metadata
     default: ${{ github.token }}
@@ -48,7 +30,7 @@ runs:
         jq -r '"BridgeWatch refreshed \(.documents) documentation files covering \(.covered_dependencies) of \(.declared_dependencies) declared dependencies."' \
           "$RUNNER_TEMP/bridgewatch-docs/coverage.json" >> "$GITHUB_STEP_SUMMARY"
     - uses: astral-sh/setup-uv@v6
-      if: inputs.ingest-collection != '' || inputs.live == 'true'
+      if: inputs.ingest-collection != ''
     - shell: bash
       if: inputs.ingest-collection != ''
       env:
@@ -66,66 +48,3 @@ runs:
         name: bridgewatch-docs
         path: ${{ runner.temp }}/bridgewatch-docs/
         overwrite: true
-    - name: Check for a pending migration
-      id: pending
-      if: inputs.live == 'true' && inputs.pull-request == 'true'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      run: |
-        set -euo pipefail
-        count=$(gh pr list --base "$DEFAULT_BRANCH" --head bridgewatch/maintenance --state open --json number --jq length)
-        echo "count=$count" >> "$GITHUB_OUTPUT"
-    - name: Review changed documentation
-      id: review
-      if: inputs.live == 'true' && steps.pending.outputs.count != '1'
-      shell: bash
-      env:
-        BRIDGEWATCH_WORKSPACE_ROOT: ${{ github.workspace }}
-        GOOGLE_API_KEY: ${{ inputs.gemini-api-key }}
-        GOOGLE_GENAI_USE_VERTEXAI: 'false'
-        BRIDGEWATCH_AGENT_MODEL: ${{ inputs.model }}
-      run: |
-        set -euo pipefail
-        root="$GITHUB_ACTION_PATH/../.."
-        uv run --project "$root/agent" --locked --no-dev \
-          python -I -m bridgewatch_agent.live "$RUNNER_TEMP/bridgewatch-docs"
-    - name: Validate staged migration
-      if: steps.review.outputs.edited == 'true'
-      shell: bash
-      env:
-        TEST_COMMAND: ${{ inputs.test-command }}
-        TEST_IMAGE: ${{ inputs.test-image }}
-      run: |
-        set -euo pipefail
-        : "${TEST_COMMAND:?Configure the repository test command}"
-        : "${TEST_IMAGE:?Configure the test image}"
-        suite=$(mktemp -d "$RUNNER_TEMP/bridgewatch-suite-XXXXXX")
-        git checkout-index --all --prefix="$suite/"
-        docker run --rm --cap-drop=ALL --security-opt=no-new-privileges \
-          --volume "$suite:/workspace" --workdir /workspace \
-          --entrypoint /bin/sh -- "$TEST_IMAGE" -ec "$TEST_COMMAND"
-    - name: Publish reviewed revision
-      if: inputs.live == 'true'
-      shell: bash
-      env:
-        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        USE_PR: ${{ inputs.pull-request }}
-        EDITED: ${{ steps.review.outputs.edited }}
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        if ! git diff --cached --quiet; then
-          git -c user.name='BridgeWatch' -c user.email='bridgewatch@users.noreply.github.com' \
-            commit -m "BridgeWatch: reconcile upstream documentation"
-          if [[ "$USE_PR" == true && "$EDITED" == true ]]; then
-            branch=bridgewatch/maintenance
-            previous=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
-            git push --force-with-lease="refs/heads/$branch:$previous" origin "HEAD:refs/heads/$branch"
-            gh pr create --base "$DEFAULT_BRANCH" --head "$branch" \
-              --title "BridgeWatch: apply upstream migration" --body "Repository tests passed for this documentation update."
-          else
-            git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
-          fi
-        fi

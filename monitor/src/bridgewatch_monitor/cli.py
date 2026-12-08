@@ -3,7 +3,7 @@
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
 prints a short report and returns an exit code. Commands: ``check``,
-``backfill``, ``manifest`` and ``envelope``.
+``backfill``, ``manifest``, ``envelope``, ``subscribe`` and ``notify``.
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
@@ -17,7 +17,9 @@ is all a scheduler sees:
   mistyped command.
 
 ``envelope`` is not a monitoring run: it prints one event's envelope (the
-JSON the agent receives) and exits 1 if that event can't be sent.
+JSON the agent receives) and exits 1 if that event can't be sent. ``notify``
+exits 1 if any delivery failed (it is retried next run) and 2 for a broken
+``subscribers.json`` or a missing dispatch token.
 
 The report goes to stdout; warnings (missing token, retries, gaps) go to
 stderr, so the report can be saved or piped without them.
@@ -26,6 +28,7 @@ stderr, so the report can be saved or piped without them.
 import argparse
 import json
 import logging
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -33,11 +36,19 @@ from pathlib import Path
 from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_backfill
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
 from bridgewatch_monitor.envelope import EnvelopeError, build_envelope
-from bridgewatch_monitor.github import GitHubClient
+from bridgewatch_monitor.github import GitHubClient, GitHubError
 from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
+from bridgewatch_monitor.notify import (
+    TOKEN_VARIABLE,
+    NotifySummary,
+    SubscriberError,
+    load_subscribers,
+    run_notify,
+)
 from bridgewatch_monitor.registry import RegistryError, load_sources
 from bridgewatch_monitor.store import Store, StoreError
+from bridgewatch_monitor.subscribe import SubscribeError, discover, subscribe
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -126,6 +137,68 @@ def _build_parser() -> argparse.ArgumentParser:
         help="data folder to read (default: $MONITOR_DATA_DIR, else monitor/data)",
     )
     envelope.set_defaults(handler=_run_envelope_command)
+
+    subscribe = commands.add_parser(
+        "subscribe",
+        help="subscribe a GitHub repository to the changes its dependencies need",
+        description=(
+            "Read a repository's dependency files on GitHub (requirements*.txt, pyproject.toml, "
+            "package.json), match its packages to the integrations in sources.json, and add or "
+            "update its entry in subscribers.json, subscribed from now on. Uses "
+            "BRIDGEWATCH_REPO_TOKEN if set (needed for private repositories), else GITHUB_TOKEN."
+        ),
+    )
+    subscribe.add_argument("repository", help="owner/name on GitHub")
+    subscribe.add_argument(
+        "--delivery",
+        choices=("hosted", "dispatch"),
+        default="hosted",
+        help="hosted: BridgeWatch analyzes and reports (default); dispatch: the repository's workflow does",
+    )
+    subscribe.add_argument(
+        "--since",
+        type=_parse_since,
+        metavar="DATE",
+        help="deliver changes detected from this date (YYYY-MM-DD, UTC) instead of from now; for testing",
+    )
+    subscribe.add_argument("--dry-run", action="store_true", help="show what was found; change nothing")
+    subscribe.add_argument(
+        "--subscribers",
+        type=Path,
+        metavar="PATH",
+        help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
+    )
+    subscribe.set_defaults(handler=_run_subscribe_command)
+
+    notify = commands.add_parser(
+        "notify",
+        help="send new changes to subscribed repositories (repository_dispatch)",
+        description=(
+            "For each live change a repository in subscribers.json subscribed to, send it a "
+            "repository_dispatch (event type bridgewatch-upstream-change) whose payload is the "
+            "change event envelope. Each delivery is recorded in data/notified.txt and sent once; "
+            "failures are retried on the next run. Needs BRIDGEWATCH_DISPATCH_TOKEN, a token with "
+            "write access to those repositories, except with --dry-run."
+        ),
+    )
+    notify.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="show what would be sent; send and record nothing (no token needed)",
+    )
+    notify.add_argument(
+        "--data-dir",
+        type=Path,
+        metavar="PATH",
+        help="data folder for this run (default: $MONITOR_DATA_DIR, else monitor/data)",
+    )
+    notify.add_argument(
+        "--subscribers",
+        type=Path,
+        metavar="PATH",
+        help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
+    )
+    notify.set_defaults(handler=_run_notify_command)
     return parser
 
 
@@ -234,6 +307,74 @@ def _run_envelope_command(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _run_subscribe_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor subscribe``."""
+    token = os.environ.get("BRIDGEWATCH_REPO_TOKEN", "").strip() or os.environ.get("GITHUB_TOKEN", "").strip()
+    try:
+        sources = load_sources()
+        with GitHubClient(token or None) as github:
+            discovery = discover(args.repository, sources, github)
+    except (RegistryError, SubscribeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    except GitHubError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    print(f"{discovery.repository} ({discovery.branch} at {discovery.commit[:7]}): "
+          f"{_count(len(discovery.dependencies), 'package')} in {_count(len(discovery.files), 'dependency file')}")
+    for integration, found in sorted(discovery.integrations.items()):
+        uses = ", ".join(f"{d.name}{'==' + d.pinned if d.pinned else ''} in {d.path}" for d in found)
+        print(f"  monitored  {integration}: {uses}")
+    unmonitored = sorted({d.name for d in discovery.unmonitored})
+    if unmonitored:
+        shown = ", ".join(unmonitored[:12]) + (f", and {len(unmonitored) - 12} more" if len(unmonitored) > 12 else "")
+        print(f"  not monitored yet: {shown}")
+    if args.dry_run:
+        print("Dry run: subscribers.json not changed.")
+        return EXIT_OK
+    subscribers_path = args.subscribers or Store().subscribers_path
+    try:
+        entry = subscribe(discovery, sources, delivery=args.delivery, path=subscribers_path, since=args.since)
+    except (SubscribeError, SubscriberError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    print(f"Subscribed to {', '.join(entry['integrations'])} since {entry['since']} "
+          f"({entry['delivery']} delivery) in {subscribers_path}.")
+    return EXIT_OK
+
+
+def _run_notify_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor notify``."""
+    token = os.environ.get(TOKEN_VARIABLE, "").strip()
+    try:
+        sources = load_sources()
+        store = Store(args.data_dir)
+        subscribers = load_subscribers(sources, args.subscribers or store.subscribers_path)
+        needs_token = any(subscriber.delivery == "dispatch" for subscriber in subscribers)
+        if args.dry_run:
+            summary = run_notify(sources, subscribers, store, None, dry_run=True)
+        elif not needs_token:
+            # Every subscriber is hosted: deliveries go to the outbox, no GitHub call.
+            summary = run_notify(sources, subscribers, store, None)
+        elif not token:
+            print(
+                f"error: set {TOKEN_VARIABLE} to a token with write access to the repositories "
+                'subscribed with "delivery": "dispatch" (or use --dry-run)',
+                file=sys.stderr,
+            )
+            return EXIT_CONFIG
+        else:
+            with GitHubClient(token) as github:
+                summary = run_notify(sources, subscribers, store, github)
+    except (RegistryError, SubscriberError, StoreError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    _print_notify_report(summary)
+    return EXIT_FAILED if summary.failed or summary.rate_limited else EXIT_OK
+
+
 # -- report ------------------------------------------------------------------
 
 
@@ -258,6 +399,33 @@ def _print_report(summary: CheckSummary, total_streams: int) -> None:
     remaining = [r.poll.ratelimit_remaining for r in summary.results if r.poll.ratelimit_remaining is not None]
     if remaining:
         print(f"GitHub requests left this hour: {remaining[-1]}.")
+
+
+def _print_notify_report(summary: NotifySummary) -> None:
+    """Print one line per notification, then a one-line total."""
+    verb = "would send" if summary.dry_run else "sent"
+    for result in summary.results:
+        event = result.notification.event
+        label = f"{event.integration} {event.ref if event.stream == 'releases' else event.ref[:7]}"
+        done = ("would queue" if summary.dry_run else "queued for hosted analysis") if (
+            result.notification.delivery == "hosted"
+        ) else verb
+        outcome = f"ERROR  {result.error}" if result.error else done
+        print(f"{label:<24} -> {result.notification.repository}  {outcome}")
+    if summary.results:
+        print()
+    if summary.dry_run:
+        print(f"Dry run: {_count(summary.sent, 'notification')} would be sent; nothing was sent or recorded.")
+    else:
+        print(f"{_count(summary.sent, 'notification')} delivered, {summary.failed} failed.")
+    if summary.failed:
+        print("Failed notifications are not recorded and will be tried again on the next run.")
+    if summary.waiting:
+        print(f"{_count(summary.waiting, 'event')} waiting for manifest to record their documents.")
+    if summary.up_to_date:
+        print(f"{_count(summary.up_to_date, 'delivery')} skipped: the repository already pins that version or newer.")
+    if summary.rate_limited:
+        print(f"Stopped early: GitHub rate limit reached (resets at {summary.reset_at or 'an unknown time'}).")
 
 
 def _describe(result: StreamCheck) -> str:

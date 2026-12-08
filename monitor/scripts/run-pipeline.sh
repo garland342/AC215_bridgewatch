@@ -1,18 +1,30 @@
 #!/bin/sh
-# Run the upstream-documentation pipeline once: check -> manifest -> ingest.
+# Run the upstream-documentation pipeline once: check -> manifest -> notify -> ingest -> analyze.
 #
 #   monitor/scripts/run-pipeline.sh
 #
 # Meant to run hourly from launchd (see monitor/README.md, "Running hourly on
-# macOS"), and safe to run by hand. The three stages:
+# macOS"), and safe to run by hand. The five stages:
 #
 #   1. bridgewatch-monitor check     record new upstream changes (events.jsonl)
 #   2. bridgewatch-monitor manifest  turn new events into a manifest; writes
 #                                    nothing and calls nothing when no events
 #                                    are new, so running it every hour is free
-#   3. rag/scripts/ingest.py         ingest every manifest not yet listed in
+#   3. bridgewatch-monitor notify    deliver new changes to the repositories in
+#                                    subscribers.json: a repository_dispatch
+#                                    (needs BRIDGEWATCH_DISPATCH_TOKEN) or, for
+#                                    "delivery": "hosted", a message in
+#                                    data/outbox/
+#   4. rag/scripts/ingest.py         ingest every manifest not yet listed in
 #                                    data/ingested_manifests.txt into the RAG
 #                                    collection "upstream-monitor"
+#   5. bridgewatch-agent-analyze     BridgeWatch's hosted analysis of each
+#                                    outbox message: clone, run the agent,
+#                                    report as a GitHub issue. Only after a
+#                                    successful ingestion (so the change's
+#                                    documents are searchable), only if .env
+#                                    sets BRIDGEWATCH_REPO_TOKEN, and only if
+#                                    the search API at BRIDGEWATCH_RAG_URL is up
 #
 # Why a ledger rather than "ingest the manifest just written": a manifest is
 # added to the ledger only after it was ingested successfully, so anything that
@@ -84,7 +96,13 @@ log "-- manifest"
 (cd "$MONITOR_DIR" && uv run --env-file "$ENV_FILE" bridgewatch-monitor manifest)
 manifest_status=$?
 
-# 3. ingest pending manifests, oldest first (file names are UTC timestamps).
+# 3. notify subscribed repositories. Hosted deliveries need no token; a
+# dispatch subscriber without BRIDGEWATCH_DISPATCH_TOKEN is reported (exit 2).
+log "-- notify"
+(cd "$MONITOR_DIR" && uv run --env-file "$ENV_FILE" bridgewatch-monitor notify)
+notify_status=$?
+
+# 4. ingest pending manifests, oldest first (file names are UTC timestamps).
 log "-- ingest"
 touch "$LEDGER"
 pending=""
@@ -165,8 +183,28 @@ else
     fi
 fi
 
-log "== pipeline end (check=$check_status manifest=$manifest_status ingest=$ingest_status)"
-for status in "$check_status" "$manifest_status" "$ingest_status"; do
+# 5. hosted analysis of the outbox. It runs after ingestion so the agent can
+# search the documents of the change it analyzes; messages wait otherwise.
+log "-- analyze"
+analyze_status=0
+OUTBOX="$DATA_DIR/outbox"
+RAG_URL=$(setting BRIDGEWATCH_RAG_URL)
+RAG_URL=${RAG_URL:-http://localhost:8000}
+if ! ls "$OUTBOX"/*.json >/dev/null 2>&1; then
+    log "nothing in the outbox"
+elif [ -z "$(setting BRIDGEWATCH_REPO_TOKEN)" ]; then
+    log "skipped: BRIDGEWATCH_REPO_TOKEN is not set in .env; messages stay in the outbox"
+elif [ "$ingest_status" -ne 0 ]; then
+    log "skipped: ingestion failed, so new documents may be missing; messages stay in the outbox"
+elif ! curl -fsS "$RAG_URL/health" >/dev/null 2>&1; then
+    log "skipped: no search API at $RAG_URL (start it: docker compose -f compose.yaml -f compose.search.yaml up -d rag)"
+else
+    (cd "$REPO_ROOT/agent" && uv run --env-file "$ENV_FILE" bridgewatch-agent-analyze --outbox "$OUTBOX")
+    analyze_status=$?
+fi
+
+log "== pipeline end (check=$check_status manifest=$manifest_status notify=$notify_status ingest=$ingest_status analyze=$analyze_status)"
+for status in "$check_status" "$manifest_status" "$notify_status" "$ingest_status" "$analyze_status"; do
     if [ "$status" -ne 0 ]; then
         exit "$status"
     fi

@@ -20,6 +20,11 @@ x-rag: &rag
     - models:/data/models
     - raw:/data/raw
     - repos:/data/repos
+    # Upstream-change subscriptions for the dashboard (GET /subscriptions):
+    # the monitor's data folder, read-only, for its subscribers.json and the
+    # hosted worker's outbox/reports.jsonl. A folder rather than single
+    # files, so a fresh clone without them shows the empty state.
+    - ./monitor/data:/data/subscriptions:ro
 
 services:
   db:
@@ -62,11 +67,44 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+  ollama:
+    image: ollama/ollama:0.11.10
+    volumes: [ollama-models:/root/.ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+  model-pull:
+    image: ollama/ollama:0.11.10
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "qwen2.5:0.5b"]
+  agent-api:
+    build: ./agent
+    entrypoint: ["bridgewatch-agent-serve"]
+    environment:
+      BRIDGEWATCH_OLLAMA_URL: http://ollama:11434
+      BRIDGEWATCH_AGENT_MODEL: qwen2.5:0.5b
+    volumes: [repos:/data/repos:ro]
+    depends_on:
+      model-pull:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
   dashboard:
     build:
       context: ./dashboard
       target: prod
     depends_on:
+      agent-api:
+        condition: service_healthy
       rag:
         condition: service_healthy
     environment:
@@ -75,6 +113,7 @@ services:
     ports: ["127.0.0.1:8080:80"]
 
 volumes:
+  ollama-models:
   database:
   models:
   raw:

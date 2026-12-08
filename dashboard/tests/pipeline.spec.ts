@@ -70,3 +70,39 @@ for (const mode of ['Auto', 'Iterative']) {
     expect(crashes).toEqual([])
   })
 }
+
+test('a search with no passages explains why instead of showing an empty list', async ({ page }) => {
+  await page.route('**/api/health', (route) => route.fulfill({ json: { status: 'ok', service: 'rag' } }))
+  await page.route('**/agent/health', (route) => route.fulfill({ json: { status: 'ok', service: 'agent' } }))
+  await page.route('**/api/repos', (route) => route.fulfill({
+    json: route.request().method() === 'POST'
+      ? { repo_id: 'uploaded' }
+      : { repos: [], container: 'test', storage_dir: '/data/repos' },
+  }))
+  await page.route('**/api/repos/uploaded', (route) => route.fulfill({ json: {
+    repo_id: 'uploaded', archive: 'empty.zip', path: '/data/repos/uploaded',
+    uploaded_at: new Date().toISOString(), file_count: 1, total_bytes: 10,
+    container: 'test', files: [{ path: 'requirements.txt', size: 10 }], truncated: false,
+  } }))
+  // One monitored package with no matching passages, one package no source covers.
+  await page.route('**/api/repos/uploaded/dependencies', (route) => route.fulfill({ json: {
+    versions_from: 'upstream-monitor', versions_error: null, dependencies: [
+      { name: 'demo', ecosystem: 'pypi', specifier: '==1.0', version: '1.0', pinned: true,
+        manifest: 'requirements.txt', latest_version: '1.1', query: 'demo breaking changes 1.0 to 1.1' },
+      { name: 'requests', ecosystem: 'pypi', specifier: '==2.31.0', version: '2.31.0', pinned: true,
+        manifest: 'requirements.txt', latest_version: null, query: 'requests breaking changes since 2.31.0' },
+    ],
+  } }))
+  await page.route('**/api/search', (route) => route.fulfill({ json: { results: [] } }))
+  await page.goto('/#/repositories')
+  await page.getByRole('radio', { name: 'Iterative', exact: true }).click()
+  await page.locator('input[type=file]').setInputFiles({ name: 'empty.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') })
+  await page.getByRole('button', { name: 'Upload', exact: true }).click()
+  await page.getByRole('button', { name: 'Extract', exact: true }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+
+  await page.locator('.queries summary').filter({ hasText: 'demo' }).click()
+  await expect(page.getByText('No indexed documentation matched this query.')).toBeVisible()
+  await page.locator('.queries summary').filter({ hasText: 'requests' }).click()
+  await expect(page.getByText("BridgeWatch doesn't monitor requests yet, so there is no documentation to search.")).toBeVisible()
+})

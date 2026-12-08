@@ -160,7 +160,9 @@ def build_task_message(envelope: ChangeEnvelope) -> str:
         "- The repository's pinned version versus the new one, if applicable.",
         "- Versions reviewed: every release or change you checked, so gaps are visible.",
         "- Each affected call site as path:line, with what changed for it.",
-        "- Call sites checked and unaffected, as path:line, so a reader can see what was ruled out.",
+        "- Call sites checked and unaffected, as path:line, so a reader can see what was ruled out:"
+        " code that calls or reads the SDK or API only. The dependency declaration (e.g. requirements.txt)"
+        " is not a call site; report it with the pinned version above.",
         "- Evidence for each claim, citing source_uri.",
         "- The change you recommend; say so plainly if none is needed.",
     ]

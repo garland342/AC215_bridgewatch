@@ -1,0 +1,16 @@
+{
+  "subscribers": [
+    {
+      "repository": "garland342/AC215_bridgewatch",
+      "integrations": [
+        "openai"
+      ],
+      "since": "2026-11-26T00:00:00Z",
+      "delivery": "hosted",
+      "notes": "Example: BridgeWatch subscribed to itself. Live subscriptions are runtime data in data/subscribers.json (gitignored), written by `bridgewatch-monitor subscribe`; copy this file there to start with it.",
+      "versions": {
+        "openai": "3.36.1"
+      }
+    }
+  ]
+}

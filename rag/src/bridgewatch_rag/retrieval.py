@@ -164,7 +164,8 @@ SELECT f.score, f.vector_rank, f.keyword_rank, COALESCE(f.distance, c.embedding 
 FROM fused f
 JOIN chunks c ON c.document_id = f.document_id AND c.position = f.position
 JOIN documents d ON d.id = f.document_id
-WHERE (%(min_similarity)s::float8 IS NULL OR 1 - (c.embedding <=> %(vector)s) >= %(min_similarity)s)
+WHERE (%(min_similarity)s::float8 IS NULL OR 1 - (c.embedding <=> %(vector)s) >= %(min_similarity)s
+       OR strpos(lower(c.content), lower(%(exact_phrase)s::text)) > 0)
 ORDER BY f.score DESC, f.vector_rank NULLS LAST, f.document_id, f.position
 LIMIT %(limit)s
 """
@@ -201,6 +202,7 @@ def search(
     package_name: str | None = None,
     ecosystem: str | None = None,
     min_similarity: float | None = None,
+    allow_scoped_phrase: bool = False,
     mode: str | None = None,
     candidates: int | None = None,
     rrf_k: int | None = None,
@@ -264,6 +266,10 @@ def search(
     params = {
         "package": Jsonb([{"name": package_name, "ecosystem": ecosystem}]) if package_name else None,
         "sdk_version": sdk_version, "api_version": api_version, "commit_sha": commit_sha,
+        # A quoted change description can appear verbatim in a long changelog
+        # whose whole-chunk embedding has low similarity. Scope and a minimum
+        # phrase length prevent short, generic tokens bypassing the default gate.
+        "exact_phrase": query if allow_scoped_phrase and package_name and len(query.split()) >= 4 else None,
         "min_similarity": min_similarity,
         "tenant": config.TENANT_ID,
         "collections": searched,

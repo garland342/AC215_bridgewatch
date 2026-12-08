@@ -15,7 +15,11 @@ what changed since the last check.
 (``list_directory``), which lists a folder as it was at a commit or tag,
 with each file's blob hash.
 
-Two endpoints are used:
+``notify`` is the only writer: ``POST /repos/{owner}/{repo}/dispatches``
+(``dispatch``) starts workflows in a subscribed repository, with a separate
+token that has write access.
+
+Two endpoints are used for polling:
 
 - ``GET /repos/{owner}/{repo}/commits?path=...``: commits touching one path,
   newest first. GitHub filters by a single path per request, which is why
@@ -453,6 +457,38 @@ class GitHubClient:
             raise GitHubError(f"{repository}/{path} at {ref} is a {data.get('type', 'file')}, not a folder", 200)
         return tuple(_parse_list(response, _parse_repo_file))
 
+    def repository_files(self, repository: str) -> tuple[str, str, tuple[str, ...]]:
+        """Return the default branch, its commit and every file path on it.
+
+        ``subscribe`` uses this to find a repository's dependency files with
+        two requests, whatever its size: the repository (for its default
+        branch) and that branch's whole tree (``?recursive=1``).
+
+        Raises:
+            GitHubError: E.g. 404 if the repository doesn't exist or the token
+                can't see it (private repositories need a token with access),
+                or if GitHub truncated the tree (more than 100,000 entries).
+            RateLimitExceeded: The hourly limit is used up.
+        """
+        branch = self._get(f"/repos/{repository}", {}, None, _Tally()).json()["default_branch"]
+        tree = self._get(f"/repos/{repository}/git/trees/{branch}", {"recursive": "1"}, None, _Tally()).json()
+        if tree.get("truncated"):
+            raise GitHubError(f"{repository}: the file tree is too large for GitHub to list in one response", 200)
+        paths = tuple(item["path"] for item in tree.get("tree", []) if item.get("type") == "blob")
+        return branch, tree["sha"], paths
+
+    def file_text(self, repository: str, path: str, ref: str) -> str:
+        """Return the text of one file at ``ref`` (the raw contents, decoded as UTF-8).
+
+        Raises:
+            GitHubError: E.g. 404 if the file didn't exist at ``ref``.
+            RateLimitExceeded: The hourly limit is used up.
+        """
+        response = self._get(
+            f"/repos/{repository}/contents/{path}", {"ref": ref}, None, _Tally(), accept="application/vnd.github.raw"
+        )
+        return response.content.decode("utf-8", errors="replace")
+
     def resolve_commit_sha(self, repository: str, ref: str) -> str:
         """Return the full commit SHA that ``ref`` (e.g. a release tag) points to.
 
@@ -474,6 +510,41 @@ class GitHubClient:
         return sha
 
     # -- one request, with retries ------------------------------------------
+
+    def dispatch(self, repository: str, event_type: str, client_payload: dict[str, Any]) -> None:
+        """Send a ``repository_dispatch`` event, which starts workflows in ``repository``.
+
+        Workflows listening for ``repository_dispatch`` with this
+        ``event_type`` run on the repository's default branch and can read
+        ``client_payload`` as ``github.event.client_payload``. The token must
+        have write access to the repository's contents.
+
+        Unlike reads, this is never retried: each accepted request starts a
+        workflow run, so retrying after a lost response could start two. The
+        caller records successes and tries failures again on its next run.
+
+        Raises:
+            RateLimitExceeded: GitHub refused because of rate limits.
+            GitHubError: Any other failure, with the status (``None`` for a
+                network error) and a hint for the common causes.
+        """
+        url = f"/repos/{repository}/dispatches"
+        try:
+            response = self._http.post(url, json={"event_type": event_type, "client_payload": client_payload})
+        except httpx.TransportError as error:
+            raise GitHubError(f"POST {url}: network error: {error!r}") from None
+        if response.status_code == 204:
+            return
+        _raise_if_rate_limited(response)
+        hint = {
+            401: " (the token is missing, expired or invalid)",
+            403: " (the token cannot write to this repository)",
+            404: " (no such repository, or the token has no access to it)",
+            422: " (GitHub rejected the payload)",
+        }.get(response.status_code, "")
+        raise GitHubError(
+            f"POST {url} returned {response.status_code}: {_message(response)}{hint}", response.status_code
+        )
 
     def _get(
         self, url: str, params: dict[str, Any], etag: str | None, tally: "_Tally", *, accept: str | None = None

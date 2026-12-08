@@ -1,25 +1,14 @@
-# Automatic repository maintenance on GitHub
+# Use BridgeWatch in a GitHub repository
 
-Install [consumer.yml](consumer.yml) as `.github/workflows/bridgewatch.yml` on the target repository's default branch. Replace `BRIDGEWATCH_COMMIT_SHA` with the full published BridgeWatch commit containing this action. This project already includes the [local workflow](../../.github/workflows/bridgewatch.yml).
+The Action reads the checked-out repository's Python and npm manifests. For each covered dependency it fetches an explicitly mapped upstream document, saves the exact bytes, and records a commit-pinned URL and SHA-256. Each run publishes an Actions artifact and a summary with the number of covered dependencies. The coverage file lists every unmapped package.
 
-Configure the target repository under **Settings → Secrets and variables → Actions**:
+**In BridgeWatch**, the checked-in [workflow](../../.github/workflows/bridgewatch.yml) calls the local action. **In another repository**, copy [consumer.yml](consumer.yml) to `.github/workflows/bridgewatch.yml` and replace `BRIDGEWATCH_COMMIT_SHA` with the full published commit containing this action. The referencing repository needs read access to that revision. The workflow runs on its default branch schedule every six hours, on manifest changes, by manual dispatch, or on a `repository_dispatch` with event type `bridgewatch-upstream-change`.
 
-| Setting | Purpose |
-| --- | --- |
-| Secret `BRIDGEWATCH_GEMINI_API_KEY` | Gemini Developer API key used by the BridgeWatch agent. The model receives documentation and the repository files it inspects. |
-| Variable `BRIDGEWATCH_AGENT_MODEL` | Optional Gemini model override. Select a model available to your key. |
-| Variable `BRIDGEWATCH_TEST_IMAGE` | Linux container image containing the runtime for the repository's tests, for example `python:3.12`. |
-| Variable `BRIDGEWATCH_TEST_COMMAND` | The repository's install and test command, for example `pip install -r requirements.txt pytest && python -m pytest`. The command runs in the staged checkout with the image's shell. |
-
-Enable Actions and allow the workflow token to push to the default branch under the repository's branch rules. For an initial review, choose **Actions → BridgeWatch live maintenance → Run workflow**. The job discovers supported dependencies, fetches the mapped upstream files, and gives the agent the current documents and a checkout to inspect. It can apply exact replacements to existing tracked text files. It stages an evidence checkpoint in `.bridgewatch-reviewed.json` and pushes one commit containing the checkpoint and any validated edits. A keep decision advances only the checkpoint. An identical document and SDK version skip the model entirely.
-
-GitHub schedules reconciliation every five minutes and may delay queued runs. A sender with access to the consumer repository can trigger reconciliation immediately with a `repository_dispatch` event of type `bridgewatch-upstream-change`. The action always fetches the upstream evidence itself. Multiple updates between polls are reviewed together at the newest observed revision. The `bridgewatch-docs` artifact includes document bytes, pinned URLs and a coverage report listing unmapped packages.
-
-A blocked review, ambiguous replacement, failing test, or rejected push fails the run. The next run retries from the default branch's last committed checkpoint. The push uses normal fast-forward checks. View the failed step in the Actions run to diagnose credentials, tests or branch permissions.
+A scheduled run observes the newest upstream state. Delivering individual changes immediately requires an upstream event sender. The consumer's own release webhook only sees releases for that consumer repository. A GitHub App with installation permissions, webhook verification, delivery deduplication and a reconciliation poll is an option for the team's hosted multi-repository service. The Action needs no hosted listener. [GitHub workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) · [GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/about-creating-github-apps)
 
 The default [catalog](sources.json) maps six packages. To change it, copy that JSON into the consumer repository, edit the mappings, and pass `with: {catalog: .github/bridgewatch-sources.json}` to the action. A `commits` mapping follows edits to a file on the upstream default branch. A `releases` mapping reads the file at the commit underlying GitHub's latest release. Use release tracking only for repositories where the tag identifies the package's SDK version. The job downloads public upstream documents and performs no package installs from the consumer repository.
 
-**To refresh a RAG index**, set the action input `ingest-collection` to a dedicated collection. On that runner, configure the existing PostgreSQL/pgvector schema, Google credentials, Vertex project and document bucket as in the runbook. Set the serving instance's `SEARCH_COLLECTIONS` to include that collection and its `MONITOR_COLLECTION` for SDK-version lookup. The normal ingestion transaction handles supersession and embedding reuse. The default workflow produces evidence artifacts and leaves indexing optional. The supplied consumer workflow enables live edits with the `live` input.
+**To refresh a RAG index**, set the action input `ingest-collection` to a dedicated collection. On that runner, configure the existing PostgreSQL/pgvector schema, Google credentials, Vertex project and document bucket as in the runbook. Set the serving instance's `SEARCH_COLLECTIONS` to include that collection and its `MONITOR_COLLECTION` for SDK-version lookup. The normal ingestion transaction handles supersession and embedding reuse. The default workflow produces evidence artifacts and leaves indexing optional. Upgrading a dependency in source code remains a separate decision.
 
 The same refresh runs locally with Python 3.12 or later, from this checkout:
 
@@ -29,9 +18,3 @@ PYTHONPATH=rag/src python3 rag/scripts/watch_repo.py \
 uv run --project rag --locked python rag/scripts/ingest.py \
   --dry-run --manifest /tmp/bridgewatch-docs/manifest.json --repo-id github-demo
 ```
-
-### Event delivery and pull requests
-
-For an upstream repository you administer, install [upstream.yml](upstream.yml) in its workflows directory, adjust the documentation paths, set `BRIDGEWATCH_CONSUMER` to the consumer's owner/repository, and configure `BRIDGEWATCH_DISPATCH_TOKEN` with contents write access to that consumer. For third-party upstreams the consumer's scheduled reconciliation supplies delivery.
-
-Set the consumer Actions variable `BRIDGEWATCH_PULL_REQUEST=true` and enable GitHub Actions pull request creation to publish tested migrations as PRs. Reserve the branch `bridgewatch/maintenance` for the workflow. While its PR is open, subsequent polls defer agent reviews until the PR closes. Keep decisions still commit their checkpoint directly to the default branch.

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from bridgewatch_rag import config, dependencies, local_models, retrieval
 from bridgewatch_rag.observability import deployment_metadata, log_request
 from bridgewatch_rag.security_reports import read_reports
+from bridgewatch_rag.subscriptions import read_subscriptions
 
 app = FastAPI(title="Bridgewatch RAG")
 app.middleware("http")(log_request)
@@ -44,6 +45,13 @@ def security_report(repo_id: str, response: Response) -> dict:
     """Use the repository ID from an upload or a --repo ID=PATH scan."""
     response.headers["Cache-Control"] = "no-store"
     return read_reports(repo_id)
+
+
+@app.get("/subscriptions")
+def subscriptions(response: Response) -> dict:
+    """Repositories subscribed to upstream changes, with their latest reported issues."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_subscriptions()
 
 
 @app.get("/version")
@@ -79,7 +87,9 @@ def upload_repo(file: UploadFile = File(...)) -> dict[str, str | int]:
         shutil.unpack_archive(archive_path, repo_dir / "src")
     except (shutil.ReadError, ValueError, OSError) as error:
         shutil.rmtree(repo_dir, ignore_errors=True)
-        raise HTTPException(400, f"Could not unpack {archive_path.name}: {error}") from error
+        # The underlying error names the server's storage path; keep it in the log.
+        logger.warning("Could not unpack upload %s: %s", archive_path.name, error)
+        raise HTTPException(400, f"{archive_path.name} is not a .zip or tar archive.") from error
 
     return {"repo_id": repo_id, "archive": archive_path.name, "file_count": len(_source_files(repo_dir))}
 
@@ -247,6 +257,7 @@ def search_docs(
             provider=request.provider, sdk_version=request.sdk_version, api_version=request.api_version,
             commit_sha=request.commit_sha, package_name=request.package_name, ecosystem=request.ecosystem,
             min_similarity=request.min_similarity,
+            allow_scoped_phrase="min_similarity" not in request.model_fields_set,
             source_type=request.source_type,
             limit=max(min(15, config.RETRIEVAL_CANDIDATES), request.limit) if config.RERANK_ENABLED else request.limit,
         )

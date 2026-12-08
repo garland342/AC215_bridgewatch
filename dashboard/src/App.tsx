@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import SecurityPage from './SecurityPage'
+import SubscriptionsPage from './SubscriptionsPage'
 import { type Health, type RepoDetail, type RepoListing, getJson, uploadArchive } from './api'
 import { type Mode, RepoPipeline } from './Pipeline'
 
@@ -235,20 +236,31 @@ function RepositoriesPage() {
   )
 }
 
+type Page = 'repositories' | 'subscriptions' | 'security'
+
+const PAGE_TITLES: Record<Page, string> = {
+  repositories: 'Repositories',
+  subscriptions: 'Subscriptions',
+  security: 'Security findings',
+}
+
+function pageFromHash(): Page {
+  if (window.location.hash.startsWith('#/security')) return 'security'
+  if (window.location.hash.startsWith('#/subscriptions')) return 'subscriptions'
+  return 'repositories'
+}
+
 function App() {
-  const [page, setPage] = useState(() =>
-    window.location.hash.startsWith('#/security') ? 'security' : 'repositories',
-  )
+  const [page, setPage] = useState(pageFromHash)
 
   useEffect(() => {
-    const navigate = () =>
-      setPage(window.location.hash.startsWith('#/security') ? 'security' : 'repositories')
+    const navigate = () => setPage(pageFromHash())
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
   useEffect(() => {
-    document.title = `${page === 'security' ? 'Security findings' : 'Repositories'} · Bridgewatch`
+    document.title = `${PAGE_TITLES[page]} · Bridgewatch`
   }, [page])
 
   return (
@@ -264,12 +276,15 @@ function App() {
           <a href="#/repositories" aria-current={page === 'repositories' ? 'page' : undefined}>
             Repositories
           </a>
+          <a href="#/subscriptions" aria-current={page === 'subscriptions' ? 'page' : undefined}>
+            Subscriptions
+          </a>
           <a href="#/security" aria-current={page === 'security' ? 'page' : undefined}>
             Security findings
           </a>
         </div>
       </nav>
-      {page === 'security' ? <SecurityPage /> : <RepositoriesPage />}
+      {page === 'security' ? <SecurityPage /> : page === 'subscriptions' ? <SubscriptionsPage /> : <RepositoriesPage />}
     </>
   )
 }

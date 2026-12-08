@@ -1,53 +1,81 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: app-data
+  name: database
 spec:
   accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 10Gi
+  resources: {requests: {storage: 5Gi}}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: postgres-data
+  name: repositories
 spec:
   accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 10Gi
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 3Gi}}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: postgres
+  name: database
 spec:
-  selector: {app: postgres}
+  selector: {app: database}
   ports: [{port: 5432}]
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: postgres
+  name: database
 spec:
   strategy: {type: Recreate}
-  replicas: 1
-  selector: {matchLabels: {app: postgres}}
+  selector: {matchLabels: {app: database}}
   template:
-    metadata: {labels: {app: postgres}}
+    metadata: {labels: {app: database}}
     spec:
       containers:
-        - name: db
+        - name: postgres
           image: pgvector/pgvector:pg16
           env:
+            - {name: POSTGRES_DB, value: bridgewatch}
+            - {name: POSTGRES_USER, value: bridgewatch}
             - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
             - name: POSTGRES_PASSWORD
-              valueFrom: {secretKeyRef: {name: database, key: PGPASSWORD}}
+              valueFrom: {secretKeyRef: {name: database-password, key: password}}
           readinessProbe:
-            exec: {command: [pg_isready, -U, postgres]}
-          volumeMounts:
-            - {name: db, mountPath: /var/lib/postgresql/data}
-      volumes:
-        - name: db
-          persistentVolumeClaim: {claimName: postgres-data}
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, bridgewatch]}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: database}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+spec:
+  selector: {app: ollama}
+  ports: [{port: 11434}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: ollama}}
+  template:
+    metadata: {labels: {app: ollama}}
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.11.10
+          readinessProbe:
+            httpGet: {path: /api/tags, port: 11434}
+          volumeMounts: [{name: models, mountPath: /root/.ollama}]
+      volumes: [{name: models, persistentVolumeClaim: {claimName: ollama-models}}]

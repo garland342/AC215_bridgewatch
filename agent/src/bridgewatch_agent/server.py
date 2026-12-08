@@ -122,7 +122,12 @@ def analyze(request: AnalyzeRequest, stream: AgentStream = Depends(get_agent_str
         try:
             final_text = ""
             followup_sources = set()
-            async for event in stream(task, workspace):
+            if url := os.getenv("BRIDGEWATCH_OLLAMA_URL"):
+                from bridgewatch_agent.local_analysis import local_stream
+                analysis = local_stream(request.dependencies, workspace, url)
+            else:
+                analysis = stream(task, workspace)
+            async for event in analysis:
                 if event["type"] == "final":
                     final_text = event["text"]
                 else:

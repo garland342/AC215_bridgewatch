@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import sys
 from collections import Counter
+from pathlib import Path
 
 from bridgewatch_agent.events import ChangeEnvelope, EnvelopeError, build_task_message, load_envelope
 
@@ -47,18 +49,48 @@ def should_handle(envelope: ChangeEnvelope, *, allow_prerelease: bool = False) -
     return True, ""
 
 
-async def run_agent(task: str, *, extra_tools=()) -> tuple[str, Counter[str]]:
-    """Run the agent on one task; return its final text and tool-call counts."""
+async def run_agent(task: str, workspace: Path | None = None) -> tuple[str, Counter[str]]:
+    """Run the agent on one task; return its final text and tool-call counts.
+
+    Each model call already retries transient errors (see ``create_agent``).
+    If the model is still unavailable after that, the whole run is repeated
+    with each fallback model (``BRIDGEWATCH_AGENT_FALLBACK_MODELS``) in turn;
+    any other error, or the last model's, is raised.
+
+    Args:
+        task: The first message, from ``build_task_message``.
+        workspace: The repository the agent may inspect. Defaults to
+            ``BRIDGEWATCH_WORKSPACE_ROOT``; the hosted worker passes a fresh
+            clone instead.
+    """
+    from bridgewatch_agent.agent import is_transient_model_error
+    from bridgewatch_agent.config import load_config
+
+    config = load_config()
+    if workspace is not None:
+        config = dataclasses.replace(config, workspace_root=workspace)
+    models = [config.model, *config.fallback_models]
+    for index, model in enumerate(models):
+        try:
+            return await _run_once(task, dataclasses.replace(config, model=model))
+        except Exception as error:
+            if index == len(models) - 1 or not is_transient_model_error(error):
+                raise
+            print(f"warning: {model} is unavailable ({error}); running the analysis again with "
+                  f"{models[index + 1]}", file=sys.stderr)
+    raise AssertionError("unreachable")  # the loop always returns or raises
+
+
+async def _run_once(task: str, config) -> tuple[str, Counter[str]]:
+    """One agent run with one model."""
     # Imported here so --print-prompt and the tests never load ADK or Gemini.
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
 
     from bridgewatch_agent.agent import create_agent
-    from bridgewatch_agent.config import load_config
 
-    agent = create_agent(load_config())
-    agent.tools.extend(extra_tools)
+    agent = create_agent(config)
     sessions = InMemorySessionService()
     session = await sessions.create_session(app_name="bridgewatch", user_id="handle-event")
     runner = Runner(agent=agent, app_name="bridgewatch", session_service=sessions)

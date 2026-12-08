@@ -13,6 +13,14 @@ The data folder holds:
   every ``manifest`` run, like ``state.json``.
 - ``manifests/<time>.json``: one file per ``manifest`` run that found
   something, for ingestion. Written once, never changed.
+- ``notified.txt``: one ``<event_id> <owner/repo>`` line per change event
+  ``notify`` delivered to a subscribed repository. Only ever *appended to*.
+- ``subscribers.json``: the repositories subscribed to upstream changes,
+  written by ``subscribe`` (or by hand) and read by ``notify``. Replaced
+  whole on each change. ``monitor/subscribers.example.json`` shows the format.
+- ``outbox/<event_id>.<owner>__<repo>.json``: one message per change event
+  handed to BridgeWatch's hosted analysis worker, which moves it to
+  ``outbox/done/`` once handled. Written once, never changed.
 
 The folder defaults to ``monitor/data/``. Setting the ``MONITOR_DATA_DIR``
 environment variable moves it somewhere else (for example a mounted Docker
@@ -92,6 +100,9 @@ class Store:
         self.polls_path = self.data_dir / "polls.jsonl"
         self.manifest_state_path = self.data_dir / "manifest_state.json"
         self.manifests_dir = self.data_dir / "manifests"
+        self.notified_path = self.data_dir / "notified.txt"
+        self.subscribers_path = self.data_dir / "subscribers.json"
+        self.outbox_dir = self.data_dir / "outbox"
 
     # -- state.json ---------------------------------------------------------
 
@@ -222,6 +233,55 @@ class Store:
         data = [dataclasses.asdict(entry) for entry in entries]
         _write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         return path
+
+    # -- outbox/ ------------------------------------------------------------
+
+    def write_outbox(self, repository: str, envelope: dict[str, Any]) -> Path:
+        """Write one message for the hosted analysis worker and return its path.
+
+        The message is ``{"repository": "owner/name", "envelope": {...}}``.
+        It is written atomically, so the worker never reads half a file, and
+        named after the event and repository, so writing the same delivery
+        again (after a crash before it was recorded) replaces it instead of
+        queueing a duplicate.
+        """
+        event_id = envelope["event"]["event_id"]
+        path = self.outbox_dir / f"{event_id}.{repository.replace('/', '__')}.json"
+        message = {"repository": repository, "envelope": envelope}
+        _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
+        return path
+
+    # -- notified.txt -------------------------------------------------------
+
+    def load_notified(self) -> set[tuple[str, str]]:
+        """Return the ``(event_id, repository)`` pairs already delivered.
+
+        A plain text ledger, like ``ingested_manifests.txt``, so a person can
+        read it or remove a line to send an event again. Blank lines and an
+        incomplete last line (an interrupted append) are skipped.
+        """
+        if not self.notified_path.exists():
+            return set()
+        pairs = set()
+        for line in self.notified_path.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                pairs.add((parts[0], parts[1]))
+        return pairs
+
+    def append_notified(self, event_id: str, repository: str) -> None:
+        """Record one delivery. Call it right after GitHub accepted the dispatch.
+
+        Recording each delivery as it happens, rather than at the end of the
+        run, means a crash part-way through re-sends at most the one event
+        that was in flight; receivers can recognise it by its ``event_id``.
+        """
+        self.notified_path.parent.mkdir(parents=True, exist_ok=True)
+        prefix = "" if _ends_with_newline_or_empty(self.notified_path) else "\n"
+        with self.notified_path.open("a", encoding="utf-8") as file:
+            file.write(f"{prefix}{event_id} {repository}\n")
+            file.flush()
+            os.fsync(file.fileno())
 
 
 # -- helpers -----------------------------------------------------------------

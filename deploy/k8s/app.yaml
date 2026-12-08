@@ -1,102 +1,49 @@
-apiVersion: v1
-kind: Service
-metadata: {name: rag}
-spec:
-  selector: {app: backend}
-  ports: [{port: 8000}]
----
-apiVersion: v1
-kind: Service
-metadata: {name: agent-api}
-spec:
-  selector: {app: backend}
-  ports: [{port: 8001}]
----
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: backend}
 spec:
-  replicas: 1
   strategy: {type: Recreate}
   selector: {matchLabels: {app: backend}}
   template:
     metadata: {labels: {app: backend}}
     spec:
-      serviceAccountName: bridgewatch
       securityContext: {fsGroup: 1000}
-      initContainers:
-        - name: schema
-          image: pgvector/pgvector:pg16
-          command: [psql, -v, ON_ERROR_STOP=1, -f, /schema/schema.sql]
-          envFrom: &dbEnv
-            - configMapRef: {name: runtime}
-            - secretRef: {name: database}
-          volumeMounts:
-            - {name: schema, mountPath: /schema}
-        - name: seed
-          image: RAG_IMAGE
-          command: [/bin/sh, -ec]
-          args:
-            - |
-              mkdir -p /data/repos /data/monitor /data/models /data/raw
-              exec python scripts/ingest.py --manifest /seed/manifest.json --repo-id production --raw-dir /data/raw
-          envFrom: *dbEnv
-          volumeMounts:
-            - {name: seed, mountPath: /seed}
-            - {name: data, mountPath: /data}
       containers:
         - name: rag
-          image: RAG_IMAGE
-          envFrom: *dbEnv
-          volumeMounts:
-            - {name: data, mountPath: /data}
-          readinessProbe: {httpGet: {path: /health, port: 8000}}
+          image: ${IMAGE_PREFIX}/rag:${REVISION}
+          envFrom: [{configMapRef: {name: retrieval-${RELEASE_ID}}}]
+          env:
+            - {name: RETRIEVAL_MIN_SIMILARITY, value: "${CUTOFF}"}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: database-password, key: password}}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+          volumeMounts: [{name: repos, mountPath: /data/repos}]
         - name: agent
-          image: AGENT_IMAGE
+          image: ${IMAGE_PREFIX}/agent:${REVISION}
           command: [bridgewatch-agent-serve]
-          envFrom:
-            - configMapRef: {name: runtime}
-          volumeMounts:
-            - {name: data, mountPath: /data, readOnly: true}
-          readinessProbe: {httpGet: {path: /health, port: 8001}}
-        - name: monitor
-          image: MONITOR_IMAGE
-          command: [/bin/sh, -c, 'while true; do /app/docker-entrypoint.sh; sleep 300; done']
-          env: [{name: BRIDGEWATCH_POLL_MODEL, value: /app/poll-model.json}]
-          volumeMounts:
-            - {name: data, mountPath: /data}
-        - name: security
-          image: MONITOR_IMAGE
-          args: [security-watch, --repos-dir, /data/repos, --interval, '300']
-          volumeMounts:
-            - {name: data, mountPath: /data}
-      volumes:
-        - name: data
-          persistentVolumeClaim: {claimName: app-data}
-        - {name: seed, configMap: {name: seed}}
-        - {name: schema, configMap: {name: schema}}
+          env:
+            - {name: BRIDGEWATCH_OLLAMA_URL, value: 'http://ollama:11434'}
+            - {name: BRIDGEWATCH_AGENT_MODEL, value: 'qwen2.5:0.5b'}
+            - {name: BRIDGEWATCH_RAG_URL, value: 'http://localhost:8000'}
+          readinessProbe:
+            httpGet: {path: /health, port: 8001}
+          volumeMounts: [{name: repos, mountPath: /data/repos, readOnly: true}]
+      volumes: [{name: repos, persistentVolumeClaim: {claimName: repositories}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: dashboard}
 spec:
-  replicas: 1
   selector: {matchLabels: {app: dashboard}}
   template:
     metadata: {labels: {app: dashboard}}
     spec:
       containers:
-        - name: dashboard
-          image: DASHBOARD_IMAGE
+        - name: nginx
+          image: ${IMAGE_PREFIX}/dashboard:${REVISION}
           env:
-            - {name: AGENT_API_URL, value: 'http://$(AGENT_API_SERVICE_HOST):8001'}
-            - {name: RAG_API_URL, value: 'http://rag:8000'}
-          readinessProbe: {httpGet: {path: /, port: 80}}
----
-apiVersion: v1
-kind: Service
-metadata: {name: dashboard}
-spec:
-  type: LoadBalancer
-  selector: {app: dashboard}
-  ports: [{port: 80}]
+            - {name: RAG_API_URL, value: 'http://backend:8000'}
+            - {name: AGENT_API_URL, value: 'http://${BACKEND_IP}:8001'}
+          readinessProbe:
+            httpGet: {path: /api/health, port: 80}
