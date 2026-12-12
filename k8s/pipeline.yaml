@@ -180,8 +180,9 @@ spec:
                     exit 0
                   fi
                   python - /tmp/combined.json $pending <<'EOF'
-                  import json, sys
+                  import json, os, sys
                   out, paths = sys.argv[1], sys.argv[2:]
+                  skip = {key.strip() for key in os.environ.get("INGEST_SKIP_DOCUMENTS", "").split(",") if key.strip()}
                   newest, versions = {}, 0
                   for path in sorted(paths):  # file names are times: oldest first
                       for entry in json.load(open(path, encoding="utf-8")):
@@ -191,12 +192,25 @@ spec:
                               newest[key] = entry
                   # Changelogs (format "markdown", small) before API specs
                   # (format "openapi_json", large).
-                  entries = sorted(newest.values(), key=lambda e: e.get("format") != "markdown")
+                  skipped = sorted(key for key in newest if key in skip)
+                  entries = sorted((e for k, e in newest.items() if k not in skip), key=lambda e: e.get("format") != "markdown")
                   json.dump(entries, open(out, "w", encoding="utf-8"))
                   print(f"{len(paths)} pending manifests, {versions} document versions -> newest of {len(entries)} documents")
                   for e in entries:
                       print(f"  {e['document_key']}  ({e.get('committed_at', '?')})")
+                  for key in skipped:
+                      print(f"  skipped (INGEST_SKIP_DOCUMENTS): {key}")
+                  sys.exit(0 if entries else 3)  # 3: nothing left to ingest
                   EOF
+                  merged=$?
+                  if [ "$merged" -eq 3 ]; then
+                    for path in $pending; do basename "$path" >> "$ledger"; done
+                    echo "only skipped documents pending; recorded $(echo $pending | wc -w) manifests in the ledger"
+                    exit 0
+                  elif [ "$merged" -ne 0 ]; then
+                    echo "could not merge the pending manifests (exit $merged)"
+                    exit 1
+                  fi
                   if python scripts/ingest.py --manifest /tmp/combined.json --repo-id upstream-monitor; then
                     for path in $pending; do basename "$path" >> "$ledger"; done
                     echo "ingested; recorded $(echo $pending | wc -w) manifests in the ledger"
@@ -206,6 +220,13 @@ spec:
                     exit 1
                   fi
               env:
+                # Documents too large to embed in an hourly run: the GitHub REST
+                # spec is ~38,000 chunks (~95 min) per version and changes
+                # several times a week. Skipped (and its manifests marked done)
+                # until ingest keeps only the latest spec version and runs specs
+                # daily (team note). Comma-separated document_keys.
+                - name: INGEST_SKIP_DOCUMENTS
+                  value: "github/rest-api-description:descriptions/api.github.com/api.github.com.json"
                 - {name: GCP_PROJECT, value: bridgewatch-511901}
                 - {name: GCP_REGION, value: us-east1}
                 - {name: EMBEDDING_MODEL, value: gemini-embedding-001}

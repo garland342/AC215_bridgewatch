@@ -1,13 +1,19 @@
 """Tests for the read-only subscriptions endpoint (GET /subscriptions)."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from bridgewatch_rag.main import app
-from bridgewatch_rag.subscriptions import REPORTS_PER_REPOSITORY, install_url, read_subscriptions
+from bridgewatch_rag.subscriptions import (
+    REPORTS_PER_REPOSITORY,
+    install_url,
+    read_subscriptions,
+    supported_packages,
+)
 
 ENTRY = {"repository": "someone/app", "integrations": ["openai"], "since": "2026-11-26T00:00:00Z",
          "delivery": "hosted", "notes": "Subscribed by subscribe"}
@@ -28,8 +34,8 @@ def files(tmp_path):
 
 def test_missing_subscriber_list_is_an_empty_state(tmp_path, monkeypatch):
     monkeypatch.setattr("bridgewatch_rag.config.APP_SLUG", "")
-    assert read_subscriptions(tmp_path / "none.json", tmp_path / "none.jsonl") == {
-        "configured": False, "install_url": None, "subscriptions": []}
+    assert read_subscriptions(tmp_path / "none.json", tmp_path / "none.jsonl", tmp_path / "none-sources.json") == {
+        "configured": False, "install_url": None, "supported": [], "subscriptions": []}
 
 
 def test_subscriptions_carry_their_latest_reports_newest_first(files):
@@ -120,3 +126,35 @@ def test_endpoint_includes_the_install_link(files, monkeypatch):
     body = TestClient(app).get("/subscriptions").json()
 
     assert body["install_url"] == "https://github.com/apps/bridgewatch-ac-215/installations/new"
+
+
+# -- supported packages ---------------------------------------------------------------
+
+
+def test_supported_packages_skip_evidence_only_sources_and_are_sorted(tmp_path):
+    sources = tmp_path / "sources.json"
+    sources.write_text(json.dumps({"sources": [
+        {"id": "stripe-openapi", "integration": "stripe", "repository": "stripe/openapi", "notify": False},
+        {"id": "openai-node", "integration": "openai-node", "repository": "openai/openai-node",
+         "packages": [{"ecosystem": "npm", "name": "openai"}]},
+        {"id": "openai-python", "integration": "openai", "repository": "openai/openai-python",
+         "packages": [{"ecosystem": "pypi", "name": "openai"}]},
+        {"id": "anthropic-python", "integration": "anthropic", "repository": "anthropics/anthropic-sdk-python",
+         "packages": [{"ecosystem": "pypi", "name": "anthropic"}]},
+    ]}))
+    assert [(p["ecosystem"], p["name"], p["integration"]) for p in supported_packages(sources)] == [
+        ("npm", "openai", "openai-node"), ("pypi", "anthropic", "anthropic"), ("pypi", "openai", "openai")]
+
+
+def test_a_missing_or_broken_sources_file_hides_the_list(tmp_path):
+    assert supported_packages(tmp_path / "missing.json") == []
+    broken = tmp_path / "sources.json"
+    broken.write_text("{not json")
+    assert supported_packages(broken) == []
+
+
+def test_the_real_monitor_registry_lists_twenty_packages():
+    real = Path(__file__).resolve().parents[2] / "monitor" / "sources.json"
+    packages = supported_packages(real)
+    assert len(packages) == 20
+    assert {"pypi", "npm"} == {p["ecosystem"] for p in packages}

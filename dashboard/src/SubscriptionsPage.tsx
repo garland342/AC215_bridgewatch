@@ -26,8 +26,21 @@ type Subscription = {
   reports: Report[]
 }
 
+// A package whose releases BridgeWatch reports (from the monitor's sources.json).
+type SupportedPackage = {
+  integration: string
+  ecosystem: string
+  name: string
+  // The upstream GitHub repository whose releases are watched.
+  repository: string
+}
+
+const ECOSYSTEM_LABELS: Record<string, string> = { pypi: 'Python (PyPI)', npm: 'JavaScript (npm)' }
+
 type SubscriptionsResponse = {
   configured: boolean
+  // Optional: an older API doesn't send it, and then the section is hidden.
+  supported?: SupportedPackage[]
   // GitHub's install page for the App; null when the service has no App configured.
   install_url: string | null
   subscriptions: Subscription[]
@@ -125,6 +138,43 @@ export default function SubscriptionsPage() {
           <a className="button" href={data.install_url} target="_blank" rel="noreferrer">
             Install GitHub App
           </a>
+        </section>
+      )}
+
+      {data?.supported && data.supported.length > 0 && (
+        <section className="card supported">
+          <h2>Supported packages</h2>
+          <p className="hint">
+            A connected repository is watched for every one of these it lists in its dependency files
+            (requirements*.txt, pyproject.toml, package.json). Each links to the upstream releases
+            BridgeWatch follows.
+          </p>
+          {Object.entries(
+            data.supported.reduce<Record<string, SupportedPackage[]>>((groups, item) => {
+              ;(groups[item.ecosystem] ??= []).push(item)
+              return groups
+            }, {}),
+          ).map(([ecosystem, items]) => (
+            <div key={ecosystem} className="supported-group">
+              <h3>
+                {ECOSYSTEM_LABELS[ecosystem] ?? ecosystem} <span className="hint">· {items.length}</span>
+              </h3>
+              <div>
+                {items.map((item) => (
+                  <a
+                    key={`${item.ecosystem}:${item.name}`}
+                    className="tag"
+                    href={`https://github.com/${item.repository}/releases`}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={`Releases of ${item.repository}`}
+                  >
+                    {item.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
         </section>
       )}
 

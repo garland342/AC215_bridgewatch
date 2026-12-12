@@ -681,3 +681,22 @@ a.button {
   border-radius: 8px;
   padding: 12px 16px;
 }
+
+/* Subscriptions page: the packages BridgeWatch supports, grouped by registry. */
+.supported-group h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+.supported-group > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.supported-group .tag {
+  margin-left: 0;
+  text-decoration: none;
+  line-height: 22px;
+}
+.supported-group .tag:hover {
+  background: var(--accent-bg);
+}

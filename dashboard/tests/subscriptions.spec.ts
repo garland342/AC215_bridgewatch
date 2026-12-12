@@ -91,3 +91,26 @@ test('shows an error and recovers on refresh', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'openai release v3.60.0' })).toBeVisible()
 })
+
+test('lists the supported packages by registry, linking to their upstream releases', async ({ page }) => {
+  const supported = [
+    { integration: 'axios', ecosystem: 'npm', name: 'axios', repository: 'axios/axios' },
+    { integration: 'openai-node', ecosystem: 'npm', name: 'openai', repository: 'openai/openai-node' },
+    { integration: 'openai', ecosystem: 'pypi', name: 'openai', repository: 'openai/openai-python' },
+  ]
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, supported } }))
+  await page.goto('/#/subscriptions')
+
+  const section = page.locator('section.supported')
+  await expect(section.getByRole('heading', { name: 'Supported packages' })).toBeVisible()
+  await expect(section.getByRole('heading', { name: /JavaScript \(npm\)/ })).toContainText('2')
+  await expect(section.getByRole('heading', { name: /Python \(PyPI\)/ })).toContainText('1')
+  await expect(section.getByRole('link', { name: 'axios' })).toHaveAttribute('href', 'https://github.com/axios/axios/releases')
+})
+
+test('hides the supported packages when the API sends none', async ({ page }) => {
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: SUBSCRIPTIONS }))
+  await page.goto('/#/subscriptions')
+  await expect(page.getByRole('heading', { name: 'Connected repositories' })).toBeVisible()
+  await expect(page.locator('section.supported')).toHaveCount(0)
+})

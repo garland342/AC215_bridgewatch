@@ -49,6 +49,9 @@ SUBSCRIPTION_REPORTS_PATH = Path(
 # is registered. A setting rather than a constant, so another App (a teammate's
 # test App, a production one) needs no code change.
 APP_SLUG = os.getenv("BRIDGEWATCH_APP_SLUG", "").strip()
+# The monitor's sources.json, for the "Supported packages" list. In the cluster
+# the webhook publishes its copy next to subscribers.json; missing = hidden.
+SOURCES_PATH = Path(os.getenv("BRIDGEWATCH_SOURCES_PATH", "/data/sources.json"))
 
 # Documentation search (bridgewatch_rag.retrieval). TENANT_ID matches the
 # ingestion scripts.

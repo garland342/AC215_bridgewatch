@@ -79,7 +79,10 @@ spec:
       initContainers:
         - name: app-sync
           image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:28181cf
-          command: ["bridgewatch-monitor", "app-sync"]
+          # Publish this image's sources.json next to subscribers.json (the
+          # webhook is the bucket's only writer of both), so the api can show
+          # which packages BridgeWatch supports; then reconcile installations.
+          command: ["sh", "-c", "cp /app/sources.json /data/monitor/sources.json && exec bridgewatch-monitor app-sync"]
           env:
             - {name: MONITOR_DATA_DIR, value: /data/monitor}
             - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
