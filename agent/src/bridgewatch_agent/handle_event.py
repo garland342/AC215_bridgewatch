@@ -24,7 +24,9 @@ import asyncio
 import dataclasses
 import sys
 from collections import Counter
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from bridgewatch_agent.events import ChangeEnvelope, EnvelopeError, build_task_message, load_envelope
 
@@ -49,7 +51,9 @@ def should_handle(envelope: ChangeEnvelope, *, allow_prerelease: bool = False) -
     return True, ""
 
 
-async def run_agent(task: str, workspace: Path | None = None) -> tuple[str, Counter[str]]:
+async def run_agent(
+    task: str, workspace: Path | None = None, extra_tools: Sequence[Callable[..., Any]] = ()
+) -> tuple[str, Counter[str]]:
     """Run the agent on one task; return its final text and tool-call counts.
 
     Each model call already retries transient errors (see ``create_agent``).
@@ -62,6 +66,7 @@ async def run_agent(task: str, workspace: Path | None = None) -> tuple[str, Coun
         workspace: The repository the agent may inspect. Defaults to
             ``BRIDGEWATCH_WORKSPACE_ROOT``; the hosted worker passes a fresh
             clone instead.
+        extra_tools: Tools added for this run only (see ``create_agent``).
     """
     from bridgewatch_agent.agent import is_transient_model_error
     from bridgewatch_agent.config import load_config
@@ -72,7 +77,7 @@ async def run_agent(task: str, workspace: Path | None = None) -> tuple[str, Coun
     models = [config.model, *config.fallback_models]
     for index, model in enumerate(models):
         try:
-            return await _run_once(task, dataclasses.replace(config, model=model))
+            return await _run_once(task, dataclasses.replace(config, model=model), extra_tools)
         except Exception as error:
             if index == len(models) - 1 or not is_transient_model_error(error):
                 raise
@@ -81,7 +86,7 @@ async def run_agent(task: str, workspace: Path | None = None) -> tuple[str, Coun
     raise AssertionError("unreachable")  # the loop always returns or raises
 
 
-async def _run_once(task: str, config) -> tuple[str, Counter[str]]:
+async def _run_once(task: str, config, extra_tools: Sequence[Callable[..., Any]] = ()) -> tuple[str, Counter[str]]:
     """One agent run with one model."""
     # Imported here so --print-prompt and the tests never load ADK or Gemini.
     from google.adk.runners import Runner
@@ -90,7 +95,7 @@ async def _run_once(task: str, config) -> tuple[str, Counter[str]]:
 
     from bridgewatch_agent.agent import create_agent
 
-    agent = create_agent(config)
+    agent = create_agent(config, extra_tools)
     sessions = InMemorySessionService()
     session = await sessions.create_session(app_name="bridgewatch", user_id="handle-event")
     runner = Runner(agent=agent, app_name="bridgewatch", session_service=sessions)

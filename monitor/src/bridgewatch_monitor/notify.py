@@ -218,7 +218,14 @@ def pending_notifications(
     notifications = []
     waiting = set()
     up_to_date = 0
+    # Evidence-only sources (API specs) are ingested for the agent to search,
+    # but never trigger an analysis themselves.
+    silent = {source.id for source in sources if not source.notify}
     for event in events:
+        # Pre-releases (alphas, betas, release candidates) are not what a
+        # repository should upgrade to, so nobody gets an issue about one.
+        if event.source_id in silent or event.prerelease:
+            continue
         interested = [
             subscriber
             for subscriber in subscribers
@@ -292,6 +299,62 @@ def run_notify(
     return summary
 
 
+class ReplayError(ValueError):
+    """Raised when ``replay`` can't find the event or the repository."""
+
+
+def replay(
+    subscribers: list[Subscriber],
+    store: Store,
+    repository: str,
+    *,
+    event_id: str | None = None,
+    source_id: str | None = None,
+) -> ChangeEvent:
+    """Deliver one already-detected release to one repository again, on demand.
+
+    For demos and testing: a real upstream release can't be scheduled, so
+    this re-sends one that already happened, ignoring the rules that would
+    normally skip it (the repository's ``since`` date, an earlier delivery,
+    a pin that is already current). It writes the same envelope ``notify``
+    would to the outbox, so the hosted worker's next run analyzes it.
+
+    Exactly one of ``event_id`` (a full id or a unique prefix of one) and
+    ``source_id`` (meaning: that source's newest non-pre-release event)
+    picks the event. Its documents must already be ingested, as for any
+    delivery: the envelope cites them.
+
+    Raises:
+        ReplayError: The repository isn't subscribed (hosted), or no single
+            event matches.
+        EnvelopeError: The event's documents haven't been processed yet.
+    """
+    subscriber = next((s for s in subscribers if s.repository == repository), None)
+    if subscriber is None or subscriber.delivery != "hosted":
+        raise ReplayError(f"{repository} is not a hosted subscriber in subscribers.json")
+    if (event_id is None) == (source_id is None):
+        raise ReplayError("give exactly one of an event id or a source id")
+
+    # Only live detections: backfilled history is never analyzed (the worker
+    # refuses it), and a new source's first check records no events at all.
+    events = [event for event in store.load_events() if event.origin == "check"]
+    if event_id is not None:
+        matches = [event for event in events if event.event_id.startswith(event_id)]
+        if len(matches) != 1:
+            raise ReplayError(f"{len(matches)} events match {event_id!r}; give more of the id")
+        event = matches[0]
+    else:
+        releases = [e for e in events if e.source_id == source_id and e.stream == "releases" and not e.prerelease]
+        if not releases:
+            raise ReplayError(f"no live releases recorded yet for source {source_id!r}")
+        event = max(releases, key=lambda e: (e.occurred_at, e.event_id))
+
+    envelope = build_envelope(event.event_id, store)
+    store.write_outbox(repository, envelope)
+    store.append_notified(event.event_id, repository)
+    return event
+
+
 # -- helpers -----------------------------------------------------------------
 
 
@@ -305,9 +368,20 @@ def _already_current(event: ChangeEvent, subscriber: Subscriber) -> bool:
     if event.stream != "releases" or pinned is None:
         return False
     try:
-        return Version(event.ref.removeprefix("v")) <= Version(pinned)
+        return Version(release_version(event.ref)) <= Version(pinned)
     except InvalidVersion:
         return False
+
+
+def release_version(tag: str) -> str:
+    """Return the version part of a release tag: everything from its first digit.
+
+    ``v3.60.0`` -> ``3.60.0``; ``sdk-v1.20.0`` (a monorepo prefix) ->
+    ``1.20.0``; ``3.1.3`` stays as it is. A tag without digits is returned
+    unchanged, and then fails version parsing like any non-version tag.
+    """
+    match = re.search(r"\d", tag)
+    return tag[match.start():] if match else tag
 
 
 def _manifest_processed(event: ChangeEvent, progress: Any) -> bool:

@@ -189,11 +189,14 @@ def check_stream(
         gap = not result.found_until_sha
     else:
         seen = set(state.seen_release_ids)
-        new_items = [release for release in result.items if release.id not in seen]
+        # A monorepo's other packages (e.g. vertex-sdk-v1.2.0 next to
+        # sdk-v1.20.0) are remembered as seen but never become events.
+        unseen = [release for release in result.items if release.id not in seen]
+        new_items = [release for release in unseen if _matches_prefix(stream, release)]
         new_state = replace(new_state, seen_release_ids=tuple(release.id for release in result.items))
         # No release on the page was seen before, so more new releases may
         # be hiding beyond this one page.
-        gap = bool(seen) and bool(new_items) and len(new_items) == len(result.items)
+        gap = bool(seen) and bool(unseen) and len(unseen) == len(result.items)
 
     if new_items:
         new_state = replace(new_state, last_changed_at=max(_occurred_at(item) for item in new_items))
@@ -324,6 +327,11 @@ def _baseline_state(stream: Stream, result: ListResult, checked_at: str) -> Stre
         last_checked_at=checked_at,
         last_changed_at=max((release.published_at for release in items), default=None),
     )
+
+
+def _matches_prefix(stream: Stream, release: Release) -> bool:
+    """True if ``release`` belongs to this stream (see ``Stream.tag_prefix``)."""
+    return stream.tag_prefix is None or release.tag.startswith(stream.tag_prefix)
 
 
 def make_event(

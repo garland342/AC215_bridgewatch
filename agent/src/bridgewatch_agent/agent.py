@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+from typing import Any
+
 from google.adk.agents import Agent
 from google.adk.models.google_llm import Gemini
 from google.genai import types
@@ -28,8 +31,12 @@ APIs and SDKs; cite each passage's source_uri when you rely on it.
 """
 
 
-def create_agent(config: AgentConfig | None = None) -> Agent:
-    """Create the root ADK agent without making a network request."""
+def create_agent(config: AgentConfig | None = None, extra_tools: Sequence[Callable[..., Any]] = ()) -> Agent:
+    """Create the root ADK agent without making a network request.
+
+    ``extra_tools`` are added for one run, e.g. the hosted worker's
+    ``compare_sdk_versions`` bound to the upstream SDK being analyzed.
+    """
 
     config = config or load_config()
     # Documentation search needs no repository, so it is always available;
@@ -37,6 +44,7 @@ def create_agent(config: AgentConfig | None = None) -> Agent:
     tools = list(create_retrieval_tools(config.rag_url))
     if config.workspace_root:
         tools = [*create_repository_tools(config.workspace_root), *tools]
+    tools = [*tools, *extra_tools]
     return Agent(
         name=AGENT_NAME,
         # Each model call retries transient errors with exponential backoff and

@@ -6,6 +6,7 @@ as the envelope tests, so what a subscribed repository receives is always a
 valid version-1 envelope.
 """
 
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -26,9 +27,12 @@ from bridgewatch_monitor.models import (
 )
 from bridgewatch_monitor.notify import (
     EVENT_TYPE,
+    ReplayError,
     SubscriberError,
     load_subscribers,
     pending_notifications,
+    release_version,
+    replay,
     run_notify,
 )
 from bridgewatch_monitor.store import Store
@@ -428,3 +432,94 @@ def test_versions_must_name_subscribed_integrations(tmp_path):
         load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(versions={"stripe": "1.0.0"})))
     with pytest.raises(SubscriberError, match="version strings"):
         load_subscribers(SOURCES, subscribers_file(tmp_path, subscriber(versions={"openai": 3})))
+
+
+# -- evidence-only sources, pre-releases, monorepo tags ------------------------------
+
+
+def test_evidence_only_sources_never_notify(tmp_path, store):
+    """API specs are ingested for the agent, but their commits trigger nothing."""
+    silent = [OPENAI, dataclasses.replace(STRIPE, notify=False)]
+    store.append_events([stripe_commit()])
+    subscribers = load_subscribers(silent, subscribers_file(tmp_path, subscriber(integrations=["stripe"])))
+    assert pending_notifications(silent, subscribers, store) == ([], 0, 0)
+
+
+def test_pre_releases_are_never_notified(tmp_path, store):
+    alpha = dataclasses.replace(openai_release("v3.61.0a1"), prerelease=True)
+    store.append_events([alpha])
+    manifest_done_through(store, alpha)
+    assert pending(tmp_path, store) == ([], 0)
+
+
+@pytest.mark.parametrize(
+    ("tag", "version"),
+    [("v3.60.0", "3.60.0"), ("sdk-v1.20.0", "1.20.0"), ("3.1.3", "3.1.3"), ("latest", "latest")],
+)
+def test_release_version_drops_any_tag_prefix(tag, version):
+    assert release_version(tag) == version
+
+
+def test_a_monorepo_tag_is_compared_by_its_version(tmp_path, store):
+    event = openai_release("sdk-v1.20.0")
+    store.append_events([event])
+    manifest_done_through(store, event)
+    notifications, _ = pending(tmp_path, store, subscriber(versions={"openai": "1.20.0"}))
+    assert notifications == []  # already on 1.20.0
+
+
+# -- replay (demos) -------------------------------------------------------------------------
+
+
+def replay_setup(tmp_path, store):
+    """A delivered, ingested release and a hosted subscriber that joined after it."""
+    event, _ = hosted_store(tmp_path, store)
+    entry = subscriber(delivery="hosted", since="2026-12-01T00:00:00Z")
+    store.subscribers_path.write_text(json.dumps({"subscribers": [entry]}), encoding="utf-8")
+    store.append_notified(event.event_id, REPO)
+    return event, load_subscribers(SOURCES, store.subscribers_path)
+
+
+def test_replay_requeues_a_release_despite_since_and_earlier_delivery(tmp_path, store):
+    event, subscribers = replay_setup(tmp_path, store)
+    assert pending_notifications(SOURCES, subscribers, store)[0] == []  # notify would skip it
+
+    replayed = replay(subscribers, store, REPO, event_id=event.event_id[:10])
+
+    assert replayed == event
+    (path,) = store.outbox_dir.glob("*.json")
+    assert list(VALIDATOR.iter_errors(json.loads(path.read_text(encoding="utf-8"))["envelope"])) == []
+
+
+def test_replay_by_source_picks_the_newest_live_full_release(tmp_path, store):
+    _, subscribers = replay_setup(tmp_path, store)
+    newer = openai_release("v3.61.0", "2026-11-28T00:00:00Z")
+    alpha = dataclasses.replace(openai_release("v3.62.0a1", "2026-11-29T00:00:00Z"), prerelease=True)
+    old_history = openai_release("v3.70.0", "2026-11-30T00:00:00Z", origin="backfill")
+    store.append_events([newer, alpha, old_history])
+    manifest_done_through(store, newer, alpha)
+    assert replay(subscribers, store, REPO, source_id="openai-python") == newer
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"repository": "someone/else", "event_id": "0"}, "not a hosted subscriber"),
+        ({"repository": REPO}, "exactly one"),
+        ({"repository": REPO, "event_id": "zzz"}, "0 events match"),
+        ({"repository": REPO, "source_id": "stripe-openapi"}, "no live releases"),
+    ],
+)
+def test_replay_errors_name_the_problem(tmp_path, store, kwargs, message):
+    _, subscribers = replay_setup(tmp_path, store)
+    with pytest.raises(ReplayError, match=message):
+        replay(subscribers, store, **kwargs)
+
+
+def test_replay_command(tmp_path, store, monkeypatch, capsys):
+    event, _ = replay_setup(tmp_path, store)
+    monkeypatch.setattr("bridgewatch_monitor.cli.load_sources", lambda: SOURCES)
+    args = ["replay", "--repository", REPO, "--source", "openai-python", "--data-dir", str(store.data_dir)]
+    assert main(args) == 0
+    assert f"Queued openai-python v3.60.0 ({event.event_id[:12]})" in capsys.readouterr().out
+    assert main(["replay", "--repository", "x/y", "--event", "0", "--data-dir", str(store.data_dir)]) == 2

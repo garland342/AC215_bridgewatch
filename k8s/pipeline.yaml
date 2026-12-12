@@ -244,6 +244,10 @@ spec:
                 - {name: BRIDGEWATCH_AGENT_MODEL, value: gemini-3.5-flash}
                 # The agent's search_documentation tool -> POST /search.
                 - {name: BRIDGEWATCH_RAG_URL, value: "http://api:8000"}
+                # compare_sdk_versions reads the upstream SDK's code diff (public
+                # repos); the same read-only token check uses, for the higher rate limit.
+                - name: GITHUB_TOKEN
+                  valueFrom: {secretKeyRef: {name: pipeline-github, key: GITHUB_TOKEN}}
                 - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
                 # The PEM text itself (github_app.py accepts either this or
                 # a file path).

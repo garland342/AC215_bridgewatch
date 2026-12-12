@@ -5,7 +5,7 @@
       "integration": "stripe",
       "source_kind": "openapi_spec",
       "repository": "stripe/openapi",
-      "notes": "GitHub releases here (v2581, v2582, ...) are created on almost every push, so they are commit counters, not API versions. Watch specific spec files instead.",
+      "notes": "GitHub releases here (v2581, v2582, ...) are created on almost every push, so they are commit counters, not API versions. Watch specific spec files instead. Evidence only (notify: false): ingested so the agent can cite the spec, but subscribers hear about the SDK releases instead.",
       "streams": [
         {
           "type": "commits",
@@ -26,14 +26,15 @@
           "path": "openapi/spec3.json",
           "notes": "Legacy v1-only spec (per Stripe's README), still updated every release. Its v1 content is also in latest/, so fetch should prefer latest/ for RAG. Useful for scheduling research: history back to 2017, while latest/ starts in Jan 2026. Both files change on the same releases, so they are not independent signals."
         }
-      ]
+      ],
+      "notify": false
     },
     {
       "id": "github-rest-api",
       "integration": "github",
       "source_kind": "openapi_spec",
       "repository": "github/rest-api-description",
-      "notes": "Last GitHub release was in 2022, so commits are the only useful signal. Scoped to api.github.com; the ghes-* Enterprise Server folders are ignored.",
+      "notes": "Last GitHub release was in 2022, so commits are the only useful signal. Scoped to api.github.com; the ghes-* Enterprise Server folders are ignored. Evidence only (notify: false): ingested so the agent can cite the spec, but subscribers hear about the SDK releases instead.",
       "streams": [
         {
           "type": "commits",
@@ -56,14 +57,15 @@
             }
           ]
         }
-      ]
+      ],
+      "notify": false
     },
     {
       "id": "twilio-oai",
       "integration": "twilio",
       "source_kind": "openapi_spec",
       "repository": "twilio/twilio-oai",
-      "notes": "Specs are split into one file per product under spec/json/.",
+      "notes": "Specs are split into one file per product under spec/json/. Evidence only (notify: false): ingested so the agent can cite the spec, but subscribers hear about the SDK releases instead.",
       "streams": [
         {
           "type": "releases",
@@ -86,19 +88,539 @@
             }
           ]
         }
-      ]
+      ],
+      "notify": false
     },
     {
       "id": "openai-python",
       "integration": "openai",
       "source_kind": "sdk_source",
       "repository": "openai/openai-python",
-      "packages": [{"ecosystem": "pypi", "name": "openai"}],
-      "notes":"Python SDK source, not an OpenAPI spec. Commits land several times a day; releases are the meaningful stream.",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "openai"
+        }
+      ],
+      "notes": "Python SDK source, not an OpenAPI spec. Commits land several times a day; releases are the meaningful stream.",
       "streams": [
         {
           "type": "releases",
           "notes": "Several releases a week; CHANGELOG.md is updated with each one.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stripe-python",
+      "integration": "stripe",
+      "source_kind": "sdk_source",
+      "repository": "stripe/stripe-python",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "stripe"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Stripe Python SDK. Alpha/beta tags are pre-releases and are never notified.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "twilio-python",
+      "integration": "twilio",
+      "source_kind": "sdk_source",
+      "repository": "twilio/twilio-python",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "twilio"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Twilio Python SDK, regenerated from twilio-oai.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGES.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pygithub",
+      "integration": "pygithub",
+      "source_kind": "sdk_source",
+      "repository": "PyGithub/PyGithub",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "pygithub"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Most used Python client for the GitHub REST API (community-maintained).",
+          "documents": [
+            {
+              "folder": "doc",
+              "files": [
+                "changes.rst"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anthropic-python",
+      "integration": "anthropic",
+      "source_kind": "sdk_source",
+      "repository": "anthropics/anthropic-sdk-python",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "anthropic"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Anthropic Python SDK; several releases a week.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "google-genai-python",
+      "integration": "google-genai",
+      "source_kind": "sdk_source",
+      "repository": "googleapis/python-genai",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "google-genai"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Google Gen AI (Gemini) Python SDK.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sendgrid-python",
+      "integration": "sendgrid",
+      "source_kind": "sdk_source",
+      "repository": "sendgrid/sendgrid-python",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "sendgrid"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official SendGrid (Twilio) Python SDK; releases are infrequent.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "supabase-python",
+      "integration": "supabase",
+      "source_kind": "sdk_source",
+      "repository": "supabase/supabase-py",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "supabase"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Supabase Python client. v3 alphas are pre-releases and are never notified.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "integration": "requests",
+      "source_kind": "sdk_source",
+      "repository": "psf/requests",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "requests"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "HTTP library used for raw API calls.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "HISTORY.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "httpx",
+      "integration": "httpx",
+      "source_kind": "sdk_source",
+      "repository": "encode/httpx",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "httpx"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "HTTP library used for raw API calls (sync and async).",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flask",
+      "integration": "flask",
+      "source_kind": "sdk_source",
+      "repository": "pallets/flask",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "flask"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Web framework. The changelog is reStructuredText, ingested as plain text.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGES.rst"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fastapi",
+      "integration": "fastapi",
+      "source_kind": "sdk_source",
+      "repository": "fastapi/fastapi",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "fastapi"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Web framework; releases most days. Release notes live in the docs folder.",
+          "documents": [
+            {
+              "folder": "docs/en/docs",
+              "files": [
+                "release-notes.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pydantic",
+      "integration": "pydantic",
+      "source_kind": "sdk_source",
+      "repository": "pydantic/pydantic",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "pydantic"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Data validation library. Also ships 1.10.x backports; a repository pinned to 2.x treats those as already current.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "HISTORY.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "openai-node",
+      "integration": "openai-node",
+      "source_kind": "sdk_source",
+      "repository": "openai/openai-node",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "openai"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official OpenAI JavaScript/TypeScript SDK. Its own integration: its versions are unrelated to the Python SDK's.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stripe-node",
+      "integration": "stripe-node",
+      "source_kind": "sdk_source",
+      "repository": "stripe/stripe-node",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "stripe"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Stripe Node SDK. Alpha/beta tags are pre-releases and are never notified.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "twilio-node",
+      "integration": "twilio-node",
+      "source_kind": "sdk_source",
+      "repository": "twilio/twilio-node",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "twilio"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Twilio Node SDK.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGES.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anthropic-node",
+      "integration": "anthropic-node",
+      "source_kind": "sdk_source",
+      "repository": "anthropics/anthropic-sdk-typescript",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@anthropic-ai/sdk"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Anthropic TypeScript SDK. A monorepo: tags like vertex-sdk-v1.2.0 belong to other packages, so only sdk-v* releases count.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ],
+          "tag_prefix": "sdk-v"
+        }
+      ]
+    },
+    {
+      "id": "google-genai-node",
+      "integration": "google-genai-node",
+      "source_kind": "sdk_source",
+      "repository": "googleapis/js-genai",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@google/genai"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Official Google Gen AI (Gemini) JavaScript SDK.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "CHANGELOG.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "express",
+      "integration": "express",
+      "source_kind": "sdk_source",
+      "repository": "expressjs/express",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "express"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "Web framework. Ships 4.x and 5.x side by side; an older line's release counts as current for a repository on the newer one.",
+          "documents": [
+            {
+              "folder": "",
+              "files": [
+                "History.md"
+              ],
+              "format": "markdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "axios",
+      "integration": "axios",
+      "source_kind": "sdk_source",
+      "repository": "axios/axios",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "axios"
+        }
+      ],
+      "streams": [
+        {
+          "type": "releases",
+          "notes": "HTTP client used for raw API calls. Ships 0.x and 1.x side by side.",
           "documents": [
             {
               "folder": "",

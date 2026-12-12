@@ -49,7 +49,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,6 +60,7 @@ import httpx
 from bridgewatch_agent.events import ChangeEnvelope, build_task_message, load_envelope
 from bridgewatch_agent.github_app import AppConfigError, AppNotInstalled, AppTokenError, GitHubAppTokens
 from bridgewatch_agent.handle_event import run_agent, should_handle
+from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
 
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
@@ -74,7 +75,8 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_CONFIG = 2
 
-Runner = Callable[[str, Path], Awaitable[tuple[str, Counter[str]]]]
+# (task, workspace, extra tools) -> (report, tool-call counts)
+Runner = Callable[[str, Path, Sequence[Callable[..., Any]]], Awaitable[tuple[str, Counter[str]]]]
 # Returns a token for one repository; raises AppNotInstalled or AppTokenError.
 TokenSource = Callable[[str], str]
 
@@ -135,6 +137,23 @@ def clone_repository(
 # -- analysis -----------------------------------------------------------------
 
 
+def upstream_tools(envelope: ChangeEnvelope) -> tuple[Callable[..., Any], ...]:
+    """Tools bound to the change's upstream repository, for this one analysis.
+
+    An SDK release gets ``compare_sdk_versions``: the SDK's code diff between
+    the repository's pinned version and the release, which shows exactly what
+    the changelog only summarizes; and ``check_package_versions``: what PyPI or
+    npm says about both versions (runtime, dependencies, yanked/deprecated). Commits (API specs) have no versions to
+    compare, so they get none. ``GITHUB_TOKEN``, if set, raises GitHub's rate
+    limit for these public reads; it needs no access to anyone's repositories.
+    """
+    event = envelope.event
+    if event.stream != "releases" or event.source_kind != "sdk_source":
+        return ()
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    return (*create_sdk_diff_tools(event.repository, event.ref, token=token), *create_package_registry_tools())
+
+
 def analyze_repository(
     envelope: ChangeEnvelope,
     repository: str,
@@ -161,7 +180,7 @@ def analyze_repository(
         workspace = Path(temporary) / "repository"
         commit = cloner(repository, token, workspace)
         try:
-            report, tool_calls = asyncio.run(runner(task, workspace))
+            report, tool_calls = asyncio.run(runner(task, workspace, upstream_tools(envelope)))
         except Exception as error:  # Vertex AI, network, credentials
             raise WorkerError(f"agent run failed: {type(error).__name__}: {error}") from error
     if not report.strip():

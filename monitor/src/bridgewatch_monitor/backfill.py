@@ -118,6 +118,8 @@ def backfill_stream(
     events = [
         make_event(source, stream, item, detected_at=recorded_at, origin="backfill")
         for item in reversed(history.items)
+        # Same filter as check: a monorepo's other packages are not this stream.
+        if stream.tag_prefix is None or getattr(item, "tag", "").startswith(stream.tag_prefix)
     ]
     new = tuple(event for event in events if event.event_id not in known_event_ids)
     return StreamBackfill(key, len(events), new, history.complete)

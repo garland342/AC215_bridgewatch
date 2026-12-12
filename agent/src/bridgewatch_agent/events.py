@@ -153,6 +153,13 @@ def build_task_message(envelope: ChangeEnvelope) -> str:
         "1. Find the repository's pinned or installed version first: read its dependency files"
         " (requirements*.txt, pyproject.toml, setup.py).",
         *_change_steps(event),
+        *(
+            ["   If compare_sdk_versions is available, use it with the pinned version to see the SDK's"
+             " exact code changes (list the files, then read the diffs of the parts the repository uses).",
+             "   If check_package_versions is available, use it to check install-breaking changes between"
+             " the two versions: minimum Python/Node, new or tightened dependencies, yanked releases."]
+            if event.stream == "releases" and event.source_kind == "sdk_source" else []
+        ),
         "4. You have read-only tools: do not claim to have edited files or run tests.",
         "",
         "Report:",

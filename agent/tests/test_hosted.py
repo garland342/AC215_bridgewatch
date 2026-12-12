@@ -56,7 +56,7 @@ def fake_cloner(seen):
 
 
 def fake_runner(report="**Affected** by 3.37.0 at app/decisions.py:10.", seen=None):
-    async def run(task, workspace):
+    async def run(task, workspace, tools=()):
         if seen is not None:
             seen["task"], seen["files"] = task, sorted(p.name for p in workspace.iterdir())
         return report, Counter({"search_code": 2, "search_documentation": 3})
@@ -114,7 +114,7 @@ def test_the_agent_reads_the_clone_which_is_deleted_afterwards():
 def test_a_failed_agent_run_is_retryable_and_still_deletes_the_clone():
     seen = {}
 
-    async def broken(task, workspace):
+    async def broken(task, workspace, tools=()):
         raise RuntimeError("429 RESOURCE_EXHAUSTED")
 
     with pytest.raises(WorkerError, match="RESOURCE_EXHAUSTED"):

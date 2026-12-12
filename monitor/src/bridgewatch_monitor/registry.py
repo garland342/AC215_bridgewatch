@@ -46,8 +46,8 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # lowercase letters, digits and hyphens, starting with a letter or digit.
 SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
-SOURCE_KEYS = {"id", "integration", "source_kind", "repository", "streams", "notes", "packages"}
-STREAM_KEYS = {"type", "path", "notes", "documents"}
+SOURCE_KEYS = {"id", "integration", "source_kind", "repository", "streams", "notes", "packages", "notify"}
+STREAM_KEYS = {"type", "path", "notes", "documents", "tag_prefix"}
 DOCUMENT_KEYS = {"folder", "files", "format"}
 PACKAGE_KEYS = {"ecosystem", "name"}
 
@@ -133,6 +133,7 @@ def _parse_source(entry: Any, where: str) -> Source:
         streams=streams,
         notes=_optional_string(entry, "notes", where),
         packages=_parse_packages(entry.get("packages"), streams, f"{where}.packages"),
+        notify=_optional_bool(entry, "notify", where, default=True),
     )
 
     # Two identical streams on one source would share a stream key, and so
@@ -171,8 +172,19 @@ def _parse_stream(entry: Any, where: str) -> Stream:
         # Releases belong to the whole repository and cannot be filtered by path.
         raise RegistryError(f"{where}: releases streams must not have a 'path'")
 
+    # A tag prefix filters releases by tag, so it means nothing for commits.
+    tag_prefix = _optional_string(entry, "tag_prefix", where)
+    if tag_prefix is not None and stream_type != "releases":
+        raise RegistryError(f"{where}: 'tag_prefix' is only allowed on releases streams")
+
     documents = _parse_documents(entry.get("documents"), stream_type, path, f"{where}.documents")
-    return Stream(type=stream_type, path=path, notes=_optional_string(entry, "notes", where), documents=documents)
+    return Stream(
+        type=stream_type,
+        path=path,
+        notes=_optional_string(entry, "notes", where),
+        documents=documents,
+        tag_prefix=tag_prefix,
+    )
 
 
 def _parse_documents(raw: Any, stream_type: str, path: str | None, where: str) -> tuple[DocumentRule, ...]:
@@ -273,6 +285,16 @@ def _required_string(entry: dict, key: str, where: str) -> str:
     value = entry.get(key)
     if not isinstance(value, str) or not value.strip():
         raise RegistryError(f"{where}: {key!r} is required and must be a non-empty string")
+    return value
+
+
+def _optional_bool(entry: dict, key: str, where: str, *, default: bool) -> bool:
+    """Return ``entry[key]`` if present (must then be ``true`` or ``false``), else ``default``."""
+    if key not in entry:
+        return default
+    value = entry[key]
+    if not isinstance(value, bool):
+        raise RegistryError(f"{where}: {key!r} must be true or false if given")
     return value
 
 
