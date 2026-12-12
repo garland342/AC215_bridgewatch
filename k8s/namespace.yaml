@@ -1,0 +1,11 @@
+# A Namespace is a folder inside the cluster. Every BridgeWatch object lives
+# in "bridgewatch", apart from GKE's own system namespaces (kube-system, gke-*).
+# Names only have to be unique within a namespace, and a short name like "rag"
+# resolves to the Service of that name in the same namespace.
+#
+# Apply this file first: objects that name a namespace can't be created until
+# it exists.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bridgewatch
