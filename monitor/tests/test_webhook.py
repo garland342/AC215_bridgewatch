@@ -7,6 +7,7 @@ key, so these tests also prove that every repository read uses a token
 minted for that one repository.
 """
 
+import dataclasses
 import hashlib
 import hmac
 import json
@@ -19,7 +20,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from bridgewatch_monitor import cli
+from bridgewatch_monitor import cli, installations
 from bridgewatch_monitor.github_app import GitHubApp
 from bridgewatch_monitor.installations import sync_installations
 from bridgewatch_monitor.models import Package, Source, Stream
@@ -130,7 +131,7 @@ def test_install_subscribes_repositories_that_use_a_monitored_package(world, con
 
     lines = route("installation", install_payload(7, "me/app", "me/site"), context)
 
-    assert lines == ["me/app: subscribed to openai (pinned openai 3.36.0)",
+    assert lines == ["me/app: subscribed to openai (versions openai 3.36.0)",
                      "me/site: no monitored package (1 packages in 1 dependency files); not subscribed"]
     entry = entries(context)["me/app"]
     assert entry["installation_id"] == 7 and entry["delivery"] == "hosted"
@@ -201,7 +202,7 @@ def test_push_that_upgrades_the_pin_updates_the_subscription(world, context):
     world.files["me/app"]["requirements.txt"] = "openai==3.70.0\n"
     lines = route("push", push_payload("me/app", modified=["requirements.txt"]), context)
 
-    assert lines == ["me/app: push changed requirements.txt", "me/app: subscribed to openai (pinned openai 3.70.0)"]
+    assert lines == ["me/app: push changed requirements.txt", "me/app: subscribed to openai (versions openai 3.70.0)"]
     assert entries(context)["me/app"]["versions"] == {"openai": "3.70.0"}
     assert entries(context)["me/app"]["since"] == since  # no replay of older releases
 
@@ -464,3 +465,50 @@ def test_app_sync_command(world, context, monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert "me/app: subscribed to openai" in out and "1 repository change, 0 errors" in out
+
+
+
+AXIOS = Source(
+    id="axios", integration="axios", source_kind="sdk_source", repository="axios/axios",
+    streams=(Stream("releases", tag_prefix="v"),), packages=(Package("npm", "axios"),),
+)
+
+
+# -- onboarding on connect ----------------------------------------------------------
+
+
+@pytest.fixture
+def latest(monkeypatch):
+    newest = {"openai": "3.68.0", "axios": "1.9.0"}
+    monkeypatch.setattr(installations, "latest_version", lambda ecosystem, name: newest.get(name))
+    return newest
+
+
+def onboarding_file(context, repository):
+    return context.subscribers.parent / "outbox" / f"onboarding.{repository.replace('/', '__')}.json"
+
+
+def test_a_new_repository_gets_one_onboarding_message_for_packages_it_is_behind_on(world, context, latest):
+    context = dataclasses.replace(context, sources=[OPENAI, AXIOS])
+    world.add(7, "acme/app", {"requirements.txt": "openai==3.58.0\n",
+                              "web/package.json": json.dumps({"dependencies": {"axios": "^1.0.0"}})})
+    route("installation", install_payload(7, "acme/app"), context)
+
+    message = json.loads(onboarding_file(context, "acme/app").read_text())
+    assert message["repository"] == "acme/app"
+    # axios has no exact version: it is assumed to be the latest, so not behind.
+    assert message["onboarding"]["packages"] == [{
+        "integration": "openai", "ecosystem": "pypi", "package": "openai", "version": "3.58.0",
+        "latest": "3.68.0", "upstream": "openai/openai-python", "tag_prefix": None,
+    }]
+
+
+def test_no_onboarding_for_an_up_to_date_or_already_subscribed_repository(world, context, latest):
+    context = dataclasses.replace(context, sources=[OPENAI, AXIOS])
+    world.add(7, "acme/app", {"requirements.txt": "openai==3.68.0\n"})
+    route("installation", install_payload(7, "acme/app"), context)
+    assert not onboarding_file(context, "acme/app").exists()  # nothing to catch up on
+
+    world.files["acme/app"]["requirements.txt"] = "openai==3.50.0\n"
+    route("installation", install_payload(7, "acme/app", action="new_permissions_accepted"), context)
+    assert not onboarding_file(context, "acme/app").exists()  # only on the first subscription

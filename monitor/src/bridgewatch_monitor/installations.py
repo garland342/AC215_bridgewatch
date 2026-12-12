@@ -29,10 +29,15 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from packaging.version import InvalidVersion, Version
+
 from bridgewatch_monitor.github import GitHubError
 from bridgewatch_monitor.github_app import GitHubApp
 from bridgewatch_monitor.models import Source
+from bridgewatch_monitor.registries import LatestLookup, latest_version
+from bridgewatch_monitor.store import Store
 from bridgewatch_monitor.subscribe import (
+    Discovery,
     discover,
     subscribe,
     subscribed_repositories,
@@ -45,7 +50,49 @@ logger = logging.getLogger(__name__)
 SUBSCRIBED_BY = "the BridgeWatch GitHub App"
 
 
-def sync_repository(app: GitHubApp, installation_id: int, repository: str, sources: list[Source], path: Path) -> str:
+def onboarding_packages(
+    entry: dict, discovery: Discovery, sources: list[Source], latest: LatestLookup
+) -> list[dict]:
+    """The watched packages a repository is behind on: its version, the latest, where the code lives.
+
+    Assumed versions are the latest by definition, and a package whose version
+    is unknown or whose latest release can't be read is left out.
+    """
+    by_integration = {source.integration: source for source in sources if source.notify}
+    behind = []
+    for integration, version in sorted(entry.get("versions", {}).items()):
+        source = by_integration.get(integration)
+        found = discovery.integrations.get(integration)
+        if source is None or not found or integration in entry.get("assumed", []):
+            continue
+        newest = latest(found[0].ecosystem, found[0].name)
+        try:
+            if not newest or Version(newest) <= Version(version):
+                continue
+        except InvalidVersion:
+            continue
+        stream = next((s for s in source.streams if s.type == "releases"), None)
+        behind.append({
+            "integration": integration,
+            "ecosystem": found[0].ecosystem,
+            "package": found[0].name,
+            "version": version,
+            "latest": newest,
+            "upstream": source.repository,
+            "tag_prefix": stream.tag_prefix if stream else None,
+        })
+    return behind
+
+
+def sync_repository(
+    app: GitHubApp,
+    installation_id: int,
+    repository: str,
+    sources: list[Source],
+    path: Path,
+    *,
+    latest: LatestLookup | None = None,
+) -> str:
     """Read one covered repository's dependencies and subscribe, update or drop it; describe what happened.
 
     Used for a new installation, repositories added to one, a push that
@@ -54,11 +101,19 @@ def sync_repository(app: GitHubApp, installation_id: int, repository: str, sourc
     declares *now*: subscribing twice is an update, and a repository that
     stopped using every monitored package is removed.
 
+    A repository subscribed for the first time also gets an *onboarding*
+    analysis queued in the outbox: one agent run over every watched package
+    it is behind on, so it hears about what already changed instead of only
+    about releases after today.
+
     Raises:
         GitHubError: The token couldn't be minted or a file couldn't be read.
     """
+    # Looked up at call time (not as a default argument) so tests can replace it.
+    latest = latest or latest_version
     with app.client_for(installation_id, repository) as github:
-        discovery = discover(repository, sources, github)
+        discovery = discover(repository, sources, github, latest=latest)
+    was_subscribed = repository in subscribed_repositories(path)
     if not discovery.integrations:
         removed = unsubscribe(repository, sources, path=path)
         found = f"{len(discovery.dependencies)} packages in {len(discovery.files)} dependency files"
@@ -68,8 +123,17 @@ def sync_repository(app: GitHubApp, installation_id: int, repository: str, sourc
     entry = subscribe(
         discovery, sources, delivery="hosted", path=path, installation_id=installation_id, subscribed_by=SUBSCRIBED_BY
     )
-    pins = ", ".join(f"{name} {version}" for name, version in entry.get("versions", {}).items())
-    return f"{repository}: subscribed to {', '.join(entry['integrations'])}" + (f" (pinned {pins})" if pins else "")
+    assumed = set(entry.get("assumed", []))
+    pins = ", ".join(
+        f"{name} {'~' if name in assumed else ''}{version}" for name, version in entry.get("versions", {}).items()
+    )
+    summary = f"{repository}: subscribed to {', '.join(entry['integrations'])}" + (f" (versions {pins})" if pins else "")
+    if not was_subscribed:
+        behind = onboarding_packages(entry, discovery, sources, latest)
+        if behind:
+            Store(path.parent).write_onboarding(repository, {"packages": behind})
+            summary += f"; onboarding analysis queued for {len(behind)} package(s) behind their latest release"
+    return summary
 
 
 def remove_repositories(repositories: list[str], sources: list[Source], path: Path) -> list[str]:

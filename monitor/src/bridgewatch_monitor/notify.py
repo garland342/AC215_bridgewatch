@@ -74,7 +74,7 @@ EXAMPLE_SUBSCRIBERS_PATH = Path(__file__).resolve().parents[2] / "subscribers.ex
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
-SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "versions", "notes", "installation_id"}
+SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "versions", "assumed", "notes", "installation_id"}
 DELIVERIES = ("dispatch", "hosted")
 
 
@@ -441,6 +441,12 @@ def _parse_subscriber(entry: Any, where: str, known_integrations: set[str]) -> S
     unknown_versions = sorted(set(versions) - set(integrations))
     if unknown_versions:
         raise SubscriberError(f'{where}: "versions" names integrations not subscribed to: {", ".join(unknown_versions)}')
+
+    # Integrations whose version in "versions" is assumed (latest when the
+    # repository connected), not read from a pin or lock file. Shown as such.
+    assumed = entry.get("assumed", [])
+    if not isinstance(assumed, list) or not all(isinstance(name, str) and name in versions for name in assumed):
+        raise SubscriberError(f'{where}: "assumed" must list integrations that have a version in "versions"')
 
     installation_id = entry.get("installation_id")
     # bool is a subclass of int in Python, so `true` would otherwise pass as 1.

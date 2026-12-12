@@ -44,10 +44,9 @@ metadata:
   labels:
     app.kubernetes.io/name: pipeline
 spec:
-  # PAUSED: no new runs start while this is true (a running one isn't
-  # stopped). Paused on 2026-12-12 until more sources are added to
-  # monitor/sources.json. Resume: set to false and `kubectl apply`.
-  suspend: true
+  # true pauses the schedule (a running Job isn't stopped). Was paused on
+  # 2026-12-12 while the sources were expanded; resumed the same day.
+  suspend: false
   # Minute 0 of every hour, in UTC (the monitor's timestamps are UTC too).
   schedule: "0 * * * *"
   timeZone: Etc/UTC
@@ -162,7 +161,7 @@ spec:
             #    agent would analyze without the newest changes. Work orders
             #    stay in the outbox; the next run retries.
             - name: ingest
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:8d1c535
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:4766c5c
               workingDir: /app
               command:
                 - sh

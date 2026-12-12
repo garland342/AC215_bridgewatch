@@ -14,11 +14,13 @@ from bridgewatch_monitor.cli import main
 from bridgewatch_monitor.github import GitHubClient
 from bridgewatch_monitor.models import Package, Source, Stream
 from bridgewatch_monitor.notify import load_subscribers
+from bridgewatch_monitor.registries import latest_version
 from bridgewatch_monitor.subscribe import (
     SubscribeError,
     discover,
     is_dependency_file,
     parse_dependency_file,
+    parse_lock_file,
     subscribe,
 )
 
@@ -188,3 +190,95 @@ def test_subscribe_records_the_lowest_exact_pin_and_omits_unpinned(tmp_path):
     entry = subscribe(discover(REPO, SOURCES, fake_github(files)), SOURCES, delivery="hosted",
                       path=tmp_path / "b.json")
     assert "versions" not in entry
+
+
+
+AXIOS = Source(
+    id="axios", integration="axios", source_kind="sdk_source", repository="axios/axios",
+    streams=(Stream("releases", tag_prefix="v"),), packages=(Package("npm", "axios"),),
+)
+VERSION_SOURCES = [OPENAI, AXIOS]
+
+
+# -- lock files -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path, text, expected", [
+    ("uv.lock", '[[package]]\nname = "openai"\nversion = "3.40.0"\n\n[[package]]\nname = "httpx"\nversion = "0.28.1"\n',
+     {("pypi", "openai"): "3.40.0", ("pypi", "httpx"): "0.28.1"}),
+    ("poetry.lock", '[[package]]\nname = "OpenAI"\nversion = "3.41.0"\n', {("pypi", "openai"): "3.41.0"}),
+    ("Pipfile.lock", json.dumps({"default": {"openai": {"version": "==3.42.0"}}, "develop": {}}),
+     {("pypi", "openai"): "3.42.0"}),
+    ("web/package-lock.json",
+     json.dumps({"packages": {"": {}, "node_modules/axios": {"version": "1.7.2"},
+                              "node_modules/x/node_modules/axios": {"version": "1.6.0"}}}),
+     {("npm", "axios"): "1.6.0"}),  # nested copies: the oldest wins
+    ("package-lock.json", json.dumps({"dependencies": {"axios": {"version": "1.5.0"}}}), {("npm", "axios"): "1.5.0"}),
+    ("yarn.lock", '# yarn\n"axios@^1.6.0", axios@^1.7.0:\n  version "1.7.2"\n  resolved "x"\n',
+     {("npm", "axios"): "1.7.2"}),
+    ("yarn.lock", '"@scope/pkg@npm:^2.0.0":\n  version: 2.1.0\n', {("npm", "@scope/pkg"): "2.1.0"}),
+    ("pnpm-lock.yaml", "packages:\n  /axios@1.7.2:\n    resolution: {}\n  '@scope/pkg@3.0.0(peer@1.0.0)':\n",
+     {("npm", "axios"): "1.7.2", ("npm", "@scope/pkg"): "3.0.0"}),
+    ("uv.lock", "not = [valid toml", {}),
+    ("package-lock.json", "{broken", {}),
+])
+def test_parse_lock_file(path, text, expected):
+    assert parse_lock_file(path, text) == expected
+
+
+def test_a_lock_file_supplies_the_version_of_an_unpinned_package(tmp_path):
+    files = {"requirements.txt": "openai>=3\nhttpx\n",
+             "uv.lock": '[[package]]\nname = "openai"\nversion = "3.40.0"\n[[package]]\nname = "httpx"\nversion = "0.28.1"\n'}
+    discovery = discover(REPO, VERSION_SOURCES, fake_github(files))
+    entry = subscribe(discovery, VERSION_SOURCES, delivery="hosted", path=tmp_path / "s.json")
+    assert entry["versions"] == {"openai": "3.40.0"}  # httpx is in the lock file but not watched
+    assert "assumed" not in entry
+
+
+# -- assumed versions ----------------------------------------------------------------
+
+
+def test_unknown_versions_are_assumed_latest_and_kept_on_later_discoveries(tmp_path):
+    files = {"requirements.txt": "openai\n"}
+    path = tmp_path / "s.json"
+    entry = subscribe(discover(REPO, VERSION_SOURCES, fake_github(files), latest=lambda e, n: "3.60.0"),
+                      VERSION_SOURCES, delivery="hosted", path=path)
+    assert entry["versions"] == {"openai": "3.60.0"} and entry["assumed"] == ["openai"]
+
+    # A later push re-runs discovery after a new release: the assumption stays
+    # "latest when it connected", so 3.61.0 still counts as an upgrade.
+    entry = subscribe(discover(REPO, VERSION_SOURCES, fake_github(files), latest=lambda e, n: "3.61.0"),
+                      VERSION_SOURCES, delivery="hosted", path=path)
+    assert entry["versions"] == {"openai": "3.60.0"} and entry["assumed"] == ["openai"]
+
+    # Pinning it later replaces the assumption.
+    files["requirements.txt"] = "openai==3.55.0\n"
+    entry = subscribe(discover(REPO, VERSION_SOURCES, fake_github(files), latest=lambda e, n: "3.61.0"),
+                      VERSION_SOURCES, delivery="hosted", path=path)
+    assert entry["versions"] == {"openai": "3.55.0"} and "assumed" not in entry
+    assert load_subscribers(VERSION_SOURCES, path)  # still a valid file
+
+
+def test_a_failed_lookup_leaves_the_version_unknown(tmp_path):
+    discovery = discover(REPO, VERSION_SOURCES, fake_github({"requirements.txt": "openai\n"}), latest=lambda e, n: None)
+    entry = subscribe(discovery, VERSION_SOURCES, delivery="hosted", path=tmp_path / "s.json")
+    assert "versions" not in entry and "assumed" not in entry
+
+
+def test_latest_version_reads_pypi_and_npm_and_skips_prereleases():
+    answers = {
+        "/pypi/openai/json": {"info": {"version": "3.68.0"}},
+        "/pypi/beta/json": {"info": {"version": "2.0.0b1"}},
+        "/@scope%2Fpkg/latest": {"version": "1.2.3"},
+    }
+
+    def handler(request):
+        body = answers.get(request.url.raw_path.decode())
+        return httpx.Response(200, json=body) if body else httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert latest_version("pypi", "openai", client=client) == "3.68.0"
+    assert latest_version("pypi", "beta", client=client) is None
+    assert latest_version("npm", "@scope/pkg", client=client) == "1.2.3"
+    assert latest_version("pypi", "missing", client=client) is None
+    assert latest_version("cargo", "serde", client=client) is None
