@@ -1,0 +1,219 @@
+# The hourly pipeline: the cluster's replacement for the laptop's launchd job
+# (monitor/scripts/run-pipeline.sh), with the hosted worker added at the end.
+#
+# Every hour one pod runs these steps, one after another:
+#   monitor  check -> manifest -> notify   (what changed upstream; who to tell)
+#   ingest   new manifests into Cloud SQL  (so /search knows the new docs)
+#   worker   analyze queued work orders, open the bot's GitHub issues
+#
+# All steps share the state bucket (gs://bridgewatch-511901-state), mounted at
+# /data/monitor, the folder the monitor's code calls MONITOR_DATA_DIR. This
+# job is the ONLY writer of the monitor state, manifests, outbox and
+# reports.jsonl; it only reads subscribers.json (the webhook writes that).
+#
+# Needs, created outside this file:
+#   - infra/__main__.py sections 7-8 (identity, bucket, Vertex, Cloud SQL)
+#   - Secrets: pipeline-github (GITHUB_TOKEN), pipeline-github-app
+#     (BRIDGEWATCH_APP_PRIVATE_KEY), api-db (PGPASSWORD, shared with the api)
+#   - Cloud SQL running, the "api" Service (the agent searches through it)
+#
+# Run it now instead of waiting for the hour:
+#   kubectl -n bridgewatch create job --from=cronjob/pipeline pipeline-manual-1
+
+# ---------------------------------------------------------------------------
+# 1. The job's identity (Workload Identity -> bridgewatch-k8s-pipeline)
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pipeline
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: pipeline
+  annotations:
+    iam.gke.io/gcp-service-account: bridgewatch-k8s-pipeline@bridgewatch-511901.iam.gserviceaccount.com
+---
+# ---------------------------------------------------------------------------
+# 2. The CronJob
+# ---------------------------------------------------------------------------
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pipeline
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: pipeline
+spec:
+  # Minute 0 of every hour, in UTC (the monitor's timestamps are UTC too).
+  schedule: "0 * * * *"
+  timeZone: Etc/UTC
+  # If the previous run is still going, skip this one: two pipelines at once
+  # would be two writers on the same files.
+  concurrencyPolicy: Forbid
+  # If the cluster couldn't start a run on time (e.g. while being upgraded),
+  # still start it up to 10 minutes late; after that, wait for the next hour.
+  startingDeadlineSeconds: 600
+  # Keep the last few finished Jobs (and their pods' logs) for inspection.
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Don't retry a failed run within the hour: every step is safe to
+      # repeat, and the next hour's run picks up whatever was left.
+      backoffLimit: 0
+      # Stop a run that hangs, before the next one is due.
+      activeDeadlineSeconds: 3300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: pipeline
+          annotations:
+            # Asks GKE to inject its Cloud Storage FUSE sidecar, which mounts
+            # the bucket for the volume "state" below.
+            gke-gcsfuse/volumes: "true"
+        spec:
+          serviceAccountName: pipeline
+          enableServiceLinks: false
+          # A Job's pod must finish; "Never" = don't restart failed
+          # containers in place (the Job records the failure instead).
+          restartPolicy: Never
+
+          volumes:
+            # The state bucket as a folder, through the GCS FUSE CSI driver.
+            #   implicit-dirs: treat "outbox/x.json" as a file in a folder
+            #                  "outbox", although buckets have no real folders
+            #   uid/gid 1000:  show the files as owned by the images' non-root
+            #                  "app" user, so our programs may write them
+            - name: state
+              csi:
+                driver: gcsfuse.csi.storage.gke.io
+                volumeAttributes:
+                  bucketName: bridgewatch-511901-state
+                  mountOptions: "implicit-dirs,uid=1000,gid=1000"
+
+          initContainers:
+            # 0. Cloud SQL Auth Proxy, a native sidecar (as in api.yaml):
+            #    listed first so it is up before ingest needs it, and stopped
+            #    automatically when the worker (the main container) exits.
+            - name: cloud-sql-proxy
+              restartPolicy: Always
+              image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.2
+              args:
+                - "--port=5432"
+                - "--health-check"
+                - "--http-address=0.0.0.0"
+                - "--http-port=9090"
+                - "--structured-logs"
+                - "bridgewatch-511901:us-east1:bridgewatch-pg"
+              startupProbe:
+                httpGet: {path: /startup, port: 9090}
+                periodSeconds: 2
+                failureThreshold: 30
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+
+            # 1. The monitor: check, manifest, notify. Like run-pipeline.sh, a
+            #    failing check (e.g. one rate-limited stream) doesn't stop the
+            #    rest: the streams that did succeed still get manifested and
+            #    notified, and the failed ones are retried next hour. A
+            #    failing manifest or notify fails the run.
+            - name: monitor
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:8d1c535
+              # `command` replaces the image's ENTRYPOINT (docker-entrypoint.sh).
+              command:
+                - sh
+                - -c
+                - |
+                  bridgewatch-monitor check \
+                    || echo "check: some streams failed (exit $?); continuing, they are retried next hour"
+                  bridgewatch-monitor manifest && bridgewatch-monitor notify
+              env:
+                - {name: MONITOR_DATA_DIR, value: /data/monitor}
+                - name: GITHUB_TOKEN
+                  valueFrom:
+                    secretKeyRef: {name: pipeline-github, key: GITHUB_TOKEN}
+              volumeMounts:
+                - {name: state, mountPath: /data/monitor}
+              resources:
+                requests: {cpu: 250m, memory: 256Mi}
+
+            # 2. Ingest: every manifest not yet in the ledger, oldest first,
+            #    with the backend's image (it contains rag/scripts/ingest.py).
+            #    Same rules as run-pipeline.sh: stop at the first failure so
+            #    manifests are retried in order next hour; a failed ingest
+            #    doesn't stop the worker (notifications don't depend on it).
+            - name: ingest
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:8d1c535
+              workingDir: /app
+              command:
+                - sh
+                - -c
+                - |
+                  ledger=/data/monitor/ingested_manifests.txt
+                  touch "$ledger"
+                  for path in /data/monitor/manifests/*.json; do
+                    [ -e "$path" ] || continue
+                    name=$(basename "$path")
+                    grep -qxF "$name" "$ledger" && continue
+                    echo "ingesting $name into upstream-monitor"
+                    if python scripts/ingest.py --manifest "$path" --repo-id upstream-monitor; then
+                      echo "$name" >> "$ledger"
+                      echo "ingested $name"
+                    else
+                      echo "ingest of $name failed (exit $?); it stays pending for the next run"
+                      break
+                    fi
+                  done
+                  exit 0
+              env:
+                - {name: GCP_PROJECT, value: bridgewatch-511901}
+                - {name: GCP_REGION, value: us-east1}
+                - {name: EMBEDDING_MODEL, value: gemini-embedding-001}
+                - {name: DOCS_BUCKET, value: bridgewatch-511901-bridgewatch-docs}
+                - {name: TENANT_ID, value: local-demo}
+                - {name: PGHOST, value: 127.0.0.1}
+                - {name: PGPORT, value: "5432"}
+                - {name: PGDATABASE, value: bridgewatch}
+                - {name: PGUSER, value: postgres}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef: {name: api-db, key: PGPASSWORD}
+              volumeMounts:
+                - {name: state, mountPath: /data/monitor}
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}
+
+          containers:
+            # 3. The hosted worker: for each queued work order (outbox/*.json)
+            #    clone the repository as the GitHub App, run the agent, open
+            #    the bot's issue, move the order to done/ or failed/ and
+            #    append to reports.jsonl. --limit caps the agent runs (Gemini
+            #    calls) per hour; anything left waits for the next run.
+            - name: worker
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:8d1c535
+              # Bypasses the image's entrypoint, which insists on a key file.
+              command: ["bridgewatch-agent-analyze", "--outbox", "/data/monitor/outbox", "--limit", "3"]
+              env:
+                # The image presets this to a key-file path that doesn't
+                # exist here. Empty counts as unset for google-auth, so ADC
+                # falls through to the metadata server (Workload Identity).
+                - {name: GOOGLE_APPLICATION_CREDENTIALS, value: ""}
+                - {name: GOOGLE_GENAI_USE_VERTEXAI, value: "True"}
+                - {name: GOOGLE_CLOUD_PROJECT, value: bridgewatch-511901}
+                - {name: GOOGLE_CLOUD_LOCATION, value: us}
+                - {name: BRIDGEWATCH_AGENT_MODEL, value: gemini-3.5-flash}
+                # The agent's search_documentation tool -> POST /search.
+                - {name: BRIDGEWATCH_RAG_URL, value: "http://api:8000"}
+                - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
+                # The PEM text itself (github_app.py accepts either this or
+                # a file path).
+                - name: BRIDGEWATCH_APP_PRIVATE_KEY
+                  valueFrom:
+                    secretKeyRef: {name: pipeline-github-app, key: BRIDGEWATCH_APP_PRIVATE_KEY}
+              volumeMounts:
+                - {name: state, mountPath: /data/monitor}
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}

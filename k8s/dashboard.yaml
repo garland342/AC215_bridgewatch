@@ -4,7 +4,7 @@
 #   Deployment "dashboard"  keeps one pod running from our image
 #   Service "dashboard"     a stable address for it, plus a public IP
 #
-# Apply after namespace.yaml and rag.yaml (nginx needs the "rag" name to exist).
+# Apply after namespace.yaml and api.yaml (nginx needs the "api" name to exist).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -28,23 +28,31 @@ spec:
       labels:
         app.kubernetes.io/name: dashboard
     spec:
+      # By default Kubernetes injects every Service in the namespace into
+      # every pod as environment variables (API_SERVICE_HOST, API_PORT=
+      # tcp://..., DASHBOARD_PORT=...), a leftover from before cluster DNS.
+      # We reach Services by name (http://api:8000), and generic names like
+      # API_PORT could collide with a program's own settings, so turn them off.
+      enableServiceLinks: false
       containers:
         - name: nginx
-          # Our image in the registry Pulumi created, pinned to a commit.
-          # The nodes pull it as bridgewatch-gke-nodes (allowed by the
-          # gke-nodes-pull-images binding in infra/__main__.py).
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/images/dashboard:ae74ca0
+          # Our image in the project's "bridgewatch" registry (adopted by
+          # Pulumi), pinned to a commit. The nodes pull it as
+          # bridgewatch-gke-nodes (allowed by the gke-nodes-pull-bridgewatch
+          # permission in infra/__main__.py).
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/dashboard:ae74ca0
           ports:
             - name: http
               containerPort: 80
           # Read by the nginx image's startup script, which writes them into
           # nginx.conf (${RAG_API_URL}, ${AGENT_API_URL}) before nginx starts.
           env:
-            # The Service in rag.yaml. "rag" is short for
-            # rag.bridgewatch.svc.cluster.local: within a namespace, the short
-            # name is enough.
+            # The backend API's Service in api.yaml. "api" is short for
+            # api.bridgewatch.svc.cluster.local: within a namespace, the short
+            # name is enough. (The variable keeps its Compose-era name,
+            # RAG_API_URL, which nginx.conf and the Dockerfile use.)
             - name: RAG_API_URL
-              value: http://rag:8000
+              value: http://api:8000
             # Not deployed yet (step 2). nginx.conf resolves this per request
             # through Docker's DNS address, which doesn't exist here, so
             # /agent/ requests fail until step 2 changes that.

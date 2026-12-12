@@ -6,12 +6,20 @@ it created before) and asks the Google Cloud provider to create, update or
 delete the difference. Running `pulumi up` twice in a row therefore changes
 nothing the second time.
 
-Step 1 of the Kubernetes move declares four things:
+It declares:
 
 1. The Kubernetes Engine API, switched on (it is off in a new project).
 2. An identity for the cluster's machines, with only the roles they need.
-3. A registry for our container images, which the machines may pull from.
+3. The registry for our container images (adopted), which the machines may pull from.
 4. The GKE Autopilot cluster itself.
+5. An identity for the backend API's pods (Workload Identity): Vertex AI and
+   Cloud SQL access, for those pods only.
+6. A billing budget that emails an alert as spending grows.
+7. The state bucket: BridgeWatch's shared files (subscriptions, outbox,
+   reports, monitor state), mounted into pods as a folder, plus the
+   identities of the two workloads that write it.
+8. The hourly pipeline's other permissions: Vertex AI, Cloud SQL and the
+   docs bucket.
 
 What runs *inside* the cluster (Deployments, Services, CronJobs) is not here:
 it is plain Kubernetes YAML in ../k8s, applied with kubectl.
@@ -27,6 +35,15 @@ import pulumi_gcp as gcp
 gcp_config = pulumi.Config("gcp")
 PROJECT = gcp_config.require("project")
 REGION = gcp_config.require("region")
+
+# Our own settings live under the project's namespace ("bridgewatch-infra:"),
+# set with e.g. `pulumi config set billingAccount 0123AB-...`.
+config = pulumi.Config()
+BILLING_ACCOUNT = config.require("billingAccount")
+
+# Where the cluster's workloads live (k8s/namespace.yaml). Workload Identity
+# names a pod's identity as "<namespace>/<Kubernetes service account>".
+K8S_NAMESPACE = "bridgewatch"
 
 # ---------------------------------------------------------------------------
 # 1. The Kubernetes Engine API
@@ -79,25 +96,40 @@ gcp.projects.IAMMember(
 # ---------------------------------------------------------------------------
 # 3. The image registry
 # ---------------------------------------------------------------------------
-# Kubernetes runs containers from images it pulls from a registry. Ours is an
-# Artifact Registry repository in the cluster's region (pulls stay in-region:
-# faster, and no cross-region network charges). Images are addressed as
-# <region>-docker.pkg.dev/<project>/images/<name>:<tag>.
+# Kubernetes runs containers from images it pulls from a registry. Ours is the
+# project's Artifact Registry repository "bridgewatch", in the cluster's region
+# (pulls stay in-region: faster, and no cross-region network charges). Images
+# are addressed as <region>-docker.pkg.dev/<project>/bridgewatch/<name>:<tag>.
 #
-# A new repository on purpose: the older hand-made "bridgewatch" repository
-# (Milestone 3 images) stays untouched.
+# It was created by hand for Milestone 3, and Pulumi *adopted* it with a
+# one-time import (`pulumi.ResourceOptions(import_=<its Google ID>)`): Pulumi
+# recorded the existing repository in its state instead of creating one,
+# which only works when the settings below describe it exactly as it is
+# (format DOCKER, no description). Its M3 images still serve the M3 Cloud Run
+# service and are cited in docs/evidence/milestone3; our GKE images live next
+# to them.
+#
+# protect=True: Pulumi refuses to delete this resource, even if it is removed
+# from this file or the stack is destroyed, so the M3 images can't be lost by
+# accident. Deleting it would take a deliberate `pulumi state unprotect` first.
 registry = gcp.artifactregistry.Repository(
-    "images",
-    repository_id="images",
+    "bridgewatch-registry",
+    repository_id="bridgewatch",
     location=REGION,
     format="DOCKER",
-    description="Container images deployed to the BridgeWatch GKE cluster. Managed by Pulumi (infra/).",
+    opts=pulumi.ResourceOptions(protect=True),
 )
 
-# The nodes may pull (read) images from this repository only; not push, and
+# The nodes may pull (read) images from this repository only: not push, and
 # not read any other repository in the project.
+#
+# RepositoryIamMember is *additive*: it adds this one member to the role and
+# leaves the repository's other members alone (the M3 pipeline's service
+# account and Vertex AI's service agent also read from it). The authoritative
+# alternatives, RepositoryIamBinding (owns every member of one role) and
+# RepositoryIamPolicy (owns the whole policy), would remove those.
 gcp.artifactregistry.RepositoryIamMember(
-    "gke-nodes-pull-images",
+    "gke-nodes-pull-bridgewatch",
     project=PROJECT,
     location=registry.location,
     repository=registry.name,
@@ -145,11 +177,181 @@ cluster = gcp.container.Cluster(
 )
 
 # ---------------------------------------------------------------------------
+# 5. The backend API's identity (Workload Identity)
+# ---------------------------------------------------------------------------
+# The backend API (Compose's "rag", the Kubernetes Service "api") calls Vertex
+# AI to embed search queries and connects to Cloud SQL through the Cloud SQL
+# Auth Proxy. Those permissions belong to *its pods only*, not to the nodes
+# (section 2), or every pod on a node would inherit them.
+#
+# Workload Identity links two identities:
+#   Kubernetes ServiceAccount "api" in namespace "bridgewatch"   (k8s/api.yaml)
+#     --may act as-->  Google service account bridgewatch-k8s-api   (here)
+# When code in the pod asks for Google credentials (ADC), GKE's metadata
+# server hands it short-lived tokens for the Google account. No key files.
+#
+# A separate account from the Milestone 3 "bridgewatch-api" (made by hand for
+# Cloud Run), so this deployment changes nothing the M3 service relies on.
+api_account = gcp.serviceaccount.Account(
+    "api",
+    account_id="bridgewatch-k8s-api",
+    display_name="BridgeWatch backend API pods (GKE)",
+)
+api_member = api_account.email.apply(lambda email: f"serviceAccount:{email}")
+
+# Project-wide roles, each the narrowest that does the job:
+#   aiplatform.user  -> call Vertex AI models (embeddings for /search)
+#   cloudsql.client  -> open connections through the Cloud SQL Auth Proxy
+#                       (it can't read or change the instance's settings)
+for name, role in [("vertex", "roles/aiplatform.user"), ("cloudsql", "roles/cloudsql.client")]:
+    gcp.projects.IAMMember(f"api-{name}-role", project=PROJECT, role=role, member=api_member)
+
+# The trust link. The member names a Kubernetes identity, written in GKE's
+# format: serviceAccount:<project>.svc.id.goog[<namespace>/<k8s account>].
+# The role is granted *on the Google account* (not the project): "this one
+# Kubernetes account may act as this one Google account", nothing broader.
+# depends_on: the "<project>.svc.id.goog" identity pool is created together
+# with the cluster, so Google rejects this binding before the cluster exists.
+gcp.serviceaccount.IAMMember(
+    "api-workload-identity",
+    service_account_id=api_account.name,
+    role="roles/iam.workloadIdentityUser",
+    member=f"serviceAccount:{PROJECT}.svc.id.goog[{K8S_NAMESPACE}/api]",
+    opts=pulumi.ResourceOptions(depends_on=[cluster]),
+)
+
+# ---------------------------------------------------------------------------
+# 6. A billing budget alert
+# ---------------------------------------------------------------------------
+# The dashboard is public and Cloud SQL runs around the clock during the demo
+# window, so a safety net: Google emails the billing account's admins when
+# this project's spending in the current month crosses 50%, 90% and 100% of
+# $50. A budget only *warns*; it never stops or caps anything.
+budgets_api = gcp.projects.Service(
+    "billing-budgets-api",
+    service="billingbudgets.googleapis.com",
+    disable_on_destroy=False,
+)
+
+# Budgets filter by project *number* (e.g. projects/123456789012), not ID.
+project_number = gcp.organizations.get_project(project_id=PROJECT).number
+
+gcp.billing.Budget(
+    "monthly-budget",
+    billing_account=BILLING_ACCOUNT,
+    display_name="BridgeWatch monthly budget",
+    budget_filter={"projects": [f"projects/{project_number}"]},
+    amount={"specified_amount": {"currency_code": "USD", "units": "50"}},
+    threshold_rules=[
+        {"threshold_percent": 0.5},
+        {"threshold_percent": 0.9},
+        {"threshold_percent": 1.0},
+    ],
+    opts=pulumi.ResourceOptions(depends_on=[budgets_api]),
+)
+
+# ---------------------------------------------------------------------------
+# 7. Shared state: a bucket mounted as a folder, and who may write it
+# ---------------------------------------------------------------------------
+# On the laptop every program shares one folder, monitor/data/. In the
+# cluster the programs are separate pods, possibly on separate machines, and
+# a container's own files vanish with the pod. This bucket replaces that
+# folder: GKE's Cloud Storage FUSE driver mounts it into a pod at e.g. /data,
+# so the code keeps reading and writing ordinary files.
+#
+# A bucket is not a real disk: file locks only work inside one pod. So the
+# rule is ONE WRITER POD PER FILE:
+#   webhook          -> subscribers.json (and runs app-sync itself)
+#   hourly pipeline  -> monitor state, manifests, outbox, reports.jsonl
+# Readers always see a whole old or a whole new file, because Cloud Storage
+# replaces objects atomically.
+#
+# The long-term design is database tables (subscriptions, deliveries,
+# reports) owned by one service; this is the simple version for the demo.
+state_bucket = gcp.storage.Bucket(
+    "state",
+    name=f"{PROJECT}-state",
+    location=REGION,
+    # Permissions only through IAM, never per-object ACLs, and never public.
+    uniform_bucket_level_access=True,
+    public_access_prevention="enforced",
+    # Every overwrite keeps the previous version as a "noncurrent" object,
+    # so a bad write to subscribers.json can be undone.
+    versioning={"enabled": True},
+    # ...but don't keep old versions forever: delete them after 30 days.
+    lifecycle_rules=[{
+        "action": {"type": "Delete"},
+        "condition": {"days_since_noncurrent_time": 30, "with_state": "ARCHIVED"},
+    }],
+)
+
+# One Google service account per workload, like the backend's (section 5):
+# each pod gets exactly its own permissions. Each is linked to a Kubernetes
+# ServiceAccount of the same short name in namespace "bridgewatch".
+# Further roles (Cloud SQL, Vertex AI, the docs bucket for the pipeline)
+# are added in later steps, next to the workloads that need them.
+workload_accounts = {}
+for short_name, description in [
+    ("webhook", "GitHub App webhook receiver (GKE)"),
+    ("pipeline", "Hourly monitor + worker job (GKE)"),
+]:
+    account = gcp.serviceaccount.Account(
+        short_name,
+        account_id=f"bridgewatch-k8s-{short_name}",
+        display_name=f"BridgeWatch {description}",
+    )
+    gcp.serviceaccount.IAMMember(
+        f"{short_name}-workload-identity",
+        service_account_id=account.name,
+        role="roles/iam.workloadIdentityUser",
+        member=f"serviceAccount:{PROJECT}.svc.id.goog[{K8S_NAMESPACE}/{short_name}]",
+        opts=pulumi.ResourceOptions(depends_on=[cluster]),
+    )
+    # Granted on THIS bucket only (not the project): read, create, overwrite
+    # and delete objects in it, nothing else. objectUser rather than
+    # objectAdmin: it can't change the bucket's settings or permissions.
+    gcp.storage.BucketIAMMember(
+        f"{short_name}-state-bucket",
+        bucket=state_bucket.name,
+        role="roles/storage.objectUser",
+        member=account.email.apply(lambda email: f"serviceAccount:{email}"),
+    )
+    workload_accounts[short_name] = account
+
+# ---------------------------------------------------------------------------
+# 8. The hourly pipeline's other permissions
+# ---------------------------------------------------------------------------
+# The pipeline job (k8s/pipeline.yaml) runs check -> manifest -> notify ->
+# ingest -> analyze in one pod, as bridgewatch-k8s-pipeline. Beyond the
+# state bucket (section 7) it needs:
+#   aiplatform.user  -> ingest embeds document chunks; the agent calls Gemini
+#   cloudsql.client  -> ingest writes chunks through the Cloud SQL Auth Proxy
+#   docs bucket      -> ingest stores raw document snapshots there
+pipeline_member = workload_accounts["pipeline"].email.apply(lambda email: f"serviceAccount:{email}")
+for name, role in [("vertex", "roles/aiplatform.user"), ("cloudsql", "roles/cloudsql.client")]:
+    gcp.projects.IAMMember(f"pipeline-{name}-role", project=PROJECT, role=role, member=pipeline_member)
+
+# The docs bucket was made by hand before Pulumi (Milestone 2/3) and isn't
+# managed here; a permission on it can still be granted by name. Pulumi then
+# owns only this one binding, not the bucket.
+gcp.storage.BucketIAMMember(
+    "pipeline-docs-bucket",
+    bucket=f"{PROJECT}-bridgewatch-docs",
+    role="roles/storage.objectUser",
+    member=pipeline_member,
+)
+
+# ---------------------------------------------------------------------------
 # Outputs: printed after `pulumi up`, readable any time with `pulumi stack output`
 # ---------------------------------------------------------------------------
 pulumi.export("cluster_name", cluster.name)
 pulumi.export("cluster_location", cluster.location)
 pulumi.export("node_service_account", node_account.email)
+# k8s/api.yaml's ServiceAccount annotation must name exactly this account.
+pulumi.export("api_service_account", api_account.email)
+pulumi.export("state_bucket", state_bucket.name)
+for short_name, account in workload_accounts.items():
+    pulumi.export(f"{short_name}_service_account", account.email)
 pulumi.export(
     "registry",
     pulumi.Output.concat(registry.location, "-docker.pkg.dev/", PROJECT, "/", registry.repository_id),

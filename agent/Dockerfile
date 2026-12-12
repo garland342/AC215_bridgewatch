@@ -3,6 +3,12 @@
 # provided at runtime; neither is copied into the image.
 FROM python:3.12-slim
 
+# git: the hosted worker (bridgewatch-agent-analyze) shallow-clones each
+# subscribed repository before analyzing it. The slim base image has no git.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \

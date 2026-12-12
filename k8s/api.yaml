@@ -1,0 +1,173 @@
+# The backend API: the program Compose and the code call "rag" (the rag/
+# folder, the bridgewatch_rag package, RAG_API_URL). It serves more than
+# retrieval: /search, but also /repos, /security/reports and /subscriptions,
+# so in the cluster it's called "api". Only the in-cluster name differs;
+# renaming it everywhere is a team decision.
+#
+# Three objects, separated by "---":
+#   1. ServiceAccount "api": the pods' identity, linked to a Google account
+#      (Workload Identity) so they can call Vertex AI and Cloud SQL.
+#   2. Deployment "api": the API container plus the Cloud SQL Auth Proxy.
+#   3. Service "api": one stable name (http://api:8000) for the dashboard's
+#      nginx to forward /api/... to.
+#
+# Needs, created outside this file:
+#   - the Google account and its roles (infra/__main__.py, section 5)
+#   - the Secret "api-db" holding PGPASSWORD (kubectl create secret ...)
+#   - Cloud SQL running (activation policy ALWAYS)
+
+# ---------------------------------------------------------------------------
+# 1. The pods' identity
+# ---------------------------------------------------------------------------
+# Every pod runs as some Kubernetes ServiceAccount ("default" unless told
+# otherwise). The annotation is half of Workload Identity: it tells GKE which
+# Google account this Kubernetes account stands for. The other half, Google's
+# permission for bridgewatch/api to act as that account, is in Pulumi. Both
+# must name each other or GKE refuses to hand out tokens.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: api
+  annotations:
+    iam.gke.io/gcp-service-account: bridgewatch-k8s-api@bridgewatch-511901.iam.gserviceaccount.com
+---
+# ---------------------------------------------------------------------------
+# 2. The Deployment: API + Cloud SQL Auth Proxy in one pod
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+    spec:
+      # Run as the ServiceAccount above, so Google credentials (ADC, through
+      # GKE's metadata server) belong to bridgewatch-k8s-api.
+      serviceAccountName: api
+      # Don't inject <SERVICE>_PORT=tcp://... variables for every Service in
+      # the namespace (see dashboard.yaml): API_PORT etc. could collide with
+      # real settings.
+      enableServiceLinks: false
+
+      # The Cloud SQL Auth Proxy, as a *native sidecar*: an init container
+      # with restartPolicy Always. Kubernetes starts it first, waits until
+      # its startupProbe passes (the tunnel is up), then starts the API, and
+      # keeps the proxy running beside it for the pod's whole life. Restarts
+      # it if it crashes; stops it after the API on shutdown.
+      initContainers:
+        - name: cloud-sql-proxy
+          restartPolicy: Always
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.2
+          args:
+            # Listen on the pod's own loopback, port 5432. Containers in a
+            # pod share one network namespace, so for the API container
+            # 127.0.0.1:5432 *is* the database.
+            - "--port=5432"
+            # Serve /startup, /readiness and /liveness on port 9090 for the
+            # probes below.
+            - "--health-check"
+            - "--http-address=0.0.0.0"
+            - "--http-port=9090"
+            # Print logs as JSON so Cloud Logging shows severity per line.
+            - "--structured-logs"
+            # Which instance: <project>:<region>:<instance>. The proxy uses
+            # the pod's Google identity (cloudsql.client role) to fetch
+            # short-lived certificates and opens an encrypted connection to
+            # the instance's public IP. No authorized networks needed.
+            - "bridgewatch-511901:us-east1:bridgewatch-pg"
+          ports:
+            - name: proxy-health
+              containerPort: 9090
+          startupProbe:
+            httpGet: {path: /startup, port: proxy-health}
+            periodSeconds: 2
+            failureThreshold: 30      # up to 60 s to connect
+          livenessProbe:
+            httpGet: {path: /liveness, port: proxy-health}
+            periodSeconds: 30
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+
+      containers:
+        - name: api
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:8d1c535
+          ports:
+            - name: http
+              containerPort: 8000     # fastapi run --port 8000 (Dockerfile CMD)
+          env:
+            # Google Cloud: which project and region to call Vertex AI in.
+            # No GOOGLE_APPLICATION_CREDENTIALS (Compose mounts a key file):
+            # here ADC finds the metadata server instead.
+            - {name: GCP_PROJECT, value: bridgewatch-511901}
+            - {name: GCP_REGION, value: us-east1}
+            - {name: EMBEDDING_MODEL, value: gemini-embedding-001}
+            # Whose documents to search (the ingested corpus's tenant/repo).
+            - {name: TENANT_ID, value: local-demo}
+            - {name: REPO_ID, value: bridgewatch}
+            # Postgres, read by psycopg's connect(""): through the sidecar.
+            - {name: PGHOST, value: 127.0.0.1}
+            - {name: PGPORT, value: "5432"}
+            - {name: PGDATABASE, value: bridgewatch}
+            - {name: PGUSER, value: postgres}
+            # The password comes from the Secret "api-db", never this file.
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: api-db, key: PGPASSWORD}
+            # The Subscriptions page's "Install GitHub App" button.
+            - {name: BRIDGEWATCH_APP_SLUG, value: bridgewatch-ac-215}
+          # /health answers without touching the database, so a stopped
+          # Cloud SQL makes searches fail but doesn't make Kubernetes kill
+          # and restart the API over and over.
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+---
+# ---------------------------------------------------------------------------
+# 3. The Service: a stable name in front of the pods
+# ---------------------------------------------------------------------------
+# Unchanged from step 1, where it existed with no pods (a placeholder so the
+# dashboard's nginx could resolve "api"). Now the Deployment's pods carry the
+# matching label, so /api/... starts working without touching the dashboard.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: api
+spec:
+  # ClusterIP (the default): reachable only from inside the cluster. The
+  # browser reaches the API through the dashboard's nginx (/api/...).
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: api
+  ports:
+    - name: http
+      port: 8000        # what callers use: http://api:8000
+      targetPort: http  # the container port named "http" (8000)
