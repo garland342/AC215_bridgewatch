@@ -23,8 +23,9 @@
 #                                    report as a GitHub issue. Only after a
 #                                    successful ingestion (so the change's
 #                                    documents are searchable), only if .env
-#                                    sets BRIDGEWATCH_REPO_TOKEN, and only if
-#                                    the search API at BRIDGEWATCH_RAG_URL is up
+#                                    configures the BridgeWatch GitHub App
+#                                    (BRIDGEWATCH_APP_ID), and only if the
+#                                    search API at BRIDGEWATCH_RAG_URL is up
 #
 # Why a ledger rather than "ingest the manifest just written": a manifest is
 # added to the ledger only after it was ingested successfully, so anything that
@@ -192,8 +193,9 @@ RAG_URL=$(setting BRIDGEWATCH_RAG_URL)
 RAG_URL=${RAG_URL:-http://localhost:8000}
 if ! ls "$OUTBOX"/*.json >/dev/null 2>&1; then
     log "nothing in the outbox"
-elif [ -z "$(setting BRIDGEWATCH_REPO_TOKEN)" ]; then
-    log "skipped: BRIDGEWATCH_REPO_TOKEN is not set in .env; messages stay in the outbox"
+elif [ -z "$(setting BRIDGEWATCH_APP_ID)" ]; then
+    # The worker acts as the GitHub App (one-repository tokens); see agent/README.md.
+    log "skipped: BRIDGEWATCH_APP_ID is not set in .env; messages stay in the outbox"
 elif [ "$ingest_status" -ne 0 ]; then
     log "skipped: ingestion failed, so new documents may be missing; messages stay in the outbox"
 elif ! curl -fsS "$RAG_URL/health" >/dev/null 2>&1; then

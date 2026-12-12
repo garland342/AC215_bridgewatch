@@ -203,7 +203,8 @@ def test_outbox_messages_are_reported_skipped_rejected_or_kept_for_retry(tmp_pat
     write_message(outbox, "c.json", origin="backfill")
     (outbox / "d.json").write_text("{broken", encoding="utf-8")
 
-    results = process_outbox(outbox, TOKEN, FakeGitHub().client(), runner=fake_runner(), cloner=fake_cloner({}))
+    results = process_outbox(outbox, lambda repository: TOKEN, issues_for=lambda token: FakeGitHub().client(),
+                             runner=fake_runner(), cloner=fake_cloner({}))
 
     outcomes = {result.path.name: result.outcome for result in results}
     assert outcomes == {"a.json": "reported", "b.json": "skipped", "c.json": "invalid", "d.json": "invalid"}
@@ -218,8 +219,8 @@ def test_outbox_messages_are_reported_skipped_rejected_or_kept_for_retry(tmp_pat
 def test_transient_failures_stay_in_the_outbox(tmp_path):
     outbox = tmp_path / "outbox"
     write_message(outbox, "a.json")
-    results = process_outbox(outbox, TOKEN, FakeGitHub(fail=503).client(), runner=fake_runner(),
-                             cloner=fake_cloner({}))
+    results = process_outbox(outbox, lambda repository: TOKEN, issues_for=lambda token: FakeGitHub(fail=503).client(),
+                             runner=fake_runner(), cloner=fake_cloner({}))
     assert results[0].outcome == "retry" and (outbox / "a.json").exists()
 
 
@@ -227,14 +228,119 @@ def test_without_issues_the_report_is_printed(tmp_path):
     outbox = tmp_path / "outbox"
     write_message(outbox, "a.json")
     out = io.StringIO()
-    (result,) = process_outbox(outbox, TOKEN, None, runner=fake_runner(), cloner=fake_cloner({}), out=out)
+    (result,) = process_outbox(outbox, lambda repository: TOKEN, report=False, runner=fake_runner(),
+                               cloner=fake_cloner({}), out=out)
     assert result.outcome == "printed" and "**Affected** by 3.37.0" in out.getvalue()
     assert (outbox / "a.json").exists()  # a preview leaves the message for the real run
 
 
-def test_command_needs_the_token(tmp_path, monkeypatch, capsys):
-    monkeypatch.delenv("BRIDGEWATCH_REPO_TOKEN", raising=False)
+def test_command_needs_the_app(tmp_path, monkeypatch, capsys):
+    for variable in ("BRIDGEWATCH_APP_ID", "BRIDGEWATCH_APP_PRIVATE_KEY_PATH", "BRIDGEWATCH_APP_PRIVATE_KEY"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("BRIDGEWATCH_REPO_TOKEN", TOKEN)  # a personal token is no longer enough
     assert main(["--outbox", str(tmp_path)]) == 2
-    assert "BRIDGEWATCH_REPO_TOKEN" in capsys.readouterr().err
-    monkeypatch.setenv("BRIDGEWATCH_REPO_TOKEN", TOKEN)
-    assert main(["--outbox", str(tmp_path / "missing")]) == 0
+    assert "BRIDGEWATCH_APP_ID" in capsys.readouterr().err
+
+
+# -- GitHub App access ------------------------------------------------------------
+
+
+def write_message_for(outbox, name, repository, **event_changes):
+    outbox.mkdir(exist_ok=True)
+    message = {"repository": repository, "envelope": example(**event_changes)}
+    (outbox / name).write_text(json.dumps(message), encoding="utf-8")
+
+
+def test_each_message_gets_a_token_for_its_own_repository(tmp_path):
+    outbox = tmp_path / "outbox"
+    write_message_for(outbox, "a.json", "me/app")
+    write_message_for(outbox, "b.json", "me/other")
+    asked, cloned_with, issued_with = [], [], []
+
+    def tokens(repository):
+        asked.append(repository)
+        return f"ghs_{repository.split('/')[1]}"
+
+    def cloner(repository, token, destination):
+        cloned_with.append((repository, token))
+        return fake_cloner({})(repository, token, destination)
+
+    def issues_for(token):
+        issued_with.append(token)
+        return FakeGitHub().client()
+
+    process_outbox(outbox, tokens, issues_for=issues_for, runner=fake_runner(), cloner=cloner)
+
+    # Files written together can share a timestamp, so compare without depending on order.
+    assert sorted(asked) == ["me/app", "me/other"]
+    assert sorted(cloned_with) == [("me/app", "ghs_app"), ("me/other", "ghs_other")]
+    # The issue is opened with the token of the repository that was just cloned.
+    assert [token for _, token in cloned_with] == issued_with
+
+
+def test_a_repository_without_the_app_waits_and_is_not_a_failure(tmp_path, monkeypatch, capsys):
+    from bridgewatch_agent import hosted
+    from bridgewatch_agent.github_app import AppNotInstalled
+
+    outbox = tmp_path / "outbox"
+    write_message_for(outbox, "a.json", "garland/team-repo")
+
+    def tokens(repository):
+        raise AppNotInstalled(f"the BridgeWatch GitHub App is not installed on {repository}")
+
+    (result,) = process_outbox(outbox, tokens, runner=fake_runner(), cloner=fake_cloner({}))
+    assert result.outcome == "waiting" and (outbox / "a.json").exists()
+
+    class FakeTokens:
+        def __call__(self, repository):
+            return tokens(repository)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(hosted.GitHubAppTokens, "from_env", classmethod(lambda cls: FakeTokens()))
+    assert main(["--outbox", str(outbox)]) == 0  # waiting messages don't fail the pipeline
+    assert "waiting" in capsys.readouterr().err
+
+
+def test_token_failures_are_retried(tmp_path):
+    from bridgewatch_agent.github_app import AppTokenError
+
+    outbox = tmp_path / "outbox"
+    write_message_for(outbox, "a.json", "me/app")
+
+    def tokens(repository):
+        raise AppTokenError("POST /app/installations/1/access_tokens returned 502")
+
+    (result,) = process_outbox(outbox, tokens, runner=fake_runner(), cloner=fake_cloner({}))
+    assert result.outcome == "retry" and (outbox / "a.json").exists()
+
+
+def test_skipped_events_need_no_token(tmp_path):
+    outbox = tmp_path / "outbox"
+    write_message_for(outbox, "a.json", "me/app", ref="v4.0.0-beta.1", prerelease=True)
+
+    def tokens(repository):
+        raise AssertionError("no token should be minted for a prerelease")
+
+    (result,) = process_outbox(outbox, tokens, runner=fake_runner(), cloner=fake_cloner({}))
+    assert result.outcome == "skipped"
+
+
+def test_repository_filter_and_limit(tmp_path):
+    outbox = tmp_path / "outbox"
+    for name, repository in (("1.json", "garland/team-repo"), ("2.json", "me/app"), ("3.json", "Me/App")):
+        write_message_for(outbox, name, repository)
+    asked = []
+
+    def tokens(repository):
+        asked.append(repository)
+        return "ghs_x"
+
+    results = process_outbox(outbox, tokens, report=False, out=io.StringIO(), runner=fake_runner(),
+                             cloner=fake_cloner({}), repository="me/app", limit=1)
+
+    # garland's message is filtered out; of the two matches (names compare case-insensitively)
+    # only one is handled because of the limit.
+    assert len(results) == 1 and results[0].path.name in {"2.json", "3.json"}
+    assert len(asked) == 1 and asked[0].lower() == "me/app"
