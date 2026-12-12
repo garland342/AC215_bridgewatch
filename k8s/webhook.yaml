@@ -1,0 +1,149 @@
+# The GitHub App's webhook receiver: the cluster's replacement for running
+# `bridgewatch-monitor webhook` on the laptop behind the smee tunnel.
+#
+# GitHub POSTs install, uninstall and push events to https://<domain>/webhook
+# (routed here by ingress.yaml). The server answers within milliseconds and
+# does the work in the background: subscribe or unsubscribe repositories, and
+# re-discover a repository's dependencies when a push changes them.
+#
+# It is the ONLY writer of subscribers.json in the state bucket (mounted at
+# /data/monitor). The pipeline and the api only read it.
+#
+# Three objects: ServiceAccount, Deployment, Service.
+#
+# Needs, created outside this file:
+#   - infra/__main__.py section 7 (identity bridgewatch-k8s-webhook + bucket)
+#   - Secret webhook-github-app: BRIDGEWATCH_APP_PRIVATE_KEY,
+#     BRIDGEWATCH_APP_WEBHOOK_SECRET
+
+# ---------------------------------------------------------------------------
+# 1. Identity (Workload Identity -> bridgewatch-k8s-webhook: bucket access)
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: webhook
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: webhook
+  annotations:
+    iam.gke.io/gcp-service-account: bridgewatch-k8s-webhook@bridgewatch-511901.iam.gserviceaccount.com
+---
+# ---------------------------------------------------------------------------
+# 2. The Deployment
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: webhook
+spec:
+  # Exactly one: it is the single writer of subscribers.json (a bucket has no
+  # locks across pods), and it remembers recent delivery IDs in memory to
+  # ignore GitHub's duplicate deliveries.
+  replicas: 1
+  # Recreate = stop the old pod BEFORE starting the new one on an update.
+  # The default (RollingUpdate) starts the new one first, which would mean
+  # two writers for a few seconds. A few seconds of downtime is fine: the
+  # new pod's app-sync (below) catches up on anything missed.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webhook
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: webhook
+      annotations:
+        # GKE injects its Cloud Storage FUSE sidecar to mount the bucket.
+        gke-gcsfuse/volumes: "true"
+    spec:
+      serviceAccountName: webhook
+      enableServiceLinks: false
+
+      volumes:
+        - name: state
+          csi:
+            driver: gcsfuse.csi.storage.gke.io
+            volumeAttributes:
+              bucketName: bridgewatch-511901-state
+              mountOptions: "implicit-dirs,uid=1000,gid=1000"
+
+      # Before the server starts: make subscribers.json match the App's
+      # actual installations. Deliveries sent while no webhook pod was up
+      # (a restart, a node move, this cutover) are lost by GitHub's design;
+      # app-sync repairs whatever they would have changed.
+      initContainers:
+        - name: app-sync
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
+          command: ["bridgewatch-monitor", "app-sync"]
+          env:
+            - {name: MONITOR_DATA_DIR, value: /data/monitor}
+            - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
+            - name: BRIDGEWATCH_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: {name: webhook-github-app, key: BRIDGEWATCH_APP_PRIVATE_KEY}
+          volumeMounts:
+            - {name: state, mountPath: /data/monitor}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+
+      containers:
+        - name: webhook
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
+          # --host 0.0.0.0: listen on the pod's network, not only its own
+          # loopback, so the Service (and through it the Ingress) can reach it.
+          command: ["bridgewatch-monitor", "webhook", "--host", "0.0.0.0", "--port", "8787"]
+          ports:
+            - name: http
+              containerPort: 8787
+          env:
+            - {name: MONITOR_DATA_DIR, value: /data/monitor}
+            - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
+            - name: BRIDGEWATCH_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: {name: webhook-github-app, key: BRIDGEWATCH_APP_PRIVATE_KEY}
+            # Verifies GitHub's X-Hub-Signature-256 on every delivery.
+            - name: BRIDGEWATCH_APP_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef: {name: webhook-github-app, key: BRIDGEWATCH_APP_WEBHOOK_SECRET}
+          volumeMounts:
+            - {name: state, mountPath: /data/monitor}
+          # Also used by Google's load balancer: the Ingress copies this
+          # path into its health check.
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+---
+# ---------------------------------------------------------------------------
+# 3. The Service: what the Ingress routes /webhook to
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: webhook
+  annotations:
+    # Container-native load balancing: Google's load balancer sends traffic
+    # straight to the pod's IP (a "network endpoint group"), skipping the
+    # extra hop through a node port.
+    cloud.google.com/neg: '{"ingress": true}'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: webhook
+  ports:
+    - name: http
+      port: 8787
+      targetPort: http

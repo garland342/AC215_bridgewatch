@@ -15,6 +15,8 @@
 #   - the Google account and its roles (infra/__main__.py, section 5)
 #   - the Secret "api-db" holding PGPASSWORD (kubectl create secret ...)
 #   - Cloud SQL running (activation policy ALWAYS)
+#   - read access to the state bucket (infra/__main__.py section 9), for
+#     /subscriptions: subscribers.json and outbox/reports.jsonl
 
 # ---------------------------------------------------------------------------
 # 1. The pods' identity
@@ -53,6 +55,9 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: api
+      annotations:
+        # GKE injects its Cloud Storage FUSE sidecar to mount the bucket.
+        gke-gcsfuse/volumes: "true"
     spec:
       # Run as the ServiceAccount above, so Google credentials (ADC, through
       # GKE's metadata server) belong to bridgewatch-k8s-api.
@@ -61,6 +66,19 @@ spec:
       # the namespace (see dashboard.yaml): API_PORT etc. could collide with
       # real settings.
       enableServiceLinks: false
+
+      # The state bucket, READ-ONLY: /subscriptions shows what the webhook
+      # (subscribers.json) and the pipeline (outbox/reports.jsonl) wrote.
+      # readOnly makes the mount refuse writes, and the identity only has
+      # objectViewer, so the one-writer-per-file rule can't be broken here.
+      volumes:
+        - name: state
+          csi:
+            driver: gcsfuse.csi.storage.gke.io
+            readOnly: true
+            volumeAttributes:
+              bucketName: bridgewatch-511901-state
+              mountOptions: "implicit-dirs"
 
       # The Cloud SQL Auth Proxy, as a *native sidecar*: an init container
       # with restartPolicy Always. Kubernetes starts it first, waits until
@@ -133,6 +151,11 @@ spec:
                 secretKeyRef: {name: api-db, key: PGPASSWORD}
             # The Subscriptions page's "Install GitHub App" button.
             - {name: BRIDGEWATCH_APP_SLUG, value: bridgewatch-ac-215}
+            # Where /subscriptions reads, in the mounted bucket.
+            - {name: BRIDGEWATCH_SUBSCRIBERS_PATH, value: /data/monitor/subscribers.json}
+            - {name: BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH, value: /data/monitor/outbox/reports.jsonl}
+          volumeMounts:
+            - {name: state, mountPath: /data/monitor, readOnly: true}
           # /health answers without touching the database, so a stopped
           # Cloud SQL makes searches fail but doesn't make Kubernetes kill
           # and restart the API over and over.

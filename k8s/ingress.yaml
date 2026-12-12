@@ -1,0 +1,85 @@
+# The public entrance: https://bridgewatch.dev
+#
+#   https://bridgewatch.dev/webhook  -> Service webhook   (GitHub's deliveries)
+#   https://bridgewatch.dev/...      -> Service dashboard (everything else;
+#                                       nginx forwards /api/... to the api)
+#
+# GKE's Ingress controller turns these objects into a Google Cloud external
+# Application Load Balancer (Layer 7: it reads URLs and terminates HTTPS),
+# using the static IP reserved in infra/__main__.py (section 9).
+#
+# Three objects:
+#   ManagedCertificate  Google obtains and renews the HTTPS certificate
+#   FrontendConfig      redirects http:// to https://
+#   Ingress             the routes, the IP, and which certificate to use
+#
+# The certificate is only issued once bridgewatch.dev's DNS "A" record points
+# at the static IP; that takes 15-60 minutes after the record works. Until
+# then, https:// fails and plain http://<IP> already reaches the routes.
+
+# ---------------------------------------------------------------------------
+# 1. The HTTPS certificate
+# ---------------------------------------------------------------------------
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: bridgewatch
+  namespace: bridgewatch
+spec:
+  domains:
+    - bridgewatch.dev
+---
+# ---------------------------------------------------------------------------
+# 2. Redirect http:// to https://
+# ---------------------------------------------------------------------------
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: bridgewatch
+  namespace: bridgewatch
+spec:
+  redirectToHttps:
+    enabled: true
+    # 301 = "moved permanently": browsers remember it.
+    responseCodeName: MOVED_PERMANENTLY_DEFAULT
+---
+# ---------------------------------------------------------------------------
+# 3. The Ingress
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bridgewatch
+  namespace: bridgewatch
+  annotations:
+    # GKE's own Ingress controller, which creates the Google load balancer
+    # ("gce" = Google Compute Engine, an older name, kept for compatibility).
+    # kubectl warns that this annotation is deprecated in favour of
+    # spec.ingressClassName; GKE's documentation still uses the annotation
+    # for its controller, so the warning is expected.
+    kubernetes.io/ingress.class: gce
+    # Use the reserved address instead of a temporary one, so the domain's
+    # DNS record never goes stale.
+    kubernetes.io/ingress.global-static-ip-name: bridgewatch-entrance
+    # Attach the certificate from object 1 and the redirect from object 2.
+    networking.gke.io/managed-certificates: bridgewatch
+    networking.gke.io/v1beta1.FrontendConfig: bridgewatch
+spec:
+  rules:
+    - http:
+        paths:
+          # GitHub's deliveries. The webhook server listens on /webhook itself,
+          # so the path is passed through unchanged.
+          - path: /webhook
+            pathType: Exact
+            backend:
+              service:
+                name: webhook
+                port: {name: http}
+          # Everything else: the dashboard (and, through its nginx, /api/...).
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dashboard
+                port: {name: http}

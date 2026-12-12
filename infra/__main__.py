@@ -20,6 +20,8 @@ It declares:
    identities of the two workloads that write it.
 8. The hourly pipeline's other permissions: Vertex AI, Cloud SQL and the
    docs bucket.
+9. The public entrance: a static IP for the Ingress (HTTPS load balancer),
+   and read-only access to the state bucket for the backend API.
 
 What runs *inside* the cluster (Deployments, Services, CronJobs) is not here:
 it is plain Kubernetes YAML in ../k8s, applied with kubectl.
@@ -342,6 +344,33 @@ gcp.storage.BucketIAMMember(
 )
 
 # ---------------------------------------------------------------------------
+# 9. The public entrance, and the API's read-only view of the state
+# ---------------------------------------------------------------------------
+# A reserved, unchanging public IP for the Ingress (k8s/ingress.yaml), which
+# GKE turns into a Google Cloud HTTPS load balancer. The domain's DNS "A"
+# record points here, and Google only issues the HTTPS certificate once it
+# does, so the address must never change. GLOBAL because the Ingress creates
+# a global (anycast) load balancer; a regional address wouldn't fit it.
+# Reserved addresses cost a little while unused (~$0.01/hour) and nothing
+# extra while attached to the load balancer.
+entrance_ip = gcp.compute.GlobalAddress(
+    "entrance-ip",
+    name="bridgewatch-entrance",
+    description="Public IP of the BridgeWatch Ingress (dashboard + GitHub webhook)",
+)
+
+# /subscriptions stays in the backend API, which reads subscribers.json and
+# outbox/reports.jsonl from the state bucket (mounted read-only). objectViewer
+# = read and list objects, never write: the webhook and the pipeline remain
+# the only writers (section 7).
+gcp.storage.BucketIAMMember(
+    "api-state-bucket-read",
+    bucket=state_bucket.name,
+    role="roles/storage.objectViewer",
+    member=api_member,
+)
+
+# ---------------------------------------------------------------------------
 # Outputs: printed after `pulumi up`, readable any time with `pulumi stack output`
 # ---------------------------------------------------------------------------
 pulumi.export("cluster_name", cluster.name)
@@ -350,6 +379,8 @@ pulumi.export("node_service_account", node_account.email)
 # k8s/api.yaml's ServiceAccount annotation must name exactly this account.
 pulumi.export("api_service_account", api_account.email)
 pulumi.export("state_bucket", state_bucket.name)
+# Point the domain's DNS "A" record at this address.
+pulumi.export("entrance_ip", entrance_ip.address)
 for short_name, account in workload_accounts.items():
     pulumi.export(f"{short_name}_service_account", account.email)
 pulumi.export(

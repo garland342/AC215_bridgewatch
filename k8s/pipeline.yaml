@@ -44,6 +44,10 @@ metadata:
   labels:
     app.kubernetes.io/name: pipeline
 spec:
+  # PAUSED: no new runs start while this is true (a running one isn't
+  # stopped). Paused on 2026-12-12 until more sources are added to
+  # monitor/sources.json. Resume: set to false and `kubectl apply`.
+  suspend: true
   # Minute 0 of every hour, in UTC (the monitor's timestamps are UTC too).
   schedule: "0 * * * *"
   timeZone: Etc/UTC
@@ -61,8 +65,12 @@ spec:
       # Don't retry a failed run within the hour: every step is safe to
       # repeat, and the next hour's run picks up whatever was left.
       backoffLimit: 0
-      # Stop a run that hangs, before the next one is due.
-      activeDeadlineSeconds: 3300
+      # Stop a run that hangs. Longer than an hour on purpose: the first
+      # ingest of a large API spec (GitHub's: ~38k chunks, ~95 min of
+      # embeddings) must fit in ONE run, because ingest.py saves a document
+      # only once all its chunks are embedded. While a run is still going,
+      # concurrencyPolicy Forbid skips the next hourly start.
+      activeDeadlineSeconds: 10800
       template:
         metadata:
           labels:
@@ -121,7 +129,7 @@ spec:
             #    notified, and the failed ones are retried next hour. A
             #    failing manifest or notify fails the run.
             - name: monitor
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:8d1c535
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
               # `command` replaces the image's ENTRYPOINT (docker-entrypoint.sh).
               command:
                 - sh
@@ -140,11 +148,19 @@ spec:
               resources:
                 requests: {cpu: 250m, memory: 256Mi}
 
-            # 2. Ingest: every manifest not yet in the ledger, oldest first,
-            #    with the backend's image (it contains rag/scripts/ingest.py).
-            #    Same rules as run-pipeline.sh: stop at the first failure so
-            #    manifests are retried in order next hour; a failed ingest
-            #    doesn't stop the worker (notifications don't depend on it).
+            # 2. Ingest, with the backend's image (it contains
+            #    rag/scripts/ingest.py). Every manifest not yet in the ledger
+            #    is pending; they are COMBINED into one manifest holding only
+            #    the newest version of each document, so a backlog (e.g. 15
+            #    versions of GitHub's spec) costs one ingest per document,
+            #    not one per version. Changelogs go first: they are small,
+            #    and ingest.py commits each document separately, so they are
+            #    saved even if a huge spec later runs out of time.
+            #    On success every pending manifest is recorded in the ledger.
+            #    On failure (like run-pipeline.sh): exit 1, which fails the
+            #    run and skips the worker, because with documents missing the
+            #    agent would analyze without the newest changes. Work orders
+            #    stay in the outbox; the next run retries.
             - name: ingest
               image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:8d1c535
               workingDir: /app
@@ -154,20 +170,41 @@ spec:
                 - |
                   ledger=/data/monitor/ingested_manifests.txt
                   touch "$ledger"
+                  pending=""
                   for path in /data/monitor/manifests/*.json; do
                     [ -e "$path" ] || continue
-                    name=$(basename "$path")
-                    grep -qxF "$name" "$ledger" && continue
-                    echo "ingesting $name into upstream-monitor"
-                    if python scripts/ingest.py --manifest "$path" --repo-id upstream-monitor; then
-                      echo "$name" >> "$ledger"
-                      echo "ingested $name"
-                    else
-                      echo "ingest of $name failed (exit $?); it stays pending for the next run"
-                      break
-                    fi
+                    grep -qxF "$(basename "$path")" "$ledger" || pending="$pending $path"
                   done
-                  exit 0
+                  if [ -z "$pending" ]; then
+                    echo "no manifests pending ingestion"
+                    exit 0
+                  fi
+                  python - /tmp/combined.json $pending <<'EOF'
+                  import json, sys
+                  out, paths = sys.argv[1], sys.argv[2:]
+                  newest, versions = {}, 0
+                  for path in sorted(paths):  # file names are times: oldest first
+                      for entry in json.load(open(path, encoding="utf-8")):
+                          versions += 1
+                          key = entry["document_key"]
+                          if key not in newest or entry.get("committed_at", "") >= newest[key].get("committed_at", ""):
+                              newest[key] = entry
+                  # Changelogs (format "markdown", small) before API specs
+                  # (format "openapi_json", large).
+                  entries = sorted(newest.values(), key=lambda e: e.get("format") != "markdown")
+                  json.dump(entries, open(out, "w", encoding="utf-8"))
+                  print(f"{len(paths)} pending manifests, {versions} document versions -> newest of {len(entries)} documents")
+                  for e in entries:
+                      print(f"  {e['document_key']}  ({e.get('committed_at', '?')})")
+                  EOF
+                  if python scripts/ingest.py --manifest /tmp/combined.json --repo-id upstream-monitor; then
+                    for path in $pending; do basename "$path" >> "$ledger"; done
+                    echo "ingested; recorded $(echo $pending | wc -w) manifests in the ledger"
+                  else
+                    echo "ingest failed (exit $?); the manifests stay pending for the next run"
+                    echo "skipping the worker: documents may be missing; work orders stay in the outbox"
+                    exit 1
+                  fi
               env:
                 - {name: GCP_PROJECT, value: bridgewatch-511901}
                 - {name: GCP_REGION, value: us-east1}
@@ -193,7 +230,7 @@ spec:
             #    append to reports.jsonl. --limit caps the agent runs (Gemini
             #    calls) per hour; anything left waits for the next run.
             - name: worker
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:8d1c535
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:c10f80d
               # Bypasses the image's entrypoint, which insists on a key file.
               command: ["bridgewatch-agent-analyze", "--outbox", "/data/monitor/outbox", "--limit", "3"]
               env:

@@ -1,8 +1,9 @@
 # The dashboard: nginx serving the built React app and forwarding API calls
-# (dashboard/Dockerfile, dashboard/nginx.conf). Two objects:
+# (dashboard/Dockerfile, dashboard/nginx.conf). Three objects:
 #
-#   Deployment "dashboard"  keeps one pod running from our image
-#   Service "dashboard"     a stable address for it, plus a public IP
+#   Deployment "dashboard"           keeps two pods running from our image
+#   PodDisruptionBudget "dashboard"  never takes both down on purpose
+#   Service "dashboard"              a stable in-cluster address for them
 #
 # Apply after namespace.yaml and api.yaml (nginx needs the "api" name to exist).
 apiVersion: apps/v1
@@ -13,9 +14,11 @@ metadata:
   labels:
     app.kubernetes.io/name: dashboard
 spec:
-  # How many identical pods to keep running. One is enough for a static site;
-  # if it dies, the Deployment's controller starts a replacement.
-  replicas: 1
+  # How many identical pods to keep running. Two, so the site stays up while
+  # one is replaced: Autopilot moves pods whenever it removes an underused
+  # machine ("node scale down"), and with one replica each move meant ~20 s
+  # of downtime. The Service sends traffic only to the ready ones.
+  replicas: 2
   # Which pods this Deployment owns: those with this label. Must match the
   # template's labels below, and can't be changed after creation.
   selector:
@@ -34,6 +37,16 @@ spec:
       # We reach Services by name (http://api:8000), and generic names like
       # API_PORT could collide with a program's own settings, so turn them off.
       enableServiceLinks: false
+      # Prefer putting the two pods on different machines, so one machine
+      # going away never takes both. "ScheduleAnyway" = a preference, not a
+      # rule: with only one machine available, both still get scheduled.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: dashboard
       containers:
         - name: nginx
           # Our image in the project's "bridgewatch" registry (adopted by
@@ -53,16 +66,17 @@ spec:
             # RAG_API_URL, which nginx.conf and the Dockerfile use.)
             - name: RAG_API_URL
               value: http://api:8000
-            # Not deployed yet (step 2). nginx.conf resolves this per request
-            # through Docker's DNS address, which doesn't exist here, so
-            # /agent/ requests fail until step 2 changes that.
+            # The interactive agent server is not deployed in the cluster
+            # (only the hosted worker runs, inside the pipeline job), so
+            # /agent/ requests fail. nginx.conf also resolves this name
+            # through Docker's DNS address, which doesn't exist here.
             - name: AGENT_API_URL
               value: http://agent-api:8001
-          # What the pod reserves. On Autopilot this is also what we pay for
+          # What each pod reserves. On Autopilot this is also what we pay for
           # (per CPU and GB per hour). Unset, Autopilot assumes 0.5 CPU and
           # 2 GiB, about $25/month for a static website. nginx needs far less:
-          # 0.1 CPU and 128 MiB is about $3-4/month. Autopilot sets limits equal
-          # to requests, so the container can't use more than this.
+          # 0.1 CPU and 128 MiB is about $3-4/month per pod. Autopilot sets
+          # limits equal to requests, so the container can't use more.
           resources:
             requests:
               cpu: 100m        # m = millicores: 100m = 0.1 of a CPU
@@ -79,9 +93,29 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 20
 ---
-# The dashboard's Service. type LoadBalancer = a ClusterIP Service (stable
-# in-cluster address) PLUS a request to Google Cloud for an external network
-# load balancer with a public IP, forwarding to the matching pods.
+# A PodDisruptionBudget limits VOLUNTARY disruptions: evictions Kubernetes or
+# Google start on purpose (a node scale-down, a node upgrade, `kubectl drain`).
+# minAvailable 1: an eviction that would leave fewer than one ready dashboard
+# pod is refused and retried later, so pods are moved one at a time and the
+# replacement is ready before the second one goes. It can't prevent
+# INVOLUNTARY failures (a machine crashing), which is what the two replicas
+# on different machines are for.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: dashboard
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: dashboard
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dashboard
+---
+# The dashboard's Service: internal (ClusterIP). The public entrance is the
+# Ingress (ingress.yaml), which sends every path except /webhook here. Until
+# step 5 this was type LoadBalancer, with its own public IP.
 apiVersion: v1
 kind: Service
 metadata:
@@ -89,13 +123,15 @@ metadata:
   namespace: bridgewatch
   labels:
     app.kubernetes.io/name: dashboard
+  annotations:
+    # Container-native load balancing: the Ingress's load balancer sends
+    # traffic straight to the pods' IPs (a "network endpoint group").
+    cloud.google.com/neg: '{"ingress": true}'
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: dashboard
   ports:
     - name: http
-      port: 80            # the public IP's port: http://<EXTERNAL-IP>/
+      port: 80
       targetPort: http    # the container port named "http" above (80)
-  # Open to anyone for now: in step 1 the page has no data (API calls fail).
-  # Who may reach it is decided in step 2, when the RAG API is connected.
