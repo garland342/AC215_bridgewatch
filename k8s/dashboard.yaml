@@ -1,0 +1,93 @@
+# The dashboard: nginx serving the built React app and forwarding API calls
+# (dashboard/Dockerfile, dashboard/nginx.conf). Two objects:
+#
+#   Deployment "dashboard"  keeps one pod running from our image
+#   Service "dashboard"     a stable address for it, plus a public IP
+#
+# Apply after namespace.yaml and rag.yaml (nginx needs the "rag" name to exist).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: dashboard
+spec:
+  # How many identical pods to keep running. One is enough for a static site;
+  # if it dies, the Deployment's controller starts a replacement.
+  replicas: 1
+  # Which pods this Deployment owns: those with this label. Must match the
+  # template's labels below, and can't be changed after creation.
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dashboard
+  # The blueprint for each pod. Changing anything here (e.g. the image tag)
+  # makes the Deployment roll out new pods and retire the old ones.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dashboard
+    spec:
+      containers:
+        - name: nginx
+          # Our image in the registry Pulumi created, pinned to a commit.
+          # The nodes pull it as bridgewatch-gke-nodes (allowed by the
+          # gke-nodes-pull-images binding in infra/__main__.py).
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/images/dashboard:ae74ca0
+          ports:
+            - name: http
+              containerPort: 80
+          # Read by the nginx image's startup script, which writes them into
+          # nginx.conf (${RAG_API_URL}, ${AGENT_API_URL}) before nginx starts.
+          env:
+            # The Service in rag.yaml. "rag" is short for
+            # rag.bridgewatch.svc.cluster.local: within a namespace, the short
+            # name is enough.
+            - name: RAG_API_URL
+              value: http://rag:8000
+            # Not deployed yet (step 2). nginx.conf resolves this per request
+            # through Docker's DNS address, which doesn't exist here, so
+            # /agent/ requests fail until step 2 changes that.
+            - name: AGENT_API_URL
+              value: http://agent-api:8001
+          # What the pod reserves. On Autopilot this is also what we pay for
+          # (per CPU and GB per hour). Unset, Autopilot assumes 0.5 CPU and
+          # 2 GiB, about $25/month for a static website. nginx needs far less:
+          # 0.1 CPU and 128 MiB is about $3-4/month. Autopilot sets limits equal
+          # to requests, so the container can't use more than this.
+          resources:
+            requests:
+              cpu: 100m        # m = millicores: 100m = 0.1 of a CPU
+              memory: 128Mi
+          # Readiness: "may this pod receive traffic?" Until GET / answers
+          # 200, the Service sends it nothing (no errors during startup).
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          # Liveness: "is this pod still healthy?" If GET / fails 3 times in a
+          # row, the kubelet restarts the container.
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+# The dashboard's Service. type LoadBalancer = a ClusterIP Service (stable
+# in-cluster address) PLUS a request to Google Cloud for an external network
+# load balancer with a public IP, forwarding to the matching pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: dashboard
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: dashboard
+  ports:
+    - name: http
+      port: 80            # the public IP's port: http://<EXTERNAL-IP>/
+      targetPort: http    # the container port named "http" above (80)
+  # Open to anyone for now: in step 1 the page has no data (API calls fail).
+  # Who may reach it is decided in step 2, when the RAG API is connected.

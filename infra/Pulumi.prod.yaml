@@ -1,0 +1,7 @@
+secretsprovider: gcpkms://projects/bridgewatch-511901/locations/us-east1/keyRings/pulumi/cryptoKeys/state-secrets
+encryptedkey: CiQAWCkH8qF24BQIdADqW1BG8OZzHeEPeC9PxqwvjIY3Gp0+9qQSSQCnytuYGkdpbPEq4j28yvEv/JjTskN6NqrPA13KMuwmJCw9bGjlWUHDBVX3twMbuRRcQfsEqtd7Nf41HQuR7axf2S2AYGj0Z5A=
+config:
+  gcp:project: bridgewatch-511901
+  gcp:region: us-east1
+  gcp:billingProject: bridgewatch-511901
+  gcp:userProjectOverride: "true"

@@ -1,0 +1,19 @@
+# The Pulumi *project*: one program (__main__.py) that describes BridgeWatch's
+# Google Cloud resources. Each deployed copy of it is a *stack*; we have one,
+# "prod", whose settings live in Pulumi.prod.yaml.
+name: bridgewatch-infra
+description: BridgeWatch's Google Cloud resources (GKE cluster, image registry, identities)
+
+runtime:
+  name: python
+  options:
+    # Run the program in the uv-managed .venv from pyproject.toml/uv.lock,
+    # like every other Python package in this repository.
+    toolchain: uv
+
+# Where Pulumi keeps its *state*: the record of every resource it created,
+# with Google's IDs. A bucket in the project itself, created by hand once
+# (Pulumi can't store its state in a bucket it would have to create first).
+# Versioned, so an earlier state can be restored.
+backend:
+  url: gs://bridgewatch-511901-pulumi-state

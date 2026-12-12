@@ -1,0 +1,30 @@
+# The RAG API's Service: one stable name and IP ("rag", port 8000) in front of
+# whichever pods carry the label app.kubernetes.io/name=rag.
+#
+# For now there are NO such pods: the RAG API's Deployment arrives in step 2.
+# The Service exists anyway because the dashboard's nginx looks up "rag" once
+# at startup and refuses to start if the name doesn't exist. With this
+# Service, the name resolves (to the Service's IP), nginx starts, and /api
+# requests fail with 502 until step 2 adds pods with the matching label. Then
+# they start working without touching the dashboard.
+#
+# This shows that a Service is only a name plus a label selector: it doesn't
+# own or create pods, and it can exist before, after or without them.
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag
+  namespace: bridgewatch
+  labels:
+    app.kubernetes.io/name: rag
+spec:
+  # ClusterIP (the default): reachable only from inside the cluster. The RAG
+  # API is never exposed to the internet; the browser reaches it through the
+  # dashboard's nginx (/api/...).
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: rag
+  ports:
+    - name: http
+      port: 8000        # the Service's port: what callers use (http://rag:8000)
+      targetPort: 8000  # the pods' port, where uvicorn listens in the RAG container
