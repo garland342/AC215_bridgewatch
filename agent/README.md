@@ -159,15 +159,23 @@ key. For each message the monitor's `notify` wrote to the outbox
 
 Malformed or refused messages (e.g. backfilled events) move to
 `outbox/failed/`; failures that may pass (network, model, GitHub) leave the
-message in place for the next run, and the command exits 1. `--no-issue`
-previews: it prints each report and leaves the messages queued. The monitor's pipeline runs this as stage 5,
+message in place for the next run, and the command exits 1. A message for a
+repository the BridgeWatch GitHub App isn't installed on stays queued as
+"waiting" (not a failure) until the owner installs it. `--no-issue`
+previews: it prints each report and leaves the messages queued.
+`--repository owner/name` and `--limit N` handle a subset, e.g. one message
+while testing. The monitor's pipeline runs this as stage 5,
 after a successful ingestion, so the change's documents are already
 searchable.
 
-It needs `BRIDGEWATCH_REPO_TOKEN`: read access to the repository's code and
-write access to its issues (a GitHub App's per-repository token later). The
-token reaches git through `GIT_CONFIG_*` environment variables as an HTTP
-header, never on the command line or in the clone's `.git/config`. The clone
+It works as the BridgeWatch GitHub App (`BRIDGEWATCH_APP_ID` plus
+`BRIDGEWATCH_APP_PRIVATE_KEY_PATH`, an absolute path, or
+`BRIDGEWATCH_APP_PRIVATE_KEY`). For each message it looks up the installation
+covering the repository and mints a token for that repository alone, valid
+for an hour, just before cloning; the same token opens the issue, so issues
+come from `bridgewatch-ac-215[bot]`. No personal token is used. The token
+reaches git through `GIT_CONFIG_*` environment variables as an HTTP header,
+never on the command line or in the clone's `.git/config`. The clone
 is read, never executed, and deleted after each run; only the verdict and its
 citations are kept, in the issue. Search and the model are whatever the
 environment points at: locally, the search stack
@@ -181,8 +189,9 @@ Everything except search and the model is real (the clone and the issue);
 those two run locally: the credential-free demo stack's search API, and
 Gemini through a Google AI Studio API key instead of Vertex AI. This is how
 [issue #25](https://github.com/garland342/AC215_bridgewatch/issues/25) was
-produced. From the repository root, with `BRIDGEWATCH_REPO_TOKEN` and
-`GEMINI_API_KEY` in `.env`:
+produced (before the GitHub App existed; it now opens issues as the App). From
+the repository root, with the App variables and `GEMINI_API_KEY` in `.env`, and
+the App installed on the repository:
 
 ```bash
 # 1. Search: start the demo stack and add the real CHANGELOG your monitor
@@ -201,9 +210,11 @@ docker compose -f compose.demo.yaml run --rm --no-deps -v /tmp/bw-evidence.json:
 # 3. Analyze: preview with --no-issue, then run again without it to report.
 cd agent
 val() { sed -n "s/^$1=//p" ../.env | tail -1; }
-BRIDGEWATCH_REPO_TOKEN="$(val BRIDGEWATCH_REPO_TOKEN)" GOOGLE_API_KEY="$(val GEMINI_API_KEY)" \
-  GOOGLE_GENAI_USE_VERTEXAI=False BRIDGEWATCH_RAG_URL=http://localhost:8000 \
-  uv run bridgewatch-agent-analyze --outbox ../monitor/data/outbox --no-issue
+BRIDGEWATCH_APP_ID="$(val BRIDGEWATCH_APP_ID)" \
+  BRIDGEWATCH_APP_PRIVATE_KEY_PATH="$(val BRIDGEWATCH_APP_PRIVATE_KEY_PATH)" \
+  GOOGLE_API_KEY="$(val GEMINI_API_KEY)" GOOGLE_GENAI_USE_VERTEXAI=False \
+  BRIDGEWATCH_RAG_URL=http://localhost:8000 \
+  uv run bridgewatch-agent-analyze --outbox ../monitor/data/outbox --no-issue --limit 1
 ```
 
 Variables are passed explicitly rather than with `--env-file`, because the

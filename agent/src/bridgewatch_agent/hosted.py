@@ -18,16 +18,23 @@ JSON file per (event, repository): ``{"repository": "owner/name",
 "envelope": {...}}``. A handled file moves to ``outbox/done/``; a file that
 can never be handled (malformed, or a refused event) moves to
 ``outbox/failed/``; anything that may work next time (network, model,
-GitHub) stays where it is, so the next run retries it. Each issue posted is
-recorded in ``outbox/reports.jsonl`` for the dashboard. ``--no-issue``
-previews: it prints each report and leaves the messages queued. In the cloud
-the folder becomes a queue carrying the same message.
+GitHub) stays where it is, so the next run retries it. A message for a
+repository the BridgeWatch GitHub App isn't installed on also stays, as
+"waiting": it is handled once the owner installs the App. Each issue posted
+is recorded in ``outbox/reports.jsonl`` for the dashboard. ``--no-issue``
+previews: it prints each report and leaves the messages queued.
+``--repository`` and ``--limit`` handle a subset, e.g. one message while
+testing. In the cloud the folder becomes a queue carrying the same message.
+
+Access: everything is done as the GitHub App (``github_app.py``). For each
+message the worker mints a token that covers only that message's repository
+and expires after an hour, just before cloning, and uses it for the clone
+and the issue, so issues come from ``bridgewatch-ac-215[bot]``. No personal
+token is used. The token reaches git through environment variables, never
+the command line or the clone's ``.git/config``.
 
 Code handling rules: the clone is read, never executed, and deleted after the
-run; only the verdict and its citations are kept, in the issue. The token
-(``BRIDGEWATCH_REPO_TOKEN``: read access to code, write access to issues; a
-GitHub App's per-repository token later) reaches git through environment
-variables, never the command line or the clone's ``.git/config``.
+run; only the verdict and its citations are kept, in the issue.
 """
 
 from __future__ import annotations
@@ -51,9 +58,9 @@ from typing import Any
 import httpx
 
 from bridgewatch_agent.events import ChangeEnvelope, build_task_message, load_envelope
+from bridgewatch_agent.github_app import AppConfigError, AppNotInstalled, AppTokenError, GitHubAppTokens
 from bridgewatch_agent.handle_event import run_agent, should_handle
 
-TOKEN_VARIABLE = "BRIDGEWATCH_REPO_TOKEN"
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
@@ -68,6 +75,8 @@ EXIT_FAILED = 1
 EXIT_CONFIG = 2
 
 Runner = Callable[[str, Path], Awaitable[tuple[str, Counter[str]]]]
+# Returns a token for one repository; raises AppNotInstalled or AppTokenError.
+TokenSource = Callable[[str], str]
 
 
 class WorkerError(RuntimeError):
@@ -244,8 +253,8 @@ class GitHubIssues:
         except httpx.TransportError as error:
             raise WorkerError(f"{method} {url}: network error: {error!r}") from None
         if response.status_code >= 400:
-            hint = {401: " (invalid token)", 403: " (the token cannot use issues here)",
-                    404: " (no such repository, or no access)", 410: " (issues are disabled)"}
+            hint = {401: " (invalid or expired token)", 403: " (the App lacks Issues permission here)",
+                    404: " (no such repository, or the App can't see it)", 410: " (issues are disabled)"}
             raise WorkerError(f"{method} {url} returned {response.status_code}{hint.get(response.status_code, '')}")
         return response.json()
 
@@ -256,37 +265,63 @@ class GitHubIssues:
 @dataclass
 class OutboxResult:
     path: Path
-    outcome: str  # "reported", "printed", "skipped", "invalid", "retry"
+    outcome: str  # "reported", "printed", "skipped", "invalid", "retry", "waiting"
     detail: str = ""
 
 
 def process_outbox(
     outbox: Path,
-    token: str,
-    issues: GitHubIssues | None,
+    tokens: TokenSource,
     *,
+    report: bool = True,
+    issues_for: Callable[[str], GitHubIssues] = GitHubIssues,
     runner: Runner = run_agent,
     cloner: Callable[[str, str, Path], str] = clone_repository,
     out=sys.stdout,
+    repository: str | None = None,
+    limit: int | None = None,
 ) -> list[OutboxResult]:
-    """Handle every message in ``outbox``, oldest first.
+    """Handle the messages in ``outbox``, oldest first.
+
+    For each message: read it, apply the trigger rules, mint a token for its
+    repository, clone and analyze, then report with the same token.
 
     Args:
-        issues: Where to report; ``None`` prints each report instead.
+        tokens: Mints a token for one repository (``GitHubAppTokens`` in
+            production; tests pass a stub).
+        report: ``False`` prints each report instead of opening an issue
+            and leaves the message queued (``--no-issue``).
+        issues_for: Builds the issue client from a token; tests pass a fake.
+        repository: Only handle messages for this ``owner/name``.
+        limit: Handle at most this many messages (after the filter).
     """
-    results = []
+    results: list[OutboxResult] = []
     for path in sorted(outbox.glob("*.json"), key=lambda candidate: candidate.stat().st_mtime):
+        if limit is not None and len(results) >= limit:
+            break
         try:
             message = json.loads(path.read_text(encoding="utf-8"))
-            repository = message["repository"]
+            target = message["repository"]
+            if repository is not None and target.lower() != repository.lower():
+                continue
             envelope = load_envelope(json.dumps(message["envelope"]))
-            analysis, reason = analyze_repository(envelope, repository, token, runner=runner, cloner=cloner)
+            # Trigger rules first: a skipped event (e.g. a prerelease) needs no token.
+            handle, reason = should_handle(envelope)
+            if not handle:
+                _move(path, outbox / "done")
+                results.append(OutboxResult(path, "skipped", reason))
+                continue
+            token = tokens(target)
+            analysis, reason = analyze_repository(envelope, target, token, runner=runner, cloner=cloner)
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
             # EnvelopeError is a ValueError: malformed or refused, so never retried.
             _move(path, outbox / "failed")
             results.append(OutboxResult(path, "invalid", str(error)))
             continue
-        except WorkerError as error:
+        except AppNotInstalled as error:
+            results.append(OutboxResult(path, "waiting", str(error)))
+            continue
+        except (WorkerError, AppTokenError) as error:
             results.append(OutboxResult(path, "retry", str(error)))
             continue
 
@@ -294,19 +329,22 @@ def process_outbox(
             _move(path, outbox / "done")
             results.append(OutboxResult(path, "skipped", reason))
             continue
-        if issues is None:
+        if not report:
             # A preview: the message stays in the outbox for the run that reports.
             print(issue_body(envelope, analysis), file=out)
             results.append(OutboxResult(path, "printed", "left in the outbox"))
             continue
+        issues = issues_for(token)
         try:
-            url, created = issues.report(repository, issue_title(envelope), issue_body(envelope, analysis),
+            url, created = issues.report(target, issue_title(envelope), issue_body(envelope, analysis),
                                          issue_marker(envelope))
         except WorkerError as error:
             results.append(OutboxResult(path, "retry", str(error)))
             continue
+        finally:
+            issues.close()
         _move(path, outbox / "done")
-        _record_report(outbox, envelope, repository, url, created)
+        _record_report(outbox, envelope, target, url, created)
         results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {url}"))
     return results
 
@@ -349,27 +387,33 @@ def main(argv: list[str] | None = None) -> int:
                         help="the monitor's outbox folder, e.g. monitor/data/outbox")
     parser.add_argument("--no-issue", action="store_true",
                         help="preview: print each report instead of opening an issue, and leave the messages queued")
+    parser.add_argument("--repository", metavar="OWNER/NAME",
+                        help="only handle messages for this repository")
+    parser.add_argument("--limit", type=int, metavar="N",
+                        help="handle at most N messages (e.g. 1 while testing)")
     args = parser.parse_args(argv)
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be at least 1")
 
-    token = os.environ.get(TOKEN_VARIABLE, "").strip()
-    if not token:
-        print(f"error: set {TOKEN_VARIABLE} to a token that can read the repositories' code "
-              "and write their issues", file=sys.stderr)
+    try:
+        tokens = GitHubAppTokens.from_env()
+    except AppConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
         return EXIT_CONFIG
     if not args.outbox.is_dir():
         print(f"nothing to do: {args.outbox} does not exist", file=sys.stderr)
         return EXIT_OK
 
-    issues = None if args.no_issue else GitHubIssues(token)
     try:
-        results = process_outbox(args.outbox, token, issues)
+        results = process_outbox(args.outbox, tokens, report=not args.no_issue,
+                                 repository=args.repository, limit=args.limit)
     finally:
-        if issues is not None:
-            issues.close()
+        tokens.close()
     for result in results:
         print(f"{result.path.name[:24]}…  {result.outcome}  {result.detail}", file=sys.stderr)
     if not results:
-        print("nothing to do: the outbox is empty", file=sys.stderr)
+        print("nothing to do: no matching messages in the outbox", file=sys.stderr)
+    # "waiting" is not a failure: those messages are handled once the App is installed.
     return EXIT_FAILED if any(result.outcome == "retry" for result in results) else EXIT_OK
 
 
