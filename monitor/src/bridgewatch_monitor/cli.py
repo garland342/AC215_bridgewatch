@@ -542,6 +542,7 @@ def _run_webhook_command(args: argparse.Namespace) -> int:
     # Imported here so the other commands don't pay for loading the web stack.
     import uvicorn
 
+    from bridgewatch_monitor.installations import request_review
     from bridgewatch_monitor.webhook import SECRET_VARIABLE, Context, create_app, route
 
     secret = os.environ.get(SECRET_VARIABLE, "").strip()
@@ -560,7 +561,8 @@ def _run_webhook_command(args: argparse.Namespace) -> int:
     print(f"Receiving GitHub App webhooks on http://{args.host}:{args.port}/webhook; "
           f"subscriptions in {context.subscribers}. Stop with Ctrl+C.", file=sys.stderr)
     try:
-        uvicorn.run(create_app(secret, lambda event, payload: route(event, payload, context)),
+        uvicorn.run(create_app(secret, lambda event, payload: route(event, payload, context),
+                               review=lambda repository: request_review(app, repository, sources, context.subscribers)),
                     host=args.host, port=args.port, log_level="warning")
     finally:
         app.close()

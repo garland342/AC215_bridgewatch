@@ -2,10 +2,11 @@
 
 import io
 import json
+import time
 
 import httpx
 import pytest
-from test_hosted import TOKEN, FakeGitHub, fake_cloner, fake_runner
+from test_hosted import TOKEN, FakeGitHub, example, fake_cloner, fake_runner
 
 from bridgewatch_agent.hosted import process_outbox
 from bridgewatch_agent.onboarding import (
@@ -82,7 +83,7 @@ def test_the_worker_opens_one_issue_for_an_onboarding_message(tmp_path):
     seen, github = {}, FakeGitHub()
 
     (result,) = process_outbox(outbox, lambda repository: TOKEN, issues_for=lambda token: github.client(),
-                               runner=fake_runner(seen=seen), cloner=fake_cloner({}))
+                               runner=fake_runner(seen=seen), cloner=fake_cloner({}), onboarding_only=True)
 
     assert result.outcome == "reported"
     assert "ONBOARDING DATA" in seen["task"]
@@ -99,7 +100,28 @@ def test_an_onboarding_preview_shows_the_marker_and_upgrades(tmp_path):
     (outbox / "onboarding.x.json").write_text(json.dumps(message(OPENAI)))
     out = io.StringIO()
     (result,) = process_outbox(outbox, lambda repository: TOKEN, report=False, runner=fake_runner(),
-                               cloner=fake_cloner({}), out=out)
+                               cloner=fake_cloner({}), out=out, onboarding_only=True)
     text = out.getvalue()
     assert result.outcome == "printed"
     assert text.startswith(MARKER) and "**openai** (pypi `openai`): 3.58.0 → 3.68.0" in text
+
+
+def test_the_hourly_run_leaves_a_fresh_onboarding_message_to_its_own_job(tmp_path):
+    outbox = tmp_path / "outbox"
+    outbox.mkdir()
+    onboarding = outbox / "onboarding.example-org__app.json"
+    onboarding.write_text(json.dumps(message(OPENAI)))
+    (outbox / "event.json").write_text(json.dumps({"repository": REPO, "envelope": example()}))
+    run = dict(issues_for=lambda token: FakeGitHub().client(), runner=fake_runner(), cloner=fake_cloner({}))
+
+    # The webhook's Job: only the onboarding message, however new.
+    (result,) = process_outbox(outbox, lambda r: TOKEN, onboarding_only=True, **run)
+    assert result.path.name == onboarding.name and result.outcome == "reported"
+
+    # The hourly run: skips a fresh one, takes one whose Job never ran.
+    onboarding = outbox / "onboarding.other.json"
+    onboarding.write_text(json.dumps(message(OPENAI)))
+    (result,) = process_outbox(outbox, lambda r: TOKEN, **run)
+    assert result.path.name == "event.json" and onboarding.exists()
+    (result,) = process_outbox(outbox, lambda r: TOKEN, now=lambda: time.time() + 3600, **run)
+    assert result.path.name == onboarding.name and result.outcome == "reported"

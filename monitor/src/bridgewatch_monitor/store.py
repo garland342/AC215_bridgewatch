@@ -264,6 +264,21 @@ class Store:
         _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
         return path
 
+    def last_review_request(self, repository: str) -> float | None:
+        """When the repository's latest onboarding review was queued (a Unix time), or ``None``.
+
+        The onboarding message's file time: still waiting in the outbox, or
+        moved to ``done/`` or ``failed/`` by the worker (moving keeps the
+        time). Used for the on-demand review's cooldown.
+        """
+        name = f"onboarding.{repository.replace('/', '__')}.json"
+        times = [
+            path.stat().st_mtime
+            for path in (self.outbox_dir / name, self.outbox_dir / "done" / name, self.outbox_dir / "failed" / name)
+            if path.exists()
+        ]
+        return max(times, default=None)
+
     # -- notified.txt -------------------------------------------------------
 
     def load_notified(self) -> set[tuple[str, str]]:

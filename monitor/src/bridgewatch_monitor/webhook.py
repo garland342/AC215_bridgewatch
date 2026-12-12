@@ -33,6 +33,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -43,7 +44,13 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from bridgewatch_monitor.github_app import GitHubApp
-from bridgewatch_monitor.installations import remove_installation, remove_repositories, sync_repository
+from bridgewatch_monitor.installations import (
+    ReviewResult,
+    remove_installation,
+    remove_repositories,
+    request_review,
+    sync_repository,
+)
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.subscribe import is_dependency_file, rename, unsubscribe
 
@@ -58,6 +65,12 @@ REMEMBERED_DELIVERIES = 1000
 # A push payload lists at most this many commits; a longer push may have
 # changed dependency files in commits we can't see, so it is checked anyway.
 PUSH_COMMIT_LIMIT = 2048
+# A comment starting with this asks for an on-demand review (see request_review).
+REVIEW_COMMAND = "/bridgewatch review"
+# Who may ask: people with push access or org membership. GitHub states the
+# commenter's relationship in the event itself (``author_association``).
+REVIEWERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
 
 
 def verify_signature(secret: str, body: bytes, header: str | None) -> bool:
@@ -98,6 +111,8 @@ def route(event: str, payload: dict[str, Any], context: Context) -> list[str]:
     repository renamed, transferred      move the entry to the new name
     repository deleted, archived         unsubscribe
     repository unarchived                discover and subscribe again
+    issue_comment created                ``/bridgewatch review`` from a
+                                         collaborator: review now, and reply
     anything else                        nothing (ping, suspend, permissions...)
     ===================================  ==========================================
 
@@ -128,6 +143,8 @@ def route(event: str, payload: dict[str, Any], context: Context) -> list[str]:
         return _push(payload, installation_id, context)
     if event == "repository":
         return _repository(payload, action, installation_id, context)
+    if event == "issue_comment" and action == "created":
+        return _comment(payload, installation_id, context)
     return [f"{event}{'.' + action if action else ''}: nothing to do"]
 
 
@@ -180,12 +197,47 @@ def _repository(payload: dict[str, Any], action: str, installation_id: int, cont
     return [f"repository.{action}: nothing to do"]
 
 
-def create_app(secret: str, handle: Callable[[str, dict[str, Any]], list[str]]) -> FastAPI:
+def _comment(payload: dict[str, Any], installation_id: int, context: Context) -> list[str]:
+    """Answer a ``/bridgewatch review`` comment: start the review, then reply on the issue.
+
+    Comments by bots (including BridgeWatch's own replies) and by people
+    without write access or membership never start a review.
+    """
+    name = payload["repository"]["full_name"]
+    comment = payload.get("comment") or {}
+    if not (comment.get("body") or "").strip().lower().startswith(REVIEW_COMMAND):
+        return [f"{name}: comment; not a BridgeWatch command"]
+    user = comment.get("user") or {}
+    if user.get("type") == "Bot":
+        return [f"{name}: {REVIEW_COMMAND} from a bot; ignored"]
+    if comment.get("author_association") not in REVIEWERS:
+        result = ReviewResult(False, "only the repository's owners, members and collaborators can request a review")
+    else:
+        result = request_review(context.app, name, context.sources, context.subscribers)
+    reply = ("BridgeWatch: " if result.started else "BridgeWatch did not start a review: ") + result.message
+    if result.started:
+        reply += " The result will be posted in the repository's *BridgeWatch: upgrade review* issue."
+    try:
+        with context.app.client_for(installation_id, name) as github:
+            github.comment(name, payload["issue"]["number"], reply)
+    except Exception as error:  # the review itself is unaffected
+        logger.warning("%s: could not reply to the review comment: %s", name, error)
+    return [f"{name}: {REVIEW_COMMAND} by {user.get('login')}: {result.message}"]
+
+
+def create_app(
+    secret: str,
+    handle: Callable[[str, dict[str, Any]], list[str]],
+    review: Callable[[str], ReviewResult] | None = None,
+) -> FastAPI:
     """Build the web server. ``handle(event, payload)`` does the work; tests pass a fake one.
 
     Args:
         secret: The webhook secret entered on the App's settings page.
         handle: Called in a background thread after GitHub has its answer.
+        review: Starts an on-demand review of one repository, for the
+            dashboard's "Review now" button (``POST /api/review``); without
+            it the endpoint isn't served.
     """
     if not secret:
         raise ValueError(f"{SECRET_VARIABLE} is empty")
@@ -205,6 +257,23 @@ def create_app(secret: str, handle: Callable[[str, dict[str, Any]], list[str]]) 
     @api.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    if review is not None:
+
+        @api.post("/api/review")
+        def review_now(body: dict[str, Any]) -> dict[str, Any]:
+            # A plain function: FastAPI runs it in a worker thread, since it
+            # reads the repository on GitHub (a few seconds).
+            repository = body.get("repository")
+            if not isinstance(repository, str) or not REPOSITORY_PATTERN.match(repository):
+                raise HTTPException(status_code=400, detail="expected {\"repository\": \"owner/name\"}")
+            try:
+                result = review(repository)
+            except Exception:
+                logger.exception("review of %s failed", repository)
+                raise HTTPException(status_code=502, detail="the repository could not be read; try again") from None
+            logger.info("review requested from the dashboard: %s", result.message)
+            return {"started": result.started, "message": result.message}
 
     @api.post("/webhook")
     async def receive(request: Request, background: BackgroundTasks) -> JSONResponse:

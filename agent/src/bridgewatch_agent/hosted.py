@@ -48,6 +48,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -80,6 +81,10 @@ GITHUB_API = "https://api.github.com"
 MAX_REPORT_CHARS = 60_000
 # How many pages of the repository's issues to search for an earlier report.
 MAX_ISSUE_PAGES = 10
+# An onboarding message this new is being reviewed by its own Job (started by
+# the webhook when the repository connected); the hourly run leaves it alone,
+# and only picks it up if that Job never ran.
+ONBOARDING_GRACE_SECONDS = 1_800
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -385,6 +390,8 @@ def process_outbox(
     out=sys.stdout,
     repository: str | None = None,
     limit: int | None = None,
+    onboarding_only: bool = False,
+    now: Callable[[], float] = time.time,
 ) -> list[OutboxResult]:
     """Handle the messages in ``outbox``, oldest first.
 
@@ -399,11 +406,20 @@ def process_outbox(
         issues_for: Builds the issue client from a token; tests pass a fake.
         repository: Only handle messages for this ``owner/name``.
         limit: Handle at most this many messages (after the filter).
+        onboarding_only: Only handle onboarding messages (``--onboarding``,
+            the Job the webhook starts when a repository connects). Without
+            it, onboarding messages younger than ``ONBOARDING_GRACE_SECONDS``
+            are skipped: their own Job is handling them.
     """
     results: list[OutboxResult] = []
     for path in sorted(outbox.glob("*.json"), key=lambda candidate: candidate.stat().st_mtime):
         if limit is not None and len(results) >= limit:
             break
+        is_onboarding = path.name.startswith("onboarding.")
+        if onboarding_only and not is_onboarding:
+            continue
+        if is_onboarding and not onboarding_only and now() - path.stat().st_mtime < ONBOARDING_GRACE_SECONDS:
+            continue
         try:
             message = json.loads(path.read_text(encoding="utf-8"))
             target = message["repository"]
@@ -503,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="only handle messages for this repository")
     parser.add_argument("--limit", type=int, metavar="N",
                         help="handle at most N messages (e.g. 1 while testing)")
+    parser.add_argument("--onboarding", action="store_true",
+                        help="only handle onboarding reviews of newly connected repositories")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be at least 1")
@@ -518,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         results = process_outbox(args.outbox, tokens, report=not args.no_issue,
-                                 repository=args.repository, limit=args.limit)
+                                 repository=args.repository, limit=args.limit, onboarding_only=args.onboarding)
     finally:
         tokens.close()
     for result in results:

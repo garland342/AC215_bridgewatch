@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getJson } from './api'
+import { getJson, postJson } from './api'
 
 // Connect a repository (install the BridgeWatch GitHub App) and see which
 // repositories BridgeWatch watches: the monitor's subscribers.json and the
@@ -60,6 +60,9 @@ function returnedFromInstall() {
 // files, so after an install the list is fetched again at these delays (ms).
 const RELOAD_AFTER_INSTALL = [3000, 10000]
 
+// The outcome of "Review now" for one repository, shown under its button.
+type ReviewState = { busy: boolean; started?: boolean; message?: string }
+
 // UTC, the monitor's time zone: a subscription "since" 2026-11-26T00:00:00Z
 // would otherwise show as Nov 25 in the Americas.
 function formatDate(value: string | null) {
@@ -71,6 +74,22 @@ export default function SubscriptionsPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [justInstalled] = useState(returnedFromInstall)
+  const [reviews, setReviews] = useState<Record<string, ReviewState>>({})
+
+  // "Review now": served by the webhook service (the only writer of the
+  // subscriptions and the outbox), which re-reads the repository and starts
+  // one agent run over every watched package it is behind on. It refuses
+  // repeat requests for 30 minutes, since the page is public and runs cost money.
+  const reviewNow = async (repository: string) => {
+    setReviews((current) => ({ ...current, [repository]: { busy: true } }))
+    try {
+      const result = await postJson<{ started: boolean; message: string }>('/api/review', { repository })
+      setReviews((current) => ({ ...current, [repository]: { busy: false, ...result } }))
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught)
+      setReviews((current) => ({ ...current, [repository]: { busy: false, started: false, message } }))
+    }
+  }
 
   // State changes only after the request settles; the Refresh button sets
   // `loading` itself.
@@ -217,6 +236,7 @@ export default function SubscriptionsPage() {
                   {/* Changes detected from this date on are reported; earlier ones aren't. */}
                   <th>Watching since</th>
                   <th>Latest reports</th>
+                  {data.install_url && <th>Review</th>}
                 </tr>
               </thead>
               <tbody>
@@ -256,6 +276,27 @@ export default function SubscriptionsPage() {
                         </ul>
                       )}
                     </td>
+                    {data.install_url && (
+                      <td>
+                        <button
+                          className="secondary"
+                          type="button"
+                          disabled={reviews[subscription.repository]?.busy}
+                          onClick={() => void reviewNow(subscription.repository)}
+                          title="Review every watched package this repository is behind on, now"
+                        >
+                          {reviews[subscription.repository]?.busy ? 'Starting…' : 'Review now'}
+                        </button>
+                        {reviews[subscription.repository]?.message && (
+                          <p
+                            className={reviews[subscription.repository]?.started ? 'hint' : 'error'}
+                            role="status"
+                          >
+                            {reviews[subscription.repository]?.message}
+                          </p>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

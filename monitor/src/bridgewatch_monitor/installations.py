@@ -26,11 +26,14 @@ Rules, as agreed for the first version:
 """
 
 import logging
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 
+from bridgewatch_monitor import onboarding_job
 from bridgewatch_monitor.github import GitHubError
 from bridgewatch_monitor.github_app import GitHubApp
 from bridgewatch_monitor.models import Source
@@ -48,6 +51,10 @@ from bridgewatch_monitor.subscribe import (
 logger = logging.getLogger(__name__)
 
 SUBSCRIBED_BY = "the BridgeWatch GitHub App"
+# On-demand reviews (a `/bridgewatch review` comment, the dashboard's button)
+# run the agent, which costs money, and the dashboard is public: at most one
+# per repository in this window, counting the review queued when it connected.
+REVIEW_COOLDOWN_SECONDS = 1_800
 
 
 def onboarding_packages(
@@ -55,15 +62,16 @@ def onboarding_packages(
 ) -> list[dict]:
     """The watched packages a repository is behind on: its version, the latest, where the code lives.
 
-    Assumed versions are the latest by definition, and a package whose version
-    is unknown or whose latest release can't be read is left out.
+    An assumed version was the latest when the repository connected, so it
+    counts only once a newer release exists. A package whose version is
+    unknown or whose latest release can't be read is left out.
     """
     by_integration = {source.integration: source for source in sources if source.notify}
     behind = []
     for integration, version in sorted(entry.get("versions", {}).items()):
         source = by_integration.get(integration)
         found = discovery.integrations.get(integration)
-        if source is None or not found or integration in entry.get("assumed", []):
+        if source is None or not found:
             continue
         newest = latest(found[0].ecosystem, found[0].name)
         try:
@@ -129,11 +137,87 @@ def sync_repository(
     )
     summary = f"{repository}: subscribed to {', '.join(entry['integrations'])}" + (f" (versions {pins})" if pins else "")
     if not was_subscribed:
-        behind = onboarding_packages(entry, discovery, sources, latest)
-        if behind:
-            Store(path.parent).write_onboarding(repository, {"packages": behind})
-            summary += f"; onboarding analysis queued for {len(behind)} package(s) behind their latest release"
+        queued = _queue_review(repository, entry, discovery, sources, path, latest)
+        if queued:
+            summary += f"; onboarding analysis {queued}"
     return summary
+
+
+def _queue_review(
+    repository: str, entry: dict, discovery: Discovery, sources: list[Source], path: Path, latest: LatestLookup
+) -> str | None:
+    """Queue one review of every package the repository is behind on, and start it; describe it.
+
+    Returns ``None`` when no package is behind (nothing to review).
+    """
+    behind = onboarding_packages(entry, discovery, sources, latest)
+    if not behind:
+        return None
+    Store(path.parent).write_onboarding(repository, {"packages": behind})
+    names = ", ".join(f"{p['integration']} {p['version']}→{p['latest']}" for p in behind)
+    # In the cluster, start the review now instead of at the next hourly run.
+    job = onboarding_job.launch_onboarding(repository)
+    return f"queued for {len(behind)} package(s) behind their latest release ({names})" + (
+        f"; started job {job}" if job else "; the next hourly run will start it"
+    )
+
+
+@dataclass
+class ReviewResult:
+    """The outcome of an on-demand review request, for a reply comment or the dashboard."""
+
+    started: bool
+    message: str
+
+
+def request_review(
+    app: GitHubApp,
+    repository: str,
+    sources: list[Source],
+    path: Path,
+    *,
+    latest: LatestLookup | None = None,
+    now: Callable[[], float] = time.time,
+) -> ReviewResult:
+    """Review a connected repository now: every watched package it is behind on, in one agent run.
+
+    The same review a repository gets when it first connects (see
+    ``sync_repository``), on request. Its dependency files are read again
+    first, so the review sees today's versions, and the result updates the
+    repository's existing upgrade-review issue rather than opening another.
+
+    Refused (``started=False``, with the reason) for a repository not
+    connected through the App, within ``REVIEW_COOLDOWN_SECONDS`` of the
+    last review, or with nothing behind.
+
+    Raises:
+        GitHubError: The repository couldn't be read.
+    """
+    connected = {name.lower(): (name, installation) for name, installation in subscribed_repositories(path).items()}
+    found = connected.get(repository.lower())
+    if found is None:
+        return ReviewResult(False, f"{repository} is not connected to BridgeWatch")
+    repository, installation_id = found
+    if installation_id is None:
+        return ReviewResult(False, f"{repository} was added by hand; install the BridgeWatch GitHub App on it first")
+    last = Store(path.parent).last_review_request(repository)
+    if last is not None and now() - last < REVIEW_COOLDOWN_SECONDS:
+        wait = max(1, round((REVIEW_COOLDOWN_SECONDS - (now() - last)) / 60))
+        return ReviewResult(False, f"{repository} had a review requested recently; try again in about {wait} min")
+
+    latest = latest or latest_version
+    with app.client_for(installation_id, repository) as github:
+        discovery = discover(repository, sources, github, latest=latest)
+    if not discovery.integrations:
+        unsubscribe(repository, sources, path=path)
+        return ReviewResult(False, f"{repository} no longer uses a package BridgeWatch monitors; unsubscribed")
+    entry = subscribe(
+        discovery, sources, delivery="hosted", path=path, installation_id=installation_id, subscribed_by=SUBSCRIBED_BY
+    )
+    queued = _queue_review(repository, entry, discovery, sources, path, latest)
+    if queued is None:
+        return ReviewResult(False, f"{repository} is on the latest release of every watched package; nothing to review")
+    return ReviewResult(True, f"Review of {repository} {queued}.")
 
 
 def remove_repositories(repositories: list[str], sources: list[Source], path: Path) -> list[str]:

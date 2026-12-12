@@ -546,6 +546,23 @@ class GitHubClient:
             f"POST {url} returned {response.status_code}: {_message(response)}{hint}", response.status_code
         )
 
+    def comment(self, repository: str, issue_number: int, body: str) -> None:
+        """Post a comment on an issue or pull request (the App's reply to a command).
+
+        Never retried, like ``dispatch``: a lost response could post twice.
+
+        Raises:
+            GitHubError: GitHub refused or couldn't be reached.
+        """
+        url = f"/repos/{repository}/issues/{issue_number}/comments"
+        try:
+            response = self._http.post(url, json={"body": body})
+        except httpx.TransportError as error:
+            raise GitHubError(f"POST {url}: network error: {error!r}") from None
+        if response.status_code != 201:
+            _raise_if_rate_limited(response)
+            raise GitHubError(f"POST {url} returned {response.status_code}: {_message(response)}", response.status_code)
+
     def _get(
         self, url: str, params: dict[str, Any], etag: str | None, tally: "_Tally", *, accept: str | None = None
     ) -> httpx.Response:

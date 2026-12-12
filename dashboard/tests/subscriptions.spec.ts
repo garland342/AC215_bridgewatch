@@ -53,7 +53,7 @@ test('offers the GitHub App install and shows what each repository is pinned to'
   await expect(page.getByRole('row', { name: /someone\/demo-app/ }).getByText('openai 3.36.0')).toBeVisible()
   // Unpinned: the integration name alone.
   await expect(page.getByRole('row', { name: /someone\/other/ }).getByText('stripe', { exact: true })).toBeVisible()
-  await expect(page.getByRole('columnheader')).toHaveText(['Repository', 'Packages', 'Watching since', 'Latest reports'])
+  await expect(page.getByRole('columnheader')).toHaveText(['Repository', 'Packages', 'Watching since', 'Latest reports', 'Review'])
   // How a repository was connected and how changes reach it are internal.
   await expect(page.getByRole('columnheader', { name: 'Connected via' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Delivery' })).toHaveCount(0)
@@ -114,3 +114,32 @@ test('hides the supported packages when the API sends none', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Connected repositories' })).toBeVisible()
   await expect(page.locator('section.supported')).toHaveCount(0)
 })
+
+test('Review now asks the webhook service and shows its answer', async ({ page }) => {
+  const asked: unknown[] = []
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: SUBSCRIPTIONS }))
+  await page.route('**/api/review', (route) => {
+    const body = route.request().postDataJSON()
+    asked.push(body)
+    return body.repository === 'someone/demo-app'
+      ? route.fulfill({ json: { started: true, message: 'Review of someone/demo-app queued for 1 package(s).' } })
+      : route.fulfill({ json: { started: false, message: 'try again in about 25 min' } })
+  })
+  await page.goto('/#/subscriptions')
+
+  const demo = page.getByRole('row', { name: /someone\/demo-app/ })
+  await demo.getByRole('button', { name: 'Review now' }).click()
+  await expect(demo.getByRole('status')).toHaveText('Review of someone/demo-app queued for 1 package(s).')
+  const other = page.getByRole('row', { name: /someone\/other/ })
+  await other.getByRole('button', { name: 'Review now' }).click()
+  await expect(other.getByRole('status')).toHaveText('try again in about 25 min')
+  expect(asked).toEqual([{ repository: 'someone/demo-app' }, { repository: 'someone/other' }])
+})
+
+test('without the GitHub App there is no Review now', async ({ page }) => {
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, install_url: null } }))
+  await page.goto('/#/subscriptions')
+  await expect(page.getByRole('row', { name: /someone\/demo-app/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review now' })).toHaveCount(0)
+})
+
