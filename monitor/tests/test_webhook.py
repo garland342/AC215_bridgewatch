@@ -548,12 +548,12 @@ def test_review_now_rereads_the_repository_and_starts_one_review(world, connecte
     context, started = connected
     world.files["acme/app"]["requirements.txt"] = "openai==3.60.0\n"  # behind now (e.g. after a revert)
     result = installations.request_review(context.app, "ACME/app", context.sources, context.subscribers)
-    assert result.started and "openai 3.60.0→3.68.0" in result.message and "started job job-1" in result.message
+    assert result.started and result.message == "Review started: openai 3.60.0 → 3.68.0."
     assert started == ["acme/app"] and onboarding_file(context, "acme/app").exists()
 
     # A second request within the cooldown is refused, wherever it comes from.
     again = installations.request_review(context.app, "acme/app", context.sources, context.subscribers)
-    assert not again.started and "try again in about 30 min" in again.message
+    assert not again.started and again.message == "Reviewed recently; available again in 30 min."
     assert started == ["acme/app"]
 
 
@@ -561,11 +561,11 @@ def test_review_now_refusals(world, connected, tmp_path):
     context, started = connected
     review = installations.request_review
     up_to_date = review(context.app, "acme/app", context.sources, context.subscribers)
-    assert not up_to_date.started and "nothing to review" in up_to_date.message
-    assert "not connected" in review(context.app, "acme/other", context.sources, context.subscribers).message
+    assert not up_to_date.started and up_to_date.message == "Up to date: nothing to review."
+    assert "Not connected" in review(context.app, "acme/other", context.sources, context.subscribers).message
     subscribe(Discovery("me/by-hand", "main", "c" * 40, integrations={"openai": [Dependency("pypi", "openai", "r")]}),
               context.sources, delivery="hosted", path=context.subscribers)
-    assert "added by hand" in review(context.app, "me/by-hand", context.sources, context.subscribers).message
+    assert "Install the BridgeWatch GitHub App" in review(context.app, "me/by-hand", context.sources, context.subscribers).message
     assert started == []
 
 
@@ -573,9 +573,9 @@ def test_a_collaborators_comment_starts_a_review_and_gets_a_reply(world, connect
     context, started = connected
     world.files["acme/app"]["requirements.txt"] = "openai==3.60.0\n"
     (line,) = route("issue_comment", comment_payload("acme/app", "/bridgewatch review please"), context)
-    assert "Review of acme/app queued" in line and started == ["acme/app"]
+    assert "Review started: openai 3.60.0 → 3.68.0." in line and started == ["acme/app"]
     ((repository, number, body),) = world.comments
-    assert (repository, number) == ("acme/app", 4) and body.startswith("BridgeWatch: Review of acme/app")
+    assert (repository, number) == ("acme/app", 4) and body.startswith("BridgeWatch: Review started: openai 3.60.0 → 3.68.0.")
 
 
 @pytest.mark.parametrize("body, association, user_type, replies", [
@@ -589,7 +589,7 @@ def test_other_comments_start_nothing(world, connected, body, association, user_
     route("issue_comment", comment_payload("acme/app", body, association, user_type), context)
     assert started == [] and len(world.comments) == replies
     if replies:
-        assert "only the repository's owners" in world.comments[0][2]
+        assert "Only the repository's owners" in world.comments[0][2]
 
 
 def test_the_review_endpoint():

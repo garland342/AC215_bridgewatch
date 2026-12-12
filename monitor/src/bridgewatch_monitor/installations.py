@@ -139,7 +139,7 @@ def sync_repository(
     if not was_subscribed:
         queued = _queue_review(repository, entry, discovery, sources, path, latest)
         if queued:
-            summary += f"; onboarding analysis {queued}"
+            summary += f"; review started: {queued}"
     return summary
 
 
@@ -154,12 +154,12 @@ def _queue_review(
     if not behind:
         return None
     Store(path.parent).write_onboarding(repository, {"packages": behind})
-    names = ", ".join(f"{p['integration']} {p['version']}→{p['latest']}" for p in behind)
+    names = ", ".join(f"{p['integration']} {p['version']} → {p['latest']}" for p in behind)
     # In the cluster, start the review now instead of at the next hourly run.
     job = onboarding_job.launch_onboarding(repository)
-    return f"queued for {len(behind)} package(s) behind their latest release ({names})" + (
-        f"; started job {job}" if job else "; the next hourly run will start it"
-    )
+    if job:
+        logger.info("%s: review job %s started", repository, job)
+    return names if job else f"{names} (at the next hourly run)"
 
 
 @dataclass
@@ -196,28 +196,28 @@ def request_review(
     connected = {name.lower(): (name, installation) for name, installation in subscribed_repositories(path).items()}
     found = connected.get(repository.lower())
     if found is None:
-        return ReviewResult(False, f"{repository} is not connected to BridgeWatch")
+        return ReviewResult(False, "Not connected to BridgeWatch.")
     repository, installation_id = found
     if installation_id is None:
-        return ReviewResult(False, f"{repository} was added by hand; install the BridgeWatch GitHub App on it first")
+        return ReviewResult(False, "Install the BridgeWatch GitHub App on this repository first.")
     last = Store(path.parent).last_review_request(repository)
     if last is not None and now() - last < REVIEW_COOLDOWN_SECONDS:
         wait = max(1, round((REVIEW_COOLDOWN_SECONDS - (now() - last)) / 60))
-        return ReviewResult(False, f"{repository} had a review requested recently; try again in about {wait} min")
+        return ReviewResult(False, f"Reviewed recently; available again in {wait} min.")
 
     latest = latest or latest_version
     with app.client_for(installation_id, repository) as github:
         discovery = discover(repository, sources, github, latest=latest)
     if not discovery.integrations:
         unsubscribe(repository, sources, path=path)
-        return ReviewResult(False, f"{repository} no longer uses a package BridgeWatch monitors; unsubscribed")
+        return ReviewResult(False, "No watched packages any more; unsubscribed.")
     entry = subscribe(
         discovery, sources, delivery="hosted", path=path, installation_id=installation_id, subscribed_by=SUBSCRIBED_BY
     )
     queued = _queue_review(repository, entry, discovery, sources, path, latest)
     if queued is None:
-        return ReviewResult(False, f"{repository} is on the latest release of every watched package; nothing to review")
-    return ReviewResult(True, f"Review of {repository} {queued}.")
+        return ReviewResult(False, "Up to date: nothing to review.")
+    return ReviewResult(True, f"Review started: {queued}.")
 
 
 def remove_repositories(repositories: list[str], sources: list[Source], path: Path) -> list[str]:

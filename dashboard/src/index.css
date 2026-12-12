@@ -700,3 +700,49 @@ a.button {
 .supported-group .tag:hover {
   background: var(--accent-bg);
 }
+
+/* Subscriptions: the Review column. Buttons keep one width so the column
+   doesn't jump between "Review now", "Reviewing…" and "Available in N min". */
+td.review {
+  white-space: nowrap;
+}
+td.review button {
+  min-width: 10.5rem;
+}
+td.review .note {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  white-space: normal;
+  max-width: 14rem;
+}
+
+/* A review in progress: a small spinner in the banner, the row and its button. */
+.spinner {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.45em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+.notice.working {
+  display: block;
+}
+td .pending {
+  margin: 0 0 0.35rem;
+  color: var(--accent, #a78bfa);
+  font-size: 0.9rem;
+}

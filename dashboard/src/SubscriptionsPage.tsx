@@ -24,6 +24,10 @@ type Subscription = {
   // Exact pinned version per integration; releases at or below it aren't reported.
   versions: Record<string, string>
   reports: Report[]
+  // Connected through the GitHub App (not added by hand); optional for older APIs.
+  app_connected?: boolean
+  // The on-demand review's state, from the monitor's outbox.
+  review?: { state: 'ready' | 'reviewing' | 'cooldown'; available_at?: string }
 }
 
 // A package whose releases BridgeWatch reports (from the monitor's sources.json).
@@ -60,8 +64,18 @@ function returnedFromInstall() {
 // files, so after an install the list is fetched again at these delays (ms).
 const RELOAD_AFTER_INSTALL = [3000, 10000]
 
-// The outcome of "Review now" for one repository, shown under its button.
-type ReviewState = { busy: boolean; started?: boolean; message?: string }
+// A refused "Review now" (e.g. nothing to review), shown briefly under the button.
+type ReviewNote = { message: string; error?: boolean }
+
+// While a review runs or a button waits out its cooldown, the list is
+// fetched again this often, so the page shows when the review is done.
+const REVIEW_POLL_MS = 15000
+// How long a refusal note stays under the button.
+const NOTE_MS = 6000
+
+function minutesUntil(iso: string | undefined) {
+  return iso ? Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / 60000)) : 1
+}
 
 // UTC, the monitor's time zone: a subscription "since" 2026-11-26T00:00:00Z
 // would otherwise show as Nov 25 in the Americas.
@@ -74,22 +88,9 @@ export default function SubscriptionsPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [justInstalled] = useState(returnedFromInstall)
-  const [reviews, setReviews] = useState<Record<string, ReviewState>>({})
+  const [busy, setBusy] = useState<string | null>(null)
+  const [notes, setNotes] = useState<Record<string, ReviewNote>>({})
 
-  // "Review now": served by the webhook service (the only writer of the
-  // subscriptions and the outbox), which re-reads the repository and starts
-  // one agent run over every watched package it is behind on. It refuses
-  // repeat requests for 30 minutes, since the page is public and runs cost money.
-  const reviewNow = async (repository: string) => {
-    setReviews((current) => ({ ...current, [repository]: { busy: true } }))
-    try {
-      const result = await postJson<{ started: boolean; message: string }>('/api/review', { repository })
-      setReviews((current) => ({ ...current, [repository]: { busy: false, ...result } }))
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : String(caught)
-      setReviews((current) => ({ ...current, [repository]: { busy: false, started: false, message } }))
-    }
-  }
 
   // State changes only after the request settles; the Refresh button sets
   // `loading` itself.
@@ -104,6 +105,53 @@ export default function SubscriptionsPage() {
       if (!signal?.aborted) setLoading(false)
     }
   }, [])
+
+  const note = (repository: string, value: ReviewNote) => {
+    setNotes((current) => ({ ...current, [repository]: value }))
+    window.setTimeout(
+      () => setNotes((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== repository))),
+      NOTE_MS,
+    )
+  }
+
+  // "Review now": served by the webhook service (the only writer of the
+  // subscriptions and the outbox), which re-reads the repository and starts
+  // one agent run over every watched package it is behind on. It refuses
+  // repeat requests for 30 minutes, since the page is public and runs cost money.
+  // A started review shows up as the repository's `review.state`, so the list
+  // is simply fetched again.
+  const reviewNow = async (repository: string) => {
+    setBusy(repository)
+    try {
+      const result = await postJson<{ started: boolean; message: string }>('/api/review', { repository })
+      if (!result.started) note(repository, { message: result.message })
+      await load()
+    } catch (caught) {
+      note(repository, { message: caught instanceof Error ? caught.message : String(caught), error: true })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // People connect repositories on GitHub, usually in another tab (and GitHub
+  // only sends them back here for a first install). Fetch again whenever this
+  // tab is shown again, so a newly connected repository and its review appear.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [load])
+
+  // Keep the page current while a review runs or a cooldown counts down.
+  const waiting = data?.subscriptions.some((s) => s.review && s.review.state !== 'ready') ?? false
+  const reviewing = (data?.subscriptions ?? []).filter((s) => s.review?.state === 'reviewing').map((s) => s.repository)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setInterval(() => void load(), REVIEW_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [waiting, load])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -135,6 +183,15 @@ export default function SubscriptionsPage() {
         <h1>Subscriptions</h1>
         <p>Repositories BridgeWatch tells about upstream changes, and what it reported to them.</p>
       </header>
+
+      {reviewing.length > 0 && (
+        <p className="notice working" role="status">
+          <span className="spinner" aria-hidden="true" />
+          BridgeWatch is reviewing{' '}
+          {reviewing.length === 1 ? <code>{reviewing[0]}</code> : `${reviewing.length} repositories`}. This
+          takes a few minutes; the report will appear below and as an issue in the repository.
+        </p>
+      )}
 
       {justInstalled && (
         <p className="notice" role="status">
@@ -261,8 +318,13 @@ export default function SubscriptionsPage() {
                     </td>
                     <td>{formatDate(subscription.since)}</td>
                     <td>
+                      {subscription.review?.state === 'reviewing' && (
+                        <p className="pending">
+                          <span className="spinner" aria-hidden="true" /> Reviewing…
+                        </p>
+                      )}
                       {subscription.reports.length === 0 ? (
-                        <span className="hint">None yet</span>
+                        subscription.review?.state !== 'reviewing' && <span className="hint">None yet</span>
                       ) : (
                         <ul className="reports">
                           {subscription.reports.map((report) => (
@@ -277,22 +339,35 @@ export default function SubscriptionsPage() {
                       )}
                     </td>
                     {data.install_url && (
-                      <td>
-                        <button
-                          className="secondary"
-                          type="button"
-                          disabled={reviews[subscription.repository]?.busy}
-                          onClick={() => void reviewNow(subscription.repository)}
-                          title="Review every watched package this repository is behind on, now"
-                        >
-                          {reviews[subscription.repository]?.busy ? 'Starting…' : 'Review now'}
-                        </button>
-                        {reviews[subscription.repository]?.message && (
-                          <p
-                            className={reviews[subscription.repository]?.started ? 'hint' : 'error'}
-                            role="status"
+                      <td className="review">
+                        {subscription.app_connected === false ? (
+                          <span className="hint">App not installed</span>
+                        ) : subscription.review?.state === 'reviewing' || busy === subscription.repository ? (
+                          <button className="secondary" type="button" disabled>
+                            <span className="spinner" aria-hidden="true" /> Reviewing…
+                          </button>
+                        ) : subscription.review?.state === 'cooldown' ? (
+                          <button
+                            className="secondary"
+                            type="button"
+                            disabled
+                            title="One review per repository every 30 minutes"
                           >
-                            {reviews[subscription.repository]?.message}
+                            Available in {minutesUntil(subscription.review.available_at)} min
+                          </button>
+                        ) : (
+                          <button
+                            className="secondary"
+                            type="button"
+                            onClick={() => void reviewNow(subscription.repository)}
+                            title="Review every watched package this repository is behind on"
+                          >
+                            Review now
+                          </button>
+                        )}
+                        {notes[subscription.repository] && (
+                          <p className={notes[subscription.repository].error ? 'note error' : 'note hint'} role="status">
+                            {notes[subscription.repository].message}
                           </p>
                         )}
                       </td>

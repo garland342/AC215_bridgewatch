@@ -183,11 +183,22 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage]) -> str
     return "\n".join(lines)
 
 
+# Packages named in an issue title before "and N more".
+TITLE_PACKAGES = 3
+
+
+def upgrades_label(packages: list[BehindPackage]) -> str:
+    """The upgrades reviewed, e.g. "openai 3.36.0 → 3.68.0, fastapi 0.165.0 → 0.170.0"."""
+    shown = ", ".join(f"{p.integration} {p.version} → {p.latest}" for p in packages[:TITLE_PACKAGES])
+    hidden = len(packages) - TITLE_PACKAGES
+    return shown + (f" and {hidden} more" if hidden > 0 else "")
+
+
 def onboarding_title(packages: list[BehindPackage]) -> str:
-    count = len(packages)
-    return f"BridgeWatch: upgrade review for {count} package{'s' if count != 1 else ''}"
+    """Like a release's issue title ("BridgeWatch: openai release v3.68.0")."""
+    return f"BridgeWatch: {upgrades_label(packages)}"
 
 
 def onboarding_change(packages: list[BehindPackage]) -> str:
     """One line for reports.jsonl and the dashboard: which upgrades were reviewed."""
-    return "onboarding: " + ", ".join(f"{p.integration} {p.version}→{p.latest}" for p in packages)
+    return upgrades_label(packages)

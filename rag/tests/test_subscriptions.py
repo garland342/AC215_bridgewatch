@@ -1,6 +1,7 @@
 """Tests for the read-only subscriptions endpoint (GET /subscriptions)."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -158,3 +159,33 @@ def test_the_real_monitor_registry_lists_twenty_packages():
     packages = supported_packages(real)
     assert len(packages) == 20
     assert {"pypi", "npm"} == {p["ecosystem"] for p in packages}
+
+
+def test_review_state_follows_the_onboarding_message(tmp_path):
+    from bridgewatch_rag.subscriptions import review_state
+
+    outbox = tmp_path / "outbox"
+    (outbox / "done").mkdir(parents=True)
+    name = "onboarding.acme__app.json"
+    assert review_state(outbox, "acme/app") == {"state": "ready"}
+
+    (outbox / name).write_text("{}")
+    assert review_state(outbox, "acme/app") == {"state": "reviewing"}
+
+    (outbox / name).rename(outbox / "done" / name)  # the worker finished it
+    os.utime(outbox / "done" / name, (1_000_000, 1_000_000))
+    assert review_state(outbox, "acme/app", now=1_000_600) == {
+        "state": "cooldown", "available_at": "1970-01-12T14:16:40Z"}
+    assert review_state(outbox, "acme/app", now=1_002_000) == {"state": "ready"}
+
+
+def test_subscriptions_say_which_repositories_the_app_covers(tmp_path):
+    subscribers = tmp_path / "subscribers.json"
+    subscribers.write_text(json.dumps({"subscribers": [
+        {"repository": "acme/app", "integrations": ["openai"], "installation_id": 7},
+        {"repository": "me/by-hand", "integrations": ["openai"]},
+    ]}))
+    result = read_subscriptions(subscribers, tmp_path / "outbox" / "reports.jsonl", tmp_path / "none.json")
+    assert [(s["app_connected"], s["review"]) for s in result["subscriptions"]] == [
+        (True, {"state": "ready"}), (False, {"state": "ready"})]
+

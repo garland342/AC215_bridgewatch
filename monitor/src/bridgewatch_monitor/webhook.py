@@ -211,12 +211,12 @@ def _comment(payload: dict[str, Any], installation_id: int, context: Context) ->
     if user.get("type") == "Bot":
         return [f"{name}: {REVIEW_COMMAND} from a bot; ignored"]
     if comment.get("author_association") not in REVIEWERS:
-        result = ReviewResult(False, "only the repository's owners, members and collaborators can request a review")
+        result = ReviewResult(False, "Only the repository's owners, members and collaborators can request a review.")
     else:
         result = request_review(context.app, name, context.sources, context.subscribers)
-    reply = ("BridgeWatch: " if result.started else "BridgeWatch did not start a review: ") + result.message
+    reply = f"BridgeWatch: {result.message}"
     if result.started:
-        reply += " The result will be posted in the repository's *BridgeWatch: upgrade review* issue."
+        reply += " The result will be posted as an issue."
     try:
         with context.app.client_for(installation_id, name) as github:
             github.comment(name, payload["issue"]["number"], reply)

@@ -2,12 +2,14 @@
 
 import io
 import json
+import os
 import time
 
 import httpx
 import pytest
 from test_hosted import TOKEN, FakeGitHub, example, fake_cloner, fake_runner
 
+from bridgewatch_agent.github_app import AppNotInstalled
 from bridgewatch_agent.hosted import process_outbox
 from bridgewatch_agent.onboarding import (
     MARKER,
@@ -90,7 +92,7 @@ def test_the_worker_opens_one_issue_for_an_onboarding_message(tmp_path):
     assert github.calls[-1] == ("POST", f"/repos/{REPO}/issues")
     (record,) = [json.loads(line) for line in (outbox / "reports.jsonl").read_text().splitlines()]
     assert record["event_id"] == "onboarding"
-    assert record["change"] == "onboarding: openai 3.58.0→3.68.0, fastapi 0.165.0→0.170.0"
+    assert record["change"] == "openai 3.58.0 → 3.68.0, fastapi 0.165.0 → 0.170.0"
     assert (outbox / "done" / "onboarding.example-org__app.json").exists()
 
 
@@ -103,7 +105,8 @@ def test_an_onboarding_preview_shows_the_marker_and_upgrades(tmp_path):
                                cloner=fake_cloner({}), out=out, onboarding_only=True)
     text = out.getvalue()
     assert result.outcome == "printed"
-    assert text.startswith(MARKER) and "**openai** (pypi `openai`): 3.58.0 → 3.68.0" in text
+    assert text.startswith(MARKER) and "- openai (openai/openai-python): 3.58.0 → [3.68.0]" in text
+    assert "onboarding" not in text.lower().replace(MARKER, "")
 
 
 def test_the_hourly_run_leaves_a_fresh_onboarding_message_to_its_own_job(tmp_path):
@@ -125,3 +128,30 @@ def test_the_hourly_run_leaves_a_fresh_onboarding_message_to_its_own_job(tmp_pat
     assert result.path.name == "event.json" and onboarding.exists()
     (result,) = process_outbox(outbox, lambda r: TOKEN, now=lambda: time.time() + 3600, **run)
     assert result.path.name == onboarding.name and result.outcome == "reported"
+
+
+def test_messages_waiting_for_the_app_do_not_use_up_the_limit(tmp_path):
+    outbox = tmp_path / "outbox"
+    outbox.mkdir()
+    for index in range(3):  # oldest first: three orders for a repository without the App
+        (outbox / f"a{index}.json").write_text(json.dumps({"repository": "someone/no-app", "envelope": example()}))
+        os.utime(outbox / f"a{index}.json", (index, index))
+    (outbox / "b.json").write_text(json.dumps({"repository": REPO, "envelope": example()}))
+
+    def tokens(repository):
+        if repository == "someone/no-app":
+            raise AppNotInstalled("the BridgeWatch GitHub App is not installed on someone/no-app")
+        return TOKEN
+
+    results = process_outbox(outbox, tokens, issues_for=lambda token: FakeGitHub().client(), runner=fake_runner(),
+                             cloner=fake_cloner({}), limit=1)
+    assert [r.outcome for r in results] == ["waiting", "waiting", "waiting", "reported"]
+
+
+def test_titles_name_the_upgrades_like_a_release_issue():
+    from bridgewatch_agent.onboarding import onboarding_title
+
+    packages = load_onboarding(message(*[{**OPENAI, "integration": name} for name in ("a", "b", "c", "d", "e")]))
+    assert onboarding_title(packages[:1]) == "BridgeWatch: a 3.58.0 → 3.68.0"
+    assert onboarding_title(packages).endswith("c 3.58.0 → 3.68.0 and 2 more")
+

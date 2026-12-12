@@ -36,6 +36,8 @@ The response also includes:
 
 import json
 import re
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -78,6 +80,30 @@ def supported_packages(sources_path: Path | None = None) -> list[dict]:
                     "repository": source.get("repository"),
                 })
     return sorted(packages, key=lambda p: (str(p["ecosystem"]), p["name"]))
+
+
+# How long after a review was requested the next one is refused. Must match
+# the monitor's installations.REVIEW_COOLDOWN_SECONDS, which enforces it.
+REVIEW_COOLDOWN_SECONDS = 1_800
+
+
+def review_state(outbox: Path, repository: str, now: float | None = None) -> dict:
+    """Where the repository's upgrade review stands, for the dashboard's "Review now" button.
+
+    Read from the monitor's outbox: an onboarding message still queued means
+    a review is running (or about to); one the worker moved to ``done/`` or
+    ``failed/`` less than the cooldown ago means the button isn't available
+    yet. The file's time is when the review was requested.
+    """
+    name = f"onboarding.{repository.replace('/', '__')}.json"
+    if (outbox / name).exists():
+        return {"state": "reviewing"}
+    times = [path.stat().st_mtime for path in (outbox / "done" / name, outbox / "failed" / name) if path.exists()]
+    current = time.time() if now is None else now
+    if times and current - max(times) < REVIEW_COOLDOWN_SECONDS:
+        available = datetime.fromtimestamp(max(times) + REVIEW_COOLDOWN_SECONDS, UTC)
+        return {"state": "cooldown", "available_at": available.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    return {"state": "ready"}
 
 
 def read_subscriptions(
@@ -126,6 +152,10 @@ def read_subscriptions(
                 if isinstance(name, str) and isinstance(version, str)
             },
             "reports": latest[:REPORTS_PER_REPOSITORY],
+            # Connected through the GitHub App (not added by hand): only those
+            # can be reviewed on demand.
+            "app_connected": isinstance(entry.get("installation_id"), int),
+            "review": review_state(reports_path.parent, repository),
         })
     return {"configured": True, "install_url": link, "supported": supported, "subscriptions": subscriptions}
 
