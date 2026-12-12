@@ -3,7 +3,8 @@
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
 prints a short report and returns an exit code. Commands: ``check``,
-``backfill``, ``manifest``, ``envelope``, ``subscribe`` and ``notify``.
+``backfill``, ``manifest``, ``envelope``, ``subscribe``, ``notify`` and
+``app-status``.
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
@@ -19,7 +20,8 @@ is all a scheduler sees:
 ``envelope`` is not a monitoring run: it prints one event's envelope (the
 JSON the agent receives) and exits 1 if that event can't be sent. ``notify``
 exits 1 if any delivery failed (it is retried next run) and 2 for a broken
-``subscribers.json`` or a missing dispatch token.
+``subscribers.json`` or a missing dispatch token. ``app-status`` exits 2 when
+the GitHub App isn't configured and 1 when GitHub refuses it.
 
 The report goes to stdout; warnings (missing token, retries, gaps) go to
 stderr, so the report can be saved or piped without them.
@@ -37,6 +39,7 @@ from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_ba
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
 from bridgewatch_monitor.envelope import EnvelopeError, build_envelope
 from bridgewatch_monitor.github import GitHubClient, GitHubError
+from bridgewatch_monitor.github_app import GitHubApp, GitHubAppConfigError
 from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import (
@@ -199,6 +202,23 @@ def _build_parser() -> argparse.ArgumentParser:
         help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
     )
     notify.set_defaults(handler=_run_notify_command)
+
+    app_status = commands.add_parser(
+        "app-status",
+        help="check that the GitHub App's ID and private key work, and list its installations",
+        description=(
+            "Log in as the BridgeWatch GitHub App (BRIDGEWATCH_APP_ID plus "
+            "BRIDGEWATCH_APP_PRIVATE_KEY_PATH or BRIDGEWATCH_APP_PRIVATE_KEY) and print the App's "
+            "permissions, webhook events and installations. With --repository, also find the "
+            "installation covering that repository and mint a token for it. Tokens are never printed."
+        ),
+    )
+    app_status.add_argument(
+        "--repository",
+        metavar="OWNER/NAME",
+        help="also check that the App can get a token for this repository",
+    )
+    app_status.set_defaults(handler=_run_app_status_command)
     return parser
 
 
@@ -376,6 +396,43 @@ def _run_notify_command(args: argparse.Namespace) -> int:
 
 
 # -- report ------------------------------------------------------------------
+
+
+def _run_app_status_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor app-status``.
+
+    Each line proves one more link of the chain: the App JWT is accepted
+    (App info), the App can see who installed it (installations), and, with
+    ``--repository``, a token can be minted for that repository.
+    """
+    try:
+        with GitHubApp.from_env() as app:
+            info = app.app_info()
+            print(f"App: {info.name} ({info.slug}), owned by {info.owner}; bot account {info.slug}[bot]")
+            print(f"  page:        {info.url}")
+            permissions = ", ".join(f"{name}={level}" for name, level in sorted(info.permissions.items()))
+            print(f"  permissions: {permissions or 'none'}")
+            print(f"  events:      {', '.join(info.events) or 'none'}")
+
+            installations = app.installations()
+            print(f"{_count(len(installations), 'installation')}")
+            for installation in installations:
+                state = "  SUSPENDED" if installation.suspended else ""
+                print(f"  {installation.id}  {installation.account}  "
+                      f"({installation.repository_selection} repositories){state}")
+
+            if args.repository:
+                installation_id = app.installation_for(args.repository)
+                token = app.installation_token(installation_id, args.repository)
+                print(f"{args.repository}: installation {installation_id}; token minted, "
+                      f"expires {token.expires_at:%H:%M} UTC")
+    except GitHubAppConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    except GitHubError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    return EXIT_OK
 
 
 def _print_report(summary: CheckSummary, total_streams: int) -> None:
