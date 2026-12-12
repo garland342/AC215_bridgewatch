@@ -74,7 +74,7 @@ EXAMPLE_SUBSCRIBERS_PATH = Path(__file__).resolve().parents[2] / "subscribers.ex
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
-SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "versions", "notes"}
+SUBSCRIBER_KEYS = {"repository", "integrations", "since", "delivery", "versions", "notes", "installation_id"}
 DELIVERIES = ("dispatch", "hosted")
 
 
@@ -97,6 +97,10 @@ class Subscriber:
         versions: The exact version the repository pins, per integration,
             e.g. ``{"openai": "3.36.0"}``. A release at or below it is
             skipped. Absent when unknown (unpinned), so nothing is skipped.
+        installation_id: The BridgeWatch GitHub App installation that covers
+            the repository, when it was subscribed through the App (webhook
+            or ``app-sync``). The worker mints its tokens from it. ``None``
+            for repositories subscribed by hand, which use a personal token.
     """
 
     repository: str
@@ -105,6 +109,7 @@ class Subscriber:
     notes: str | None = None
     delivery: str = "dispatch"
     versions: dict[str, str] = field(default_factory=dict)
+    installation_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -362,6 +367,19 @@ def _parse_subscriber(entry: Any, where: str, known_integrations: set[str]) -> S
     unknown_versions = sorted(set(versions) - set(integrations))
     if unknown_versions:
         raise SubscriberError(f'{where}: "versions" names integrations not subscribed to: {", ".join(unknown_versions)}')
+
+    installation_id = entry.get("installation_id")
+    # bool is a subclass of int in Python, so `true` would otherwise pass as 1.
+    if installation_id is not None and (
+        not isinstance(installation_id, int) or isinstance(installation_id, bool) or installation_id <= 0
+    ):
+        raise SubscriberError(f'{where}: "installation_id" must be a positive whole number')
     return Subscriber(
-        repository, tuple(integrations), moment.strftime("%Y-%m-%dT%H:%M:%SZ"), notes, delivery, dict(versions)
+        repository,
+        tuple(integrations),
+        moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        notes,
+        delivery,
+        dict(versions),
+        installation_id,
     )

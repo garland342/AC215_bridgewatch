@@ -11,9 +11,12 @@ own dependency files on GitHub and derive what it should hear about:
 4. add or update the repository's entry in ``subscribers.json``, subscribed
    from now on.
 
-This is the logic a GitHub App would run when a repository installs
-BridgeWatch, and again whenever a push changes a dependency file. Until
-then, re-run the command after dependencies change.
+The BridgeWatch GitHub App runs the same logic automatically
+(``installations.py``): when a repository installs the App, and again
+whenever a push changes one of its dependency files. Every change to
+``subscribers.json`` goes through ``_update``, which locks, validates and
+replaces the file atomically, so these writers can't corrupt it or erase
+each other's changes.
 
 Parsing is deliberately small: package names (and an exact ``==`` pin, for
 the report) from the three common formats. Lockfiles, ``setup.py`` and
@@ -22,9 +25,12 @@ the report) from the three common formats. Lockfiles, ``setup.py`` and
 
 from __future__ import annotations
 
+import fcntl
 import json
 import re
 import tomllib
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -205,6 +211,8 @@ def subscribe(
     path: Path,
     now: datetime | None = None,
     since: str | None = None,
+    installation_id: int | None = None,
+    subscribed_by: str = "`bridgewatch-monitor subscribe`",
 ) -> dict:
     """Add or update the repository's entry in ``subscribers.json``; return the entry.
 
@@ -212,6 +220,13 @@ def subscribe(
     dependency change must not replay changes it already heard about), and
     gets the newly derived integrations and the given delivery. ``since``
     overrides both, e.g. to deliver recent past changes when testing.
+
+    Args:
+        installation_id: The GitHub App installation covering the
+            repository. When omitted, an installation already recorded for
+            the repository is kept, so re-subscribing by hand doesn't
+            disconnect a repository from the App.
+        subscribed_by: Who subscribed it, for the human-readable notes.
 
     Raises:
         SubscribeError: The repository uses none of the monitored integrations.
@@ -222,37 +237,144 @@ def subscribe(
             f"{discovery.repository} declares no package BridgeWatch monitors "
             f"({len(discovery.dependencies)} packages found in {len(discovery.files)} files); not subscribed"
         )
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"subscribers": []}
-    entries = data["subscribers"]
-    existing = next((entry for entry in entries if entry.get("repository") == discovery.repository), None)
     moment = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
     packages = ", ".join(
         f"{dependency.name}{'==' + dependency.pinned if dependency.pinned else ''} ({dependency.path})"
         for found in discovery.integrations.values() for dependency in found
     )
-    entry = {
-        "repository": discovery.repository,
-        "integrations": sorted(discovery.integrations),
-        "since": since or (existing["since"] if existing else moment),
-        "delivery": delivery,
-        "notes": f"Subscribed by `bridgewatch-monitor subscribe` on {moment[:10]} from {packages}.",
-    }
-    versions = pinned_versions(discovery)
-    if versions:
-        entry["versions"] = versions
-    if existing:
-        entries[entries.index(existing)] = entry
-    else:
-        entries.append(entry)
 
-    # Validate before writing, with the same rules notify applies.
+    def change(entries: list[dict]) -> dict:
+        existing = _find(entries, discovery.repository)
+        entry = {
+            "repository": discovery.repository,
+            "integrations": sorted(discovery.integrations),
+            "since": since or (existing["since"] if existing else moment),
+            "delivery": delivery,
+            "notes": f"Subscribed by {subscribed_by} on {moment[:10]} from {packages}.",
+        }
+        versions = pinned_versions(discovery)
+        if versions:
+            entry["versions"] = versions
+        recorded = installation_id or (existing or {}).get("installation_id")
+        if recorded:
+            entry["installation_id"] = recorded
+        if existing:
+            entries[entries.index(existing)] = entry
+        else:
+            entries.append(entry)
+        return entry
+
+    return _update(path, sources, change)
+
+
+def unsubscribe(repository: str, sources: list[Source], *, path: Path) -> bool:
+    """Remove the repository's entry; return whether there was one.
+
+    Removing an absent repository is not an error, so a repeated uninstall
+    event (or one for a repository that was never subscribed) is harmless.
+    """
+    def change(entries: list[dict]) -> bool:
+        existing = _find(entries, repository)
+        if existing is None:
+            return False
+        entries.remove(existing)
+        return True
+
+    return _update(path, sources, change)
+
+
+def unsubscribe_installation(installation_id: int, sources: list[Source], *, path: Path) -> list[str]:
+    """Remove every entry recorded for one App installation; return their repositories."""
+    def change(entries: list[dict]) -> list[str]:
+        removed = [entry for entry in entries if entry.get("installation_id") == installation_id]
+        for entry in removed:
+            entries.remove(entry)
+        return [entry["repository"] for entry in removed]
+
+    return _update(path, sources, change)
+
+
+def rename(old: str, new: str, sources: list[Source], *, path: Path) -> bool:
+    """Record that a subscribed repository was renamed or transferred; return whether it was subscribed.
+
+    Everything else about the subscription (``since``, pins, installation)
+    stays: it is the same repository under a new name.
+    """
+    def change(entries: list[dict]) -> bool:
+        existing = _find(entries, old)
+        if existing is None:
+            return False
+        duplicate = _find(entries, new)
+        if duplicate is not None:  # e.g. renamed back and forth while offline
+            entries.remove(duplicate)
+        existing["repository"] = new
+        return True
+
+    return _update(path, sources, change)
+
+
+def subscribed_repositories(path: Path) -> dict[str, int | None]:
+    """Return every subscribed repository with its installation id (``None`` if subscribed by hand)."""
+    with _locked(path):
+        data = _read(path)
+    return {entry["repository"]: entry.get("installation_id") for entry in data["subscribers"]}
+
+
+# -- safe changes to subscribers.json -------------------------------------------
+
+
+def _find(entries: list[dict], repository: str) -> dict | None:
+    # GitHub names are case-insensitive: Owner/Repo and owner/repo are the same repository.
+    return next((e for e in entries if e.get("repository", "").lower() == repository.lower()), None)
+
+
+def _read(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"subscribers": []}
+
+
+@contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """Hold an exclusive lock on ``subscribers.json`` for the duration of a read-change-write.
+
+    The webhook server (several events at once), ``app-sync`` and a manual
+    ``subscribe`` can all change the file. Without a lock two of them could
+    read the same version, each make a change, and the second write would
+    silently erase the first ("lost update").
+
+    ``fcntl.flock`` is an advisory lock taken by the operating system on a
+    separate ``.lock`` file: every writer here asks for it and waits its turn.
+    The OS releases it automatically if the process dies, so a crash can't
+    leave the file locked forever. It works between threads too, because
+    each call opens its own file handle. (macOS and Linux only, like the
+    rest of the monitor's tooling; a database replaces this in the cloud.)
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    candidate = path.with_name(path.name + ".tmp")
-    candidate.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    try:
-        load_subscribers(sources, candidate)
-    except Exception:
-        candidate.unlink()
-        raise
-    candidate.replace(path)
-    return entry
+    with open(path.with_name(path.name + ".lock"), "w") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
+def _update[T](path: Path, sources: list[Source], change: Callable[[list[dict]], T]) -> T:
+    """Apply ``change`` to the subscriber list under the lock, then validate and save.
+
+    The new content is written to a temporary file, checked with the same
+    rules ``notify`` applies, and only then moved over the real file. The move
+    is atomic, so readers (``notify``, the dashboard API) see either the old
+    file or the new one, never half of one, and an invalid result is never
+    saved.
+    """
+    with _locked(path):
+        data = _read(path)
+        result = change(data["subscribers"])
+        candidate = path.with_name(path.name + ".tmp")
+        candidate.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        try:
+            load_subscribers(sources, candidate)
+        except Exception:
+            candidate.unlink()
+            raise
+        candidate.replace(path)
+        return result

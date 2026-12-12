@@ -100,13 +100,15 @@ class InstallationToken:
             log lines and tracebacks that show the object.
         expires_at: When GitHub stops accepting it (UTC).
         installation_id: The installation it was minted for.
-        repository: The single repository (``owner/name``) it can access.
+        repository: The single repository (``owner/name``) it can access,
+            or ``None`` for a metadata-only token covering the whole
+            installation (used only to list its repositories).
     """
 
     token: str = field(repr=False)
     expires_at: datetime
     installation_id: int
-    repository: str
+    repository: str | None
 
 
 @dataclass(frozen=True)
@@ -323,7 +325,7 @@ class GitHubApp:
 
     # -- stage 2: installation tokens ------------------------------------------
 
-    def installation_token(self, installation_id: int, repository: str) -> InstallationToken:
+    def installation_token(self, installation_id: int, repository: str | None) -> InstallationToken:
         """Return a token for one repository, minting one only if needed.
 
         A cached token is reused while it has more than ``REFRESH_MARGIN``
@@ -334,22 +336,28 @@ class GitHubApp:
             repository: ``owner/name``. GitHub takes only the name, because an
                 installation belongs to one account; the owner is checked
                 by GitHub, which answers 422 if the repository isn't part of
-                this installation.
+                this installation. ``None`` asks instead for a token that
+                covers every repository of the installation but may only
+                read metadata (names, default branches): enough to list
+                them, and nothing else.
 
         Raises:
             GitHubError: 404 if the installation no longer exists
                 (uninstalled), 422 if it doesn't include the repository,
                 403 if the owner suspended the App; otherwise see ``_request``.
         """
-        key = (installation_id, repository)
+        key = (installation_id, repository or "")
         with self._lock:
             cached = self._tokens.get(key)
             if cached is not None and cached.expires_at - self._now() > REFRESH_MARGIN:
                 return cached
-            name = repository.split("/", 1)[-1]
+            if repository is None:
+                body: dict[str, Any] = {"permissions": {"metadata": "read"}}
+            else:
+                body = {"repositories": [repository.split("/", 1)[-1]]}
             response = self._request(
                 "POST", f"/app/installations/{installation_id}/access_tokens",
-                json={"repositories": [name]},
+                json=body,
                 hints={
                     403: " (the owner may have suspended the App)",
                     404: f" (installation {installation_id} no longer exists; was the App uninstalled?)",
@@ -365,8 +373,31 @@ class GitHubApp:
             )
             self._tokens[key] = token
             logger.info("minted a token for %s (installation %s), expires %s",
-                        repository, installation_id, token.expires_at.isoformat())
+                        repository or "listing repositories", installation_id, token.expires_at.isoformat())
             return token
+
+    def installation_repositories(self, installation_id: int) -> list[str]:
+        """List the repositories (``owner/name``) an installation covers, all pages.
+
+        ``GET /installation/repositories`` answers "which repositories can
+        *this token* see", so it is called with the installation's
+        metadata-only token, not the App JWT.
+
+        Raises:
+            GitHubError: See ``installation_token`` and ``_request``.
+        """
+        token = self.installation_token(installation_id, None)
+        found: list[str] = []
+        page = 1
+        while True:
+            data = self._request(
+                "GET", "/installation/repositories", token=token.token, params={"per_page": 100, "page": page}
+            ).json()
+            batch = data["repositories"]
+            found.extend(repository["full_name"] for repository in batch)
+            if len(batch) < 100:
+                return found
+            page += 1
 
     def client_for(self, installation_id: int, repository: str) -> GitHubClient:
         """Return a ``GitHubClient`` that acts as the App on ``repository``.
@@ -380,9 +411,18 @@ class GitHubApp:
     # -- plumbing --------------------------------------------------------------
 
     def _request(
-        self, method: str, url: str, *, hints: Mapping[int, str] | None = None, **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        *,
+        hints: Mapping[int, str] | None = None,
+        token: str | None = None,
+        **kwargs: Any,
     ) -> httpx.Response:
         """Send one request authenticated with a fresh App JWT; retry network errors and 5xx.
+
+        ``token`` sends an installation token instead, for the few endpoints
+        that answer about one installation rather than about the App.
 
         Retrying is safe even for the POST that mints tokens: asking twice
         just produces two valid tokens, and the second replaces the first.
@@ -392,15 +432,16 @@ class GitHubApp:
             GitHubError: Any other failure. 401 always means GitHub didn't
                 accept the JWT, so its message names the usual causes.
         """
-        hints = {
-            401: (f" (GitHub rejected the App's JWT: check that {APP_ID_VARIABLE} belongs to this private "
-                  "key, that the key wasn't deleted on the App's settings page, and that this computer's "
-                  "clock is correct)"),
-            **(hints or {}),
-        }
+        rejected = (
+            " (GitHub rejected the installation token; was the App uninstalled?)" if token else
+            (f" (GitHub rejected the App's JWT: check that {APP_ID_VARIABLE} belongs to this private "
+             "key, that the key wasn't deleted on the App's settings page, and that this computer's "
+             "clock is correct)")
+        )
+        hints = {401: rejected, **(hints or {})}
         attempts = len(RETRY_DELAYS) + 1
         for attempt in range(1, attempts + 1):
-            headers = {"Authorization": f"Bearer {self.app_jwt()}"}
+            headers = {"Authorization": f"Bearer {token or self.app_jwt()}"}
             try:
                 response = self._http.request(method, url, headers=headers, **kwargs)
             except httpx.TransportError as error:
