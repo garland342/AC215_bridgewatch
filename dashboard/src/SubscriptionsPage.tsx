@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getJson } from './api'
 
-// Read-only view of which repositories BridgeWatch notifies about upstream
-// changes (the monitor's subscribers.json) and the issues its hosted analysis
-// opened (the worker's reports.jsonl), served by the RAG API.
+// Connect a repository (install the BridgeWatch GitHub App) and see which
+// repositories BridgeWatch watches: the monitor's subscribers.json and the
+// issues its hosted analysis opened (the worker's reports.jsonl), served
+// read-only by the RAG API. Installing is subscribing: the App's webhook adds
+// each repository a few seconds after the owner clicks Install on GitHub.
 
 type Report = {
   event_id: string
@@ -17,18 +19,33 @@ type Subscription = {
   repository: string
   url: string
   integrations: string[]
-  delivery: string
   since: string | null
   notes: string | null
+  // Exact pinned version per integration; releases at or below it aren't reported.
+  versions: Record<string, string>
   reports: Report[]
 }
 
-type SubscriptionsResponse = { configured: boolean; subscriptions: Subscription[] }
+type SubscriptionsResponse = {
+  configured: boolean
+  // GitHub's install page for the App; null when the service has no App configured.
+  install_url: string | null
+  subscriptions: Subscription[]
+}
 
-const DELIVERY = {
-  hosted: 'BridgeWatch analyzes and opens an issue',
-  dispatch: "The repository's workflow receives the change",
-} as const
+// GitHub sends people back here after they install the App (the App's Setup
+// URL), adding ?installation_id=…&setup_action=install. Depending on how the
+// URL was entered the query lands before or inside the #fragment, so look in both.
+function returnedFromInstall() {
+  const inHash = window.location.hash.split('?')[1] ?? ''
+  return [window.location.search, inHash].some((query) =>
+    ['install', 'update'].includes(new URLSearchParams(query).get('setup_action') ?? ''),
+  )
+}
+
+// The webhook needs a few seconds to read the new repositories' dependency
+// files, so after an install the list is fetched again at these delays (ms).
+const RELOAD_AFTER_INSTALL = [3000, 10000]
 
 // UTC, the monitor's time zone: a subscription "since" 2026-11-26T00:00:00Z
 // would otherwise show as Nov 25 in the Americas.
@@ -40,6 +57,7 @@ export default function SubscriptionsPage() {
   const [data, setData] = useState<SubscriptionsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [justInstalled] = useState(returnedFromInstall)
 
   // State changes only after the request settles; the Refresh button sets
   // `loading` itself.
@@ -60,11 +78,19 @@ export default function SubscriptionsPage() {
     // Scheduled rather than called inline, as SecurityPage does, so no state is
     // set synchronously within the effect.
     const initial = window.setTimeout(() => void load(controller.signal), 0)
+    const later = justInstalled
+      ? RELOAD_AFTER_INSTALL.map((delay) => window.setTimeout(() => void load(controller.signal), delay))
+      : []
+    if (justInstalled) {
+      // Drop GitHub's query so a reload or a shared link doesn't show the banner again.
+      window.history.replaceState(null, '', `${window.location.pathname}#/subscriptions`)
+    }
     return () => {
       window.clearTimeout(initial)
+      later.forEach((timer) => window.clearTimeout(timer))
       controller.abort()
     }
-  }, [load])
+  }, [load, justInstalled])
 
   const refresh = () => {
     setLoading(true)
@@ -78,17 +104,43 @@ export default function SubscriptionsPage() {
         <p>Repositories BridgeWatch tells about upstream changes, and what it reported to them.</p>
       </header>
 
+      {justInstalled && (
+        <p className="notice" role="status">
+          BridgeWatch was installed. It is reading your repositories' dependency files; they appear
+          below in a few seconds. A repository that uses no package BridgeWatch monitors is not listed.
+        </p>
+      )}
+
+      {data?.install_url && (
+        <section className="card connect">
+          <div>
+            <h2>Connect a repository</h2>
+            <p className="hint">
+              Install the BridgeWatch GitHub App on the repositories you want watched. BridgeWatch
+              reads their dependency files and, when an upstream release affects them, opens an issue
+              from the BridgeWatch bot. You choose the repositories on GitHub and can
+              remove access there at any time.
+            </p>
+          </div>
+          <a className="button" href={data.install_url} target="_blank" rel="noreferrer">
+            Install GitHub App
+          </a>
+        </section>
+      )}
+
       <section className="card">
         <div className="card-head">
-          <h2>Subscribed repositories</h2>
+          <h2>Connected repositories</h2>
           <button className="secondary" type="button" onClick={refresh} disabled={loading}>
             {loading ? 'Loading…' : 'Refresh'}
           </button>
         </div>
-        <p className="hint">
-          Add one with <code>bridgewatch-monitor subscribe owner/repo</code>, which reads the
-          repository's dependency files and subscribes it to the integrations it uses.
-        </p>
+        {data && !data.install_url && (
+          <p className="hint">
+            Add one with <code>bridgewatch-monitor subscribe owner/repo</code>, which reads the
+            repository's dependency files and subscribes it to the integrations it uses.
+          </p>
+        )}
 
         {error && (
           <p className="error" role="alert">
@@ -111,9 +163,9 @@ export default function SubscriptionsPage() {
               <thead>
                 <tr>
                   <th>Repository</th>
-                  <th>Integrations</th>
-                  <th>Delivery</th>
-                  <th>Since</th>
+                  <th>Packages</th>
+                  {/* Changes detected from this date on are reported; earlier ones aren't. */}
+                  <th>Watching since</th>
                   <th>Latest reports</th>
                 </tr>
               </thead>
@@ -127,13 +179,15 @@ export default function SubscriptionsPage() {
                     </td>
                     <td>
                       {subscription.integrations.map((name) => (
-                        <span key={name} className="tag">
+                        <span
+                          key={name}
+                          className="tag"
+                          title={subscription.versions?.[name] ? `Pinned at ${subscription.versions?.[name]}` : 'Not pinned'}
+                        >
                           {name}
+                          {subscription.versions?.[name] && ` ${subscription.versions?.[name]}`}
                         </span>
                       ))}
-                    </td>
-                    <td title={DELIVERY[subscription.delivery as keyof typeof DELIVERY] ?? subscription.delivery}>
-                      {subscription.delivery}
                     </td>
                     <td>{formatDate(subscription.since)}</td>
                     <td>

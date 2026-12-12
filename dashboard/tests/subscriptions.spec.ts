@@ -1,17 +1,22 @@
 import { expect, test } from '@playwright/test'
 
+const INSTALL_URL = 'https://github.com/apps/bridgewatch-test/installations/new'
+
 const SUBSCRIPTIONS = {
   configured: true,
+  install_url: INSTALL_URL,
   subscriptions: [
     {
       repository: 'someone/demo-app', url: 'https://github.com/someone/demo-app', integrations: ['openai'],
-      delivery: 'hosted', since: '2026-11-26T00:00:00Z', notes: 'Subscribed by subscribe',
+      since: '2026-11-26T00:00:00Z', notes: 'Subscribed by the BridgeWatch GitHub App',
+      versions: { openai: '3.36.0' },
       reports: [{ event_id: 'e1', change: 'openai release v3.60.0', opened: true,
         issue_url: 'https://github.com/someone/demo-app/issues/1', reported_at: '2026-11-30T20:17:00Z' }],
     },
     {
       repository: 'someone/other', url: 'https://github.com/someone/other', integrations: ['stripe'],
-      delivery: 'dispatch', since: '2026-11-01T00:00:00Z', notes: null, reports: [],
+      since: '2026-11-01T00:00:00Z', notes: null, reports: [],
+      versions: {},
     },
   ],
 }
@@ -31,10 +36,46 @@ test('lists subscribed repositories with links to their reports', async ({ page 
 })
 
 test('explains an empty or unconfigured subscriber list', async ({ page }) => {
-  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { configured: false, subscriptions: [] } }))
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { configured: false, install_url: null, subscriptions: [] } }))
   await page.goto('/#/subscriptions')
   await expect(page.getByText('No subscriber list is available to this service')).toBeVisible()
   await expect(page.locator('table.subscriptions')).toHaveCount(0)
+  // No App configured: no install button, and the hand-subscribe hint instead.
+  await expect(page.getByRole('link', { name: 'Install GitHub App' })).toHaveCount(0)
+  await expect(page.getByText('bridgewatch-monitor subscribe owner/repo')).toBeVisible()
+})
+
+test('offers the GitHub App install and shows what each repository is pinned to', async ({ page }) => {
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: SUBSCRIPTIONS }))
+  await page.goto('/#/subscriptions')
+
+  await expect(page.getByRole('link', { name: 'Install GitHub App' })).toHaveAttribute('href', INSTALL_URL)
+  await expect(page.getByRole('row', { name: /someone\/demo-app/ }).getByText('openai 3.36.0')).toBeVisible()
+  // Unpinned: the integration name alone.
+  await expect(page.getByRole('row', { name: /someone\/other/ }).getByText('stripe', { exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader')).toHaveText(['Repository', 'Packages', 'Watching since', 'Latest reports'])
+  // How a repository was connected and how changes reach it are internal.
+  await expect(page.getByRole('columnheader', { name: 'Connected via' })).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Delivery' })).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveCount(0)
+})
+
+test('welcomes people back from installing and reloads the list', async ({ page }) => {
+  let requests = 0
+  await page.route('**/api/subscriptions', (route) => {
+    requests += 1
+    // The webhook hasn't subscribed the repository yet on the first request.
+    return route.fulfill({ json: requests === 1 ? { ...SUBSCRIPTIONS, subscriptions: [] } : SUBSCRIPTIONS })
+  })
+  // GitHub's Setup URL redirect adds its query before the fragment.
+  await page.goto('/?installation_id=1&setup_action=install#/subscriptions')
+
+  await expect(page.getByRole('status')).toContainText('BridgeWatch was installed')
+  await expect(page.getByRole('heading', { name: 'Subscriptions', level: 1 })).toBeVisible()
+  // GitHub's query is removed so reloading doesn't repeat the welcome.
+  await expect.poll(() => page.url()).not.toContain('setup_action')
+  // The scheduled reload picks up the newly subscribed repository.
+  await expect(page.getByRole('link', { name: 'someone/demo-app' })).toBeVisible({ timeout: 8000 })
 })
 
 test('shows an error and recovers on refresh', async ({ page }) => {

@@ -6,12 +6,31 @@ integrations, and how changes are delivered) and the hosted analysis
 worker's ``reports.jsonl`` (the GitHub issue that reported each change). No
 monitor or agent code is imported, and nothing is written or fetched.
 
+Only what the page shows is returned. Internal routing fields of a
+subscriber entry stay in the file: ``delivery`` (how ``notify`` sends a
+change: ``hosted`` analysis, or ``dispatch`` to the repository's own GitHub
+Action) and ``installation_id`` (which App installation the worker uses).
+
 A missing ``subscribers.json`` means subscriptions are not configured here,
 which is an empty state, not an error. A file that exists but cannot be read
 is reported as unavailable (503) rather than shown as "no subscriptions".
+
+Each repository's reports show one line per upstream change: the newest
+report for each ``event_id``. A change can be reported more than once (a
+retried or repeated analysis appends another line), and the latest line says
+what the repository was last told about it.
+
+The response also includes:
+
+- ``versions``: the exact version the repository pins per integration. A
+  release at or below it is not reported, so it explains why a release
+  produced no issue.
+- ``install_url``: where the Install button points, built from
+  ``BRIDGEWATCH_APP_SLUG`` (``None`` when unset, which hides the button).
 """
 
 import json
+import re
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -21,14 +40,27 @@ from bridgewatch_rag import config
 # Latest reports shown per repository.
 REPORTS_PER_REPOSITORY = 5
 
+# GitHub App slugs are lower-case letters, digits and hyphens. Checked so a
+# misconfigured value can't put arbitrary text into the link the page renders.
+APP_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
+
+
+def install_url(slug: str | None = None) -> str | None:
+    """The GitHub page where an account installs the App and picks repositories, or ``None``."""
+    slug = config.APP_SLUG if slug is None else slug
+    if not slug or not APP_SLUG_PATTERN.match(slug):
+        return None
+    return f"https://github.com/apps/{slug}/installations/new"
+
 
 def read_subscriptions(
     subscribers_path: Path | None = None, reports_path: Path | None = None
 ) -> dict:
     subscribers_path = subscribers_path or config.SUBSCRIBERS_PATH
     reports_path = reports_path or config.SUBSCRIPTION_REPORTS_PATH
+    link = install_url()
     if not subscribers_path.exists():
-        return {"configured": False, "subscriptions": []}
+        return {"configured": False, "install_url": link, "subscriptions": []}
     try:
         data = json.loads(subscribers_path.read_text(encoding="utf-8"))
         entries = data["subscribers"]
@@ -37,8 +69,15 @@ def read_subscriptions(
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise HTTPException(503, "The subscriber list is unavailable") from error
 
-    reports: dict[str, list[dict]] = {}
+    # Newest report per (repository, upstream change). Keyed by event_id, the
+    # change's stable id; a line without one falls back to its description.
+    newest: dict[tuple[str, str], dict] = {}
     for record in _read_reports(reports_path):
+        key = (record["repository"], record.get("event_id") or record["change"])
+        if key not in newest or record["reported_at"] > newest[key]["reported_at"]:
+            newest[key] = record
+    reports: dict[str, list[dict]] = {}
+    for record in newest.values():
         reports.setdefault(record["repository"], []).append(record)
 
     subscriptions = []
@@ -47,16 +86,20 @@ def read_subscriptions(
             continue
         repository = entry["repository"]
         latest = sorted(reports.get(repository, []), key=lambda record: record["reported_at"], reverse=True)
+        versions = entry.get("versions")
         subscriptions.append({
             "repository": repository,
             "url": f"https://github.com/{repository}",
             "integrations": [name for name in entry.get("integrations", []) if isinstance(name, str)],
-            "delivery": entry.get("delivery", "dispatch"),
             "since": entry.get("since"),
             "notes": entry.get("notes"),
+            "versions": {
+                name: version for name, version in (versions.items() if isinstance(versions, dict) else ())
+                if isinstance(name, str) and isinstance(version, str)
+            },
             "reports": latest[:REPORTS_PER_REPOSITORY],
         })
-    return {"configured": True, "subscriptions": subscriptions}
+    return {"configured": True, "install_url": link, "subscriptions": subscriptions}
 
 
 def _read_reports(path: Path) -> list[dict]:
