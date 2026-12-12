@@ -251,6 +251,34 @@ class Store:
         _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
         return path
 
+    def write_onboarding(self, repository: str, onboarding: dict[str, Any]) -> Path:
+        """Queue the onboarding analysis of a newly connected repository; return its path.
+
+        The message is ``{"repository": "owner/name", "onboarding": {...}}``:
+        no upstream event, but the packages the repository is behind on (see
+        ``installations.onboarding_packages``). One file per repository, so
+        reconnecting replaces a queued one instead of adding another.
+        """
+        path = self.outbox_dir / f"onboarding.{repository.replace('/', '__')}.json"
+        message = {"repository": repository, "onboarding": onboarding}
+        _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
+        return path
+
+    def last_review_request(self, repository: str) -> float | None:
+        """When the repository's latest onboarding review was queued (a Unix time), or ``None``.
+
+        The onboarding message's file time: still waiting in the outbox, or
+        moved to ``done/`` or ``failed/`` by the worker (moving keeps the
+        time). Used for the on-demand review's cooldown.
+        """
+        name = f"onboarding.{repository.replace('/', '__')}.json"
+        times = [
+            path.stat().st_mtime
+            for path in (self.outbox_dir / name, self.outbox_dir / "done" / name, self.outbox_dir / "failed" / name)
+            if path.exists()
+        ]
+        return max(times, default=None)
+
     # -- notified.txt -------------------------------------------------------
 
     def load_notified(self) -> set[tuple[str, str]]:

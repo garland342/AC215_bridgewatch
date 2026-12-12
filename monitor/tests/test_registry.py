@@ -39,14 +39,39 @@ def write_registry(tmp_path, data):
 def test_real_registry_loads():
     """The committed monitor/sources.json must always be valid."""
     sources = load_sources()
-    assert [s.id for s in sources] == [
-        "stripe-openapi",
-        "github-rest-api",
-        "twilio-oai",
-        "openai-python",
-    ]
-    # Five streams in total: two for Stripe, one for each other source.
-    assert sum(len(s.streams) for s in sources) == 5
+    assert [s.id for s in sources][:4] == ["stripe-openapi", "github-rest-api", "twilio-oai", "openai-python"]
+    # The API specs are evidence only; every package source notifies.
+    assert {s.id for s in sources if not s.notify} == {"stripe-openapi", "github-rest-api", "twilio-oai"}
+    notifying = [s for s in sources if s.notify]
+    assert len(notifying) == 20
+    # One integration per package: two SDKs sharing a name would compare
+    # one SDK's release with the other's pin.
+    assert len({s.integration for s in notifying}) == 20
+    assert all(s.packages for s in notifying)
+
+
+def test_notify_and_tag_prefix_are_parsed(tmp_path):
+    data = {"sources": [{
+        "id": "mono", "integration": "mono", "source_kind": "sdk_source", "repository": "o/mono",
+        "notify": False, "streams": [{"type": "releases", "tag_prefix": "sdk-v"}],
+    }]}
+    (source,) = load_sources(write_registry(tmp_path, data))
+    assert source.notify is False
+    assert source.streams[0].tag_prefix == "sdk-v"
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"notify": "no"}, "must be true or false"),
+        ({"streams": [{"type": "commits", "path": "spec", "tag_prefix": "v"}]}, "only allowed on releases"),
+    ],
+)
+def test_notify_and_tag_prefix_are_validated(tmp_path, change, message):
+    entry = {"id": "x", "integration": "x", "source_kind": "sdk_source", "repository": "o/x",
+             "streams": [{"type": "releases"}]} | change
+    with pytest.raises(RegistryError, match=message):
+        load_sources(write_registry(tmp_path, {"sources": [entry]}))
 
 
 def test_valid_registry_is_parsed_into_dataclasses(tmp_path):

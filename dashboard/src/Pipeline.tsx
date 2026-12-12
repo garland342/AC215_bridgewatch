@@ -273,7 +273,7 @@ function Pipeline(props: Props) {
                         <p className="hint empty">
                           {result.dependency.latest_version
                             ? 'No indexed documentation matched this query.'
-                            : `BridgeWatch doesn't monitor ${result.dependency.name} yet, so there is no documentation to search.`}
+                            : `Bridgewatch doesn't monitor ${result.dependency.name} yet, so there is no documentation to search.`}
                         </p>
                       )}
                       <ol className="passages">

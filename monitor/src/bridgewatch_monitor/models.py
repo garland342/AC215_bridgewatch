@@ -110,12 +110,17 @@ class Stream:
         documents: Files whose new versions ``manifest`` hands to ingestion.
             Empty for streams watched only for their timing (e.g. Stripe's
             legacy spec, whose content duplicates ``latest/``).
+        tag_prefix: Releases streams only. Keep only releases whose tag
+            starts with this text, e.g. ``"sdk-v"`` in a monorepo that also
+            publishes ``vertex-sdk-v1.2.0`` for a different package. ``None``
+            keeps every release.
     """
 
     type: StreamType
     path: str | None = None
     notes: str | None = None
     documents: tuple[DocumentRule, ...] = ()
+    tag_prefix: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,6 +140,12 @@ class Source:
             e.g. ``pypi:openai`` for ``openai/openai-python``. Empty when the
             releases are not package versions (Twilio's spec releases) or
             there are none.
+        notify: Whether this source's changes are sent to subscribers.
+            ``False`` makes it *evidence only*: still checked, fetched and
+            ingested so the agent can search it, but never the trigger for
+            an analysis. Used for API specs, which change several times a
+            week and have no version a repository could pin; the SDK
+            releases built from them are what subscribers hear about.
     """
 
     id: str
@@ -144,6 +155,7 @@ class Source:
     streams: tuple[Stream, ...]
     notes: str | None = None
     packages: tuple[Package, ...] = ()
+    notify: bool = True
 
     def stream_key(self, stream: Stream) -> str:
         """Return the unique, stable key identifying ``stream`` on this source.

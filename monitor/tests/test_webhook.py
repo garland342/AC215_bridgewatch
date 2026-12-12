@@ -7,6 +7,7 @@ key, so these tests also prove that every repository read uses a token
 minted for that one repository.
 """
 
+import dataclasses
 import hashlib
 import hmac
 import json
@@ -19,7 +20,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from bridgewatch_monitor import cli
+from bridgewatch_monitor import cli, installations
 from bridgewatch_monitor.github_app import GitHubApp
 from bridgewatch_monitor.installations import sync_installations
 from bridgewatch_monitor.models import Package, Source, Stream
@@ -51,6 +52,7 @@ class World:
         self.installations = {}  # id -> {"account": ..., "repositories": [...], "suspended": bool}
         self.repository_reads = []  # (repository, Authorization header) for every contents read
         self.fail_listing = set()  # installation ids whose repositories can't be listed
+        self.comments = []  # (repository, issue number, body) the App posted
 
     def add(self, installation_id, repository, files, account=None, suspended=False):
         self.files[repository] = files
@@ -68,6 +70,10 @@ class World:
             scope = body.get("repositories", ["*all*"])[0]
             expires = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
             return httpx.Response(201, json={"token": f"ghs_{installation_id}_{scope}", "expires_at": expires})
+        if request.method == "POST" and path.endswith("/comments"):
+            repository = path.removeprefix("/repos/").split("/issues/")[0]
+            self.comments.append((repository, int(path.split("/")[-2]), json.loads(request.content)["body"]))
+            return httpx.Response(201, json={})
         if path == "/app/installations":
             return httpx.Response(200, json=[
                 {"id": i, "account": {"login": e["account"]}, "repository_selection": "selected",
@@ -130,11 +136,11 @@ def test_install_subscribes_repositories_that_use_a_monitored_package(world, con
 
     lines = route("installation", install_payload(7, "me/app", "me/site"), context)
 
-    assert lines == ["me/app: subscribed to openai (pinned openai 3.36.0)",
+    assert lines == ["me/app: subscribed to openai (versions openai 3.36.0)",
                      "me/site: no monitored package (1 packages in 1 dependency files); not subscribed"]
     entry = entries(context)["me/app"]
     assert entry["installation_id"] == 7 and entry["delivery"] == "hosted"
-    assert "the BridgeWatch GitHub App" in entry["notes"]
+    assert "the Bridgewatch GitHub App" in entry["notes"]
     (subscriber,) = load_subscribers(SOURCES, context.subscribers)  # notify accepts the file
     assert subscriber.installation_id == 7
 
@@ -201,7 +207,7 @@ def test_push_that_upgrades_the_pin_updates_the_subscription(world, context):
     world.files["me/app"]["requirements.txt"] = "openai==3.70.0\n"
     lines = route("push", push_payload("me/app", modified=["requirements.txt"]), context)
 
-    assert lines == ["me/app: push changed requirements.txt", "me/app: subscribed to openai (pinned openai 3.70.0)"]
+    assert lines == ["me/app: push changed requirements.txt", "me/app: subscribed to openai (versions openai 3.70.0)"]
     assert entries(context)["me/app"]["versions"] == {"openai": "3.70.0"}
     assert entries(context)["me/app"]["since"] == since  # no replay of older releases
 
@@ -464,3 +470,139 @@ def test_app_sync_command(world, context, monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert "me/app: subscribed to openai" in out and "1 repository change, 0 errors" in out
+
+
+
+AXIOS = Source(
+    id="axios", integration="axios", source_kind="sdk_source", repository="axios/axios",
+    streams=(Stream("releases", tag_prefix="v"),), packages=(Package("npm", "axios"),),
+)
+
+
+# -- onboarding on connect ----------------------------------------------------------
+
+
+@pytest.fixture
+def latest(monkeypatch):
+    newest = {"openai": "3.68.0", "axios": "1.9.0"}
+    monkeypatch.setattr(installations, "latest_version", lambda ecosystem, name: newest.get(name))
+    return newest
+
+
+def onboarding_file(context, repository):
+    return context.subscribers.parent / "outbox" / f"onboarding.{repository.replace('/', '__')}.json"
+
+
+def test_a_new_repository_gets_one_onboarding_message_for_packages_it_is_behind_on(world, context, latest, monkeypatch):
+    started = []
+    monkeypatch.setattr(installations.onboarding_job, "launch_onboarding", lambda r: started.append(r) or "job-1")
+    context = dataclasses.replace(context, sources=[OPENAI, AXIOS])
+    world.add(7, "acme/app", {"requirements.txt": "openai==3.58.0\n",
+                              "web/package.json": json.dumps({"dependencies": {"axios": "^1.0.0"}})})
+    route("installation", install_payload(7, "acme/app"), context)
+
+    assert started == ["acme/app"]  # the review starts right away in the cluster
+    message = json.loads(onboarding_file(context, "acme/app").read_text())
+    assert message["repository"] == "acme/app"
+    # axios has no exact version: it is assumed to be the latest, so not behind.
+    assert message["onboarding"]["packages"] == [{
+        "integration": "openai", "ecosystem": "pypi", "package": "openai", "version": "3.58.0",
+        "latest": "3.68.0", "upstream": "openai/openai-python", "tag_prefix": None,
+    }]
+
+
+def test_no_onboarding_for_an_up_to_date_or_already_subscribed_repository(world, context, latest):
+    context = dataclasses.replace(context, sources=[OPENAI, AXIOS])
+    world.add(7, "acme/app", {"requirements.txt": "openai==3.68.0\n"})
+    route("installation", install_payload(7, "acme/app"), context)
+    assert not onboarding_file(context, "acme/app").exists()  # nothing to catch up on
+
+    world.files["acme/app"]["requirements.txt"] = "openai==3.50.0\n"
+    route("installation", install_payload(7, "acme/app", action="new_permissions_accepted"), context)
+    assert not onboarding_file(context, "acme/app").exists()  # only on the first subscription
+
+
+# -- on-demand reviews ------------------------------------------------------------
+
+
+def comment_payload(repository, body, association="COLLABORATOR", user_type="User"):
+    return {"action": "created", "installation": {"id": 7}, "repository": {"full_name": repository},
+            "issue": {"number": 4},
+            "comment": {"body": body, "author_association": association,
+                        "user": {"login": "someone", "type": user_type}}}
+
+
+@pytest.fixture
+def connected(world, context, latest, monkeypatch):
+    """A repository connected while up to date: no review queued yet."""
+    context = dataclasses.replace(context, sources=[OPENAI, AXIOS])
+    started = []
+    monkeypatch.setattr(installations.onboarding_job, "launch_onboarding", lambda r: started.append(r) or "job-1")
+    world.add(7, "acme/app", {"requirements.txt": "openai==3.68.0\n"})
+    route("installation", install_payload(7, "acme/app"), context)
+    assert not started
+    return context, started
+
+
+def test_review_now_rereads_the_repository_and_starts_one_review(world, connected):
+    context, started = connected
+    world.files["acme/app"]["requirements.txt"] = "openai==3.60.0\n"  # behind now (e.g. after a revert)
+    result = installations.request_review(context.app, "ACME/app", context.sources, context.subscribers)
+    assert result.started and result.message == "Review started: openai 3.60.0 → 3.68.0."
+    assert started == ["acme/app"] and onboarding_file(context, "acme/app").exists()
+
+    # A second request within the cooldown is refused, wherever it comes from.
+    again = installations.request_review(context.app, "acme/app", context.sources, context.subscribers)
+    assert not again.started and again.message == "Reviewed recently; available again in 30 min."
+    assert started == ["acme/app"]
+
+
+def test_review_now_refusals(world, connected, tmp_path):
+    context, started = connected
+    review = installations.request_review
+    up_to_date = review(context.app, "acme/app", context.sources, context.subscribers)
+    assert not up_to_date.started and up_to_date.message == "Up to date: nothing to review."
+    assert "Not connected" in review(context.app, "acme/other", context.sources, context.subscribers).message
+    subscribe(Discovery("me/by-hand", "main", "c" * 40, integrations={"openai": [Dependency("pypi", "openai", "r")]}),
+              context.sources, delivery="hosted", path=context.subscribers)
+    assert "Install the Bridgewatch GitHub App" in review(context.app, "me/by-hand", context.sources, context.subscribers).message
+    assert started == []
+
+
+def test_a_collaborators_comment_starts_a_review_and_gets_a_reply(world, connected):
+    context, started = connected
+    world.files["acme/app"]["requirements.txt"] = "openai==3.60.0\n"
+    (line,) = route("issue_comment", comment_payload("acme/app", "/bridgewatch review please"), context)
+    assert "Review started: openai 3.60.0 → 3.68.0." in line and started == ["acme/app"]
+    ((repository, number, body),) = world.comments
+    assert (repository, number) == ("acme/app", 4) and body.startswith("Bridgewatch: Review started: openai 3.60.0 → 3.68.0.")
+
+
+@pytest.mark.parametrize("body, association, user_type, replies", [
+    ("thanks!", "COLLABORATOR", "User", 0),  # not a command
+    ("/bridgewatch review", "COLLABORATOR", "Bot", 0),  # never react to bots (or ourselves)
+    ("/bridgewatch review", "NONE", "User", 1),  # a stranger: told why, nothing started
+])
+def test_other_comments_start_nothing(world, connected, body, association, user_type, replies):
+    context, started = connected
+    world.files["acme/app"]["requirements.txt"] = "openai==3.60.0\n"
+    route("issue_comment", comment_payload("acme/app", body, association, user_type), context)
+    assert started == [] and len(world.comments) == replies
+    if replies:
+        assert "Only the repository's owners" in world.comments[0][2]
+
+
+def test_the_review_endpoint():
+    calls = []
+
+    def review(repository):
+        calls.append(repository)
+        return installations.ReviewResult(True, "queued")
+
+    client = TestClient(create_app(SECRET, lambda event, payload: [], review=review))
+    assert client.post("/api/review", json={"repository": "acme/app"}).json() == {"started": True, "message": "queued"}
+    assert client.post("/api/review", json={"repository": "../etc"}).status_code == 400
+    assert calls == ["acme/app"]
+    # Without a review function (tests, older setups) there is no endpoint.
+    assert TestClient(create_app(SECRET, lambda e, p: [])).post("/api/review", json={}).status_code in (404, 405)
+

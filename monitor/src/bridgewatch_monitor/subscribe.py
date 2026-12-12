@@ -40,6 +40,7 @@ from packaging.version import InvalidVersion, Version
 from bridgewatch_monitor.github import GitHubClient
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import REPOSITORY_PATTERN, load_subscribers
+from bridgewatch_monitor.registries import LatestLookup
 
 # Folders whose dependency files are not the repository's own.
 SKIPPED_FOLDERS = {"node_modules", ".venv", "venv", "env", "site-packages", "vendor", "dist", "build", ".git", ".tox"}
@@ -74,6 +75,13 @@ class Discovery:
     files: list[str] = field(default_factory=list)
     dependencies: list[Dependency] = field(default_factory=list)
     integrations: dict[str, list[Dependency]] = field(default_factory=dict)  # integration -> its packages
+    # Exact versions from lock files: (ecosystem, normalized name) -> version.
+    # Only used for packages the dependency files declare: a lock file also
+    # lists every transitive package, which the repository doesn't use itself.
+    locked: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Integrations whose version is unknown (no pin, no lock file), with the
+    # latest release at discovery time: what a fresh install gets.
+    assumed: dict[str, str] = field(default_factory=dict)
 
     @property
     def unmonitored(self) -> list[Dependency]:
@@ -95,6 +103,79 @@ def is_dependency_file(path: str) -> bool:
         return False
     name = parts[-1]
     return name in {"pyproject.toml", "package.json"} or (name.startswith("requirements") and name.endswith(".txt"))
+
+
+# Lock files: the exact versions an install resolved, for repositories that
+# don't pin exact versions in their dependency files.
+LOCK_FILES = {"uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
+
+
+def is_lock_file(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return parts[-1] in LOCK_FILES and not any(part in SKIPPED_FOLDERS for part in parts[:-1])
+
+
+def parse_lock_file(path: str, text: str) -> dict[tuple[str, str], str]:
+    """Return ``(ecosystem, name) -> version`` for every package a lock file resolved.
+
+    A package locked at several versions (npm can nest copies) keeps the
+    lowest: the oldest copy in use is the one most likely to be affected. An
+    unreadable file locks nothing.
+    """
+    name = PurePosixPath(path).name
+    found: list[tuple[str, str, str]] = []
+    try:
+        if name in ("uv.lock", "poetry.lock"):
+            for package in tomllib.loads(text).get("package", []):
+                if isinstance(package, dict) and isinstance(package.get("name"), str):
+                    found.append(("pypi", package["name"], str(package.get("version", ""))))
+        elif name == "Pipfile.lock":
+            data = json.loads(text)
+            for section in ("default", "develop"):
+                for package, info in (data.get(section) or {}).items():
+                    if isinstance(info, dict) and isinstance(info.get("version"), str):
+                        found.append(("pypi", package, info["version"].lstrip("=")))
+        elif name == "package-lock.json":
+            data = json.loads(text)
+            # Lockfile v2/v3: "packages" keyed by install path; v1: "dependencies".
+            for key, info in (data.get("packages") or {}).items():
+                if key.startswith("node_modules/") and isinstance(info, dict) and isinstance(info.get("version"), str):
+                    found.append(("npm", key.rsplit("node_modules/", 1)[1], info["version"]))
+            for package, info in (data.get("dependencies") or {}).items():
+                if isinstance(info, dict) and isinstance(info.get("version"), str):
+                    found.append(("npm", package, info["version"]))
+        elif name == "yarn.lock":
+            # Blocks like:  "axios@^1.6.0", axios@^1.7.0:\n  version "1.7.2"
+            # (Yarn 2+ writes `version: 1.7.2` and `axios@npm:^1.6.0`.)
+            current: list[str] = []
+            for line in text.splitlines():
+                if line and not line.startswith((" ", "#")) and line.rstrip().endswith(":"):
+                    current = [spec.strip().strip('"') for spec in line.rstrip()[:-1].split(",")]
+                    continue
+                match = re.match(r'^\s+version:?\s+"?([^"\s]+)"?', line)
+                if match and current:
+                    for spec in current:
+                        package = spec[: spec.rfind("@")] if spec.rfind("@") > 0 else spec
+                        found.append(("npm", package, match.group(1)))
+                    current = []
+        elif name == "pnpm-lock.yaml":
+            # Package keys like "/axios@1.7.2:", "axios@1.7.2:" or "/@scope/pkg@1.0.0(peer@2):".
+            for match in re.finditer(r"^\s+'?/?((?:@[^@/\s]+/)?[^@/\s']+)@(\d[^:('\s]*)", text, re.MULTILINE):
+                found.append(("npm", match.group(1), match.group(2)))
+    except (tomllib.TOMLDecodeError, json.JSONDecodeError, AttributeError):
+        return {}
+
+    versions: dict[tuple[str, str], str] = {}
+    for ecosystem, package, version in found:
+        if not version or not version[0].isdigit():
+            continue
+        key = (ecosystem, normalize(ecosystem, package))
+        try:
+            if key not in versions or Version(version) < Version(versions[key]):
+                versions[key] = version
+        except InvalidVersion:
+            versions.setdefault(key, version)
+    return versions
 
 
 def parse_dependency_file(path: str, text: str) -> list[Dependency]:
@@ -156,8 +237,15 @@ def _parse_package_json(path: str, text: str) -> list[Dependency]:
 # -- discovery and subscription ------------------------------------------------
 
 
-def discover(repository: str, sources: list[Source], github: GitHubClient) -> Discovery:
+def discover(
+    repository: str, sources: list[Source], github: GitHubClient, *, latest: LatestLookup | None = None
+) -> Discovery:
     """Read a repository's dependency files on GitHub and match them to integrations.
+
+    Versions, most reliable first: an exact pin in a dependency file
+    (``openai==3.58.0``); the version a lock file resolved; otherwise, if
+    ``latest`` is given, the latest release now (``assumed``), since that is
+    what a fresh install gets.
 
     Raises:
         SubscribeError: Not a repository name.
@@ -170,6 +258,10 @@ def discover(repository: str, sources: list[Source], github: GitHubClient) -> Di
     discovery.files = sorted(path for path in paths if is_dependency_file(path))[:MAX_FILES]
     for path in discovery.files:
         discovery.dependencies.extend(parse_dependency_file(path, github.file_text(repository, path, commit)))
+    for path in sorted(path for path in paths if is_lock_file(path))[:MAX_FILES]:
+        for key, version in parse_lock_file(path, github.file_text(repository, path, commit)).items():
+            if key not in discovery.locked or _older(version, discovery.locked[key]):
+                discovery.locked[key] = version
 
     owners = {
         (package.ecosystem, normalize(package.ecosystem, package.name)): source.integration
@@ -180,20 +272,36 @@ def discover(repository: str, sources: list[Source], github: GitHubClient) -> Di
         integration = owners.get((dependency.ecosystem, dependency.name))
         if integration is not None:
             discovery.integrations.setdefault(integration, []).append(dependency)
+
+    if latest is not None:
+        known = pinned_versions(discovery)
+        for integration, found in discovery.integrations.items():
+            if integration not in known:
+                version = latest(found[0].ecosystem, found[0].name)
+                if version:
+                    discovery.assumed[integration] = version
     return discovery
+
+
+def _older(version: str, than: str) -> bool:
+    try:
+        return Version(version) < Version(than)
+    except InvalidVersion:
+        return False
 
 
 def pinned_versions(discovery: Discovery) -> dict[str, str]:
     """Return the exact version pinned per integration, for notify's up-to-date skip.
 
     With several declarations, the lowest pin wins: the oldest version in use
-    is the one most likely to be affected. An integration with any unpinned
-    declaration (``openai>=3``) is left out, because its version is unknown
-    and nothing must be skipped for it.
+    is the one most likely to be affected. A declaration without an exact pin
+    (``openai>=3``, or just ``openai``) takes the version its lock file
+    resolved; if there is none, the integration is left out here (see
+    ``Discovery.assumed``).
     """
     versions = {}
     for integration, found in discovery.integrations.items():
-        pins = [dependency.pinned for dependency in found]
+        pins = [dependency.pinned or discovery.locked.get((dependency.ecosystem, dependency.name)) for dependency in found]
         if not pins or None in pins:
             continue
         try:
@@ -253,8 +361,21 @@ def subscribe(
             "notes": f"Subscribed by {subscribed_by} on {moment[:10]} from {packages}.",
         }
         versions = pinned_versions(discovery)
+        # An assumed version is "latest when the repository connected"; a later
+        # discovery (after a push) keeps the first assumption, or releases in
+        # between would silently count as already installed.
+        previously = set((existing or {}).get("assumed", []))
+        earlier = (existing or {}).get("versions", {})
+        assumed = {
+            integration: earlier.get(integration, version) if integration in previously else version
+            for integration, version in discovery.assumed.items()
+            if integration not in versions
+        }
+        versions |= assumed
         if versions:
             entry["versions"] = versions
+        if assumed:
+            entry["assumed"] = sorted(assumed)
         recorded = installation_id or (existing or {}).get("installation_id")
         if recorded:
             entry["installation_id"] = recorded

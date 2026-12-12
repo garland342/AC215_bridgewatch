@@ -8,7 +8,7 @@ const SUBSCRIPTIONS = {
   subscriptions: [
     {
       repository: 'someone/demo-app', url: 'https://github.com/someone/demo-app', integrations: ['openai'],
-      since: '2026-11-26T00:00:00Z', notes: 'Subscribed by the BridgeWatch GitHub App',
+      since: '2026-11-26T00:00:00Z', notes: 'Subscribed by the Bridgewatch GitHub App',
       versions: { openai: '3.36.0' },
       reports: [{ event_id: 'e1', change: 'openai release v3.60.0', opened: true,
         issue_url: 'https://github.com/someone/demo-app/issues/1', reported_at: '2026-11-30T20:17:00Z' }],
@@ -53,7 +53,7 @@ test('offers the GitHub App install and shows what each repository is pinned to'
   await expect(page.getByRole('row', { name: /someone\/demo-app/ }).getByText('openai 3.36.0')).toBeVisible()
   // Unpinned: the integration name alone.
   await expect(page.getByRole('row', { name: /someone\/other/ }).getByText('stripe', { exact: true })).toBeVisible()
-  await expect(page.getByRole('columnheader')).toHaveText(['Repository', 'Packages', 'Watching since', 'Latest reports'])
+  await expect(page.getByRole('columnheader')).toHaveText(['Repository', 'Packages', 'Watching since', 'Latest reports', 'Review'])
   // How a repository was connected and how changes reach it are internal.
   await expect(page.getByRole('columnheader', { name: 'Connected via' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Delivery' })).toHaveCount(0)
@@ -91,3 +91,96 @@ test('shows an error and recovers on refresh', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'openai release v3.60.0' })).toBeVisible()
 })
+
+test('lists the supported packages by registry, linking to their upstream releases', async ({ page }) => {
+  const supported = [
+    { integration: 'axios', ecosystem: 'npm', name: 'axios', repository: 'axios/axios' },
+    { integration: 'openai-node', ecosystem: 'npm', name: 'openai', repository: 'openai/openai-node' },
+    { integration: 'openai', ecosystem: 'pypi', name: 'openai', repository: 'openai/openai-python' },
+  ]
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, supported } }))
+  await page.goto('/#/subscriptions')
+
+  const section = page.locator('section.supported')
+  await expect(section.getByRole('heading', { name: 'Supported packages' })).toBeVisible()
+  await expect(section.getByRole('heading', { name: /JavaScript \(npm\)/ })).toContainText('2')
+  await expect(section.getByRole('heading', { name: /Python \(PyPI\)/ })).toContainText('1')
+  await expect(section.getByRole('link', { name: 'axios' })).toHaveAttribute('href', 'https://github.com/axios/axios/releases')
+})
+
+test('hides the supported packages when the API sends none', async ({ page }) => {
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: SUBSCRIPTIONS }))
+  await page.goto('/#/subscriptions')
+  await expect(page.getByRole('heading', { name: 'Connected repositories' })).toBeVisible()
+  await expect(page.locator('section.supported')).toHaveCount(0)
+})
+
+test('Review now starts a review and the page follows it until it is done', async ({ page }) => {
+  const demo = SUBSCRIPTIONS.subscriptions[0]
+  let state = 'ready'
+  const asked: unknown[] = []
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, subscriptions: [
+    { ...demo, app_connected: true, review: { state } },
+    { ...SUBSCRIPTIONS.subscriptions[1], app_connected: false, review: { state: 'ready' } },
+  ] } }))
+  await page.route('**/api/review', (route) => {
+    asked.push(route.request().postDataJSON())
+    state = 'reviewing'
+    return route.fulfill({ json: { started: true, message: 'Review started: openai 3.36.0 → 3.68.0.' } })
+  })
+  await page.goto('/#/subscriptions')
+
+  const row = page.getByRole('row', { name: /someone\/demo-app/ })
+  await row.getByRole('button', { name: 'Review now' }).click()
+  await expect(row.getByRole('button', { name: 'Reviewing…' })).toBeDisabled()
+  expect(asked).toEqual([{ repository: 'someone/demo-app' }])
+  // Visible progress: a banner naming the repository, and the row itself.
+  await expect(page.getByRole('status').filter({ hasText: 'Bridgewatch is reviewing' })).toContainText('someone/demo-app')
+  await expect(row.locator('.pending')).toHaveText('Reviewing…')
+
+  // When the review is done, the banner goes and the button comes back.
+  state = 'ready'
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(row.getByRole('button', { name: 'Review now' })).toBeEnabled()
+  await expect(page.getByText('Bridgewatch is reviewing')).toHaveCount(0)
+  // Added by hand: no button, just why.
+  const other = page.getByRole('row', { name: /someone\/other/ })
+  await expect(other.getByText('App not installed')).toBeVisible()
+  await expect(other.getByRole('button')).toHaveCount(0)
+})
+
+test('a cooldown disables the button, and a refusal is a short note', async ({ page }) => {
+  const soon = new Date(Date.now() + 6 * 60000 - 1000).toISOString()
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, subscriptions: [
+    { ...SUBSCRIPTIONS.subscriptions[0], app_connected: true, review: { state: 'cooldown', available_at: soon } },
+    { ...SUBSCRIPTIONS.subscriptions[1], app_connected: true, review: { state: 'ready' } },
+  ] } }))
+  await page.route('**/api/review', (route) =>
+    route.fulfill({ json: { started: false, message: 'Up to date: nothing to review.' } }))
+  await page.goto('/#/subscriptions')
+
+  await expect(page.getByRole('row', { name: /someone\/demo-app/ }).getByRole('button', { name: 'Available in 6 min' }))
+    .toBeDisabled()
+  const other = page.getByRole('row', { name: /someone\/other/ })
+  await other.getByRole('button', { name: 'Review now' }).click()
+  await expect(other.getByRole('status')).toHaveText('Up to date: nothing to review.')
+})
+
+test('a review of several upgrades is listed like any other report', async ({ page }) => {
+  const demo = SUBSCRIPTIONS.subscriptions[0]
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, subscriptions: [
+    { ...demo, reports: [{ event_id: 'onboarding', change: 'openai 3.36.0 → 3.68.0', opened: true,
+      issue_url: 'https://github.com/someone/demo-app/issues/5', reported_at: '2026-12-12T15:26:00Z' }] },
+  ] } }))
+  await page.goto('/#/subscriptions')
+  await expect(page.getByRole('link', { name: 'openai 3.36.0 → 3.68.0' })).toHaveAttribute('href', 'https://github.com/someone/demo-app/issues/5')
+  await expect(page.getByText(/onboarding/i)).toHaveCount(0)
+})
+
+test('without the GitHub App there is no Review now', async ({ page }) => {
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, install_url: null } }))
+  await page.goto('/#/subscriptions')
+  await expect(page.getByRole('row', { name: /someone\/demo-app/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review now' })).toHaveCount(0)
+})
+

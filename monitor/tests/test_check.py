@@ -5,6 +5,8 @@ objects. The client's own behavior (pagination, retries, parsing) is tested
 in ``test_github.py``; here we only test what ``check`` does with its answers.
 """
 
+import dataclasses
+
 import pytest
 
 from bridgewatch_monitor.check import check_stream, run_check
@@ -242,6 +244,19 @@ def test_new_releases_are_found_by_id():
 
     assert result.state.seen_release_ids == (104, 103, 102)
     assert result.state.last_changed_at == "2026-10-04T00:00:00Z"
+    assert not result.poll.gap
+
+
+def test_tag_prefix_keeps_only_this_packages_releases():
+    """In a monorepo, other packages' releases are remembered as seen but are not events."""
+    mono = dataclasses.replace(RELEASES, tag_prefix="sdk-v")
+    page = [release(105, "vertex-sdk-v1.2.0", 5), release(104, "sdk-v1.20.0", 4), release(102, "sdk-v1.19.0", 2)]
+    github = FakeGitHub({("openai/openai-python", None): changed(page)})
+
+    result = check_stream(OPENAI, mono, releases_state(seen=(102, 101)), github, checked_at=NOW)
+
+    assert [event.ref for event in result.events] == ["sdk-v1.20.0"]
+    assert result.state.seen_release_ids == (105, 104, 102)
     assert not result.poll.gap
 
 

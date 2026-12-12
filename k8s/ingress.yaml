@@ -76,6 +76,15 @@ spec:
               service:
                 name: webhook
                 port: {name: http}
+          # The dashboard's "Review now" button. Served by the webhook, the only
+          # pod that may write subscriptions and queue reviews; an Exact path
+          # wins over the "/" rule below, so this one /api URL skips the API.
+          - path: /api/review
+            pathType: Exact
+            backend:
+              service:
+                name: webhook
+                port: {name: http}
           # Everything else: the dashboard (and, through its nginx, /api/...).
           - path: /
             pathType: Prefix

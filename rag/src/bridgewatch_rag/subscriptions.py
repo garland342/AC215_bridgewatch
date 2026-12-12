@@ -27,10 +27,17 @@ The response also includes:
   produced no issue.
 - ``install_url``: where the Install button points, built from
   ``BRIDGEWATCH_APP_SLUG`` (``None`` when unset, which hides the button).
+- ``supported``: every package BridgeWatch watches (from the monitor's
+  ``sources.json``), so someone can see before installing whether their
+  dependencies are covered. Evidence-only sources (API specs) are left out:
+  nobody is subscribed to them. A missing or unreadable file gives ``[]``;
+  the list is informational, so it never fails the whole response.
 """
 
 import json
 import re
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -53,14 +60,61 @@ def install_url(slug: str | None = None) -> str | None:
     return f"https://github.com/apps/{slug}/installations/new"
 
 
+def supported_packages(sources_path: Path | None = None) -> list[dict]:
+    """The packages whose releases BridgeWatch reports, sorted by ecosystem and name."""
+    sources_path = sources_path or config.SOURCES_PATH
+    try:
+        sources = json.loads(sources_path.read_text(encoding="utf-8"))["sources"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    packages = []
+    for source in sources if isinstance(sources, list) else []:
+        if not isinstance(source, dict) or source.get("notify") is False:
+            continue
+        for package in source.get("packages") or []:
+            if isinstance(package, dict) and isinstance(package.get("name"), str):
+                packages.append({
+                    "integration": source.get("integration"),
+                    "ecosystem": package.get("ecosystem"),
+                    "name": package["name"],
+                    "repository": source.get("repository"),
+                })
+    return sorted(packages, key=lambda p: (str(p["ecosystem"]), p["name"]))
+
+
+# How long after a review was requested the next one is refused. Must match
+# the monitor's installations.REVIEW_COOLDOWN_SECONDS, which enforces it.
+REVIEW_COOLDOWN_SECONDS = 1_800
+
+
+def review_state(outbox: Path, repository: str, now: float | None = None) -> dict:
+    """Where the repository's upgrade review stands, for the dashboard's "Review now" button.
+
+    Read from the monitor's outbox: an onboarding message still queued means
+    a review is running (or about to); one the worker moved to ``done/`` or
+    ``failed/`` less than the cooldown ago means the button isn't available
+    yet. The file's time is when the review was requested.
+    """
+    name = f"onboarding.{repository.replace('/', '__')}.json"
+    if (outbox / name).exists():
+        return {"state": "reviewing"}
+    times = [path.stat().st_mtime for path in (outbox / "done" / name, outbox / "failed" / name) if path.exists()]
+    current = time.time() if now is None else now
+    if times and current - max(times) < REVIEW_COOLDOWN_SECONDS:
+        available = datetime.fromtimestamp(max(times) + REVIEW_COOLDOWN_SECONDS, UTC)
+        return {"state": "cooldown", "available_at": available.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    return {"state": "ready"}
+
+
 def read_subscriptions(
-    subscribers_path: Path | None = None, reports_path: Path | None = None
+    subscribers_path: Path | None = None, reports_path: Path | None = None, sources_path: Path | None = None
 ) -> dict:
     subscribers_path = subscribers_path or config.SUBSCRIBERS_PATH
     reports_path = reports_path or config.SUBSCRIPTION_REPORTS_PATH
     link = install_url()
+    supported = supported_packages(sources_path)
     if not subscribers_path.exists():
-        return {"configured": False, "install_url": link, "subscriptions": []}
+        return {"configured": False, "install_url": link, "supported": supported, "subscriptions": []}
     try:
         data = json.loads(subscribers_path.read_text(encoding="utf-8"))
         entries = data["subscribers"]
@@ -98,8 +152,12 @@ def read_subscriptions(
                 if isinstance(name, str) and isinstance(version, str)
             },
             "reports": latest[:REPORTS_PER_REPOSITORY],
+            # Connected through the GitHub App (not added by hand): only those
+            # can be reviewed on demand.
+            "app_connected": isinstance(entry.get("installation_id"), int),
+            "review": review_state(reports_path.parent, repository),
         })
-    return {"configured": True, "install_url": link, "subscriptions": subscriptions}
+    return {"configured": True, "install_url": link, "supported": supported, "subscriptions": subscriptions}
 
 
 def _read_reports(path: Path) -> list[dict]:

@@ -47,8 +47,10 @@ from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import (
     TOKEN_VARIABLE,
     NotifySummary,
+    ReplayError,
     SubscriberError,
     load_subscribers,
+    replay,
     run_notify,
 )
 from bridgewatch_monitor.registry import RegistryError, load_sources
@@ -204,6 +206,24 @@ def _build_parser() -> argparse.ArgumentParser:
         help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
     )
     notify.set_defaults(handler=_run_notify_command)
+
+    replay = commands.add_parser(
+        "replay",
+        help="deliver one already-detected release to one repository again (demos, testing)",
+        description=(
+            "Write the outbox message notify would write for one recorded release, for one "
+            "hosted subscriber, ignoring its 'since' date, earlier deliveries and its pin. The "
+            "hosted worker's next run analyzes it. If an issue for that release already exists, "
+            "the worker updates it rather than opening a second one."
+        ),
+    )
+    replay.add_argument("--repository", required=True, metavar="OWNER/NAME", help="a hosted subscriber")
+    pick = replay.add_mutually_exclusive_group(required=True)
+    pick.add_argument("--event", metavar="ID", help="an event id, or a unique prefix of one")
+    pick.add_argument("--source", metavar="SOURCE_ID", help="that source's newest release, e.g. openai-python")
+    replay.add_argument("--data-dir", type=Path, metavar="PATH",
+                        help="data folder for this run (default: $MONITOR_DATA_DIR, else monitor/data)")
+    replay.set_defaults(handler=_run_replay_command)
 
     app_status = commands.add_parser(
         "app-status",
@@ -407,6 +427,21 @@ def _run_subscribe_command(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _run_replay_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor replay``."""
+    try:
+        sources = load_sources()
+        store = Store(args.data_dir)
+        subscribers = load_subscribers(sources, store.subscribers_path)
+        event = replay(subscribers, store, args.repository, event_id=args.event, source_id=args.source)
+    except (RegistryError, SubscriberError, StoreError, ReplayError, EnvelopeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    print(f"Queued {event.source_id} {event.ref} ({event.event_id[:12]}) for {args.repository}; "
+          "the worker's next run analyzes it.")
+    return EXIT_OK
+
+
 def _run_notify_command(args: argparse.Namespace) -> int:
     """Handle ``bridgewatch-monitor notify``."""
     token = os.environ.get(TOKEN_VARIABLE, "").strip()
@@ -507,6 +542,7 @@ def _run_webhook_command(args: argparse.Namespace) -> int:
     # Imported here so the other commands don't pay for loading the web stack.
     import uvicorn
 
+    from bridgewatch_monitor.installations import request_review
     from bridgewatch_monitor.webhook import SECRET_VARIABLE, Context, create_app, route
 
     secret = os.environ.get(SECRET_VARIABLE, "").strip()
@@ -525,7 +561,8 @@ def _run_webhook_command(args: argparse.Namespace) -> int:
     print(f"Receiving GitHub App webhooks on http://{args.host}:{args.port}/webhook; "
           f"subscriptions in {context.subscribers}. Stop with Ctrl+C.", file=sys.stderr)
     try:
-        uvicorn.run(create_app(secret, lambda event, payload: route(event, payload, context)),
+        uvicorn.run(create_app(secret, lambda event, payload: route(event, payload, context),
+                               review=lambda repository: request_review(app, repository, sources, context.subscribers)),
                     host=args.host, port=args.port, log_level="warning")
     finally:
         app.close()

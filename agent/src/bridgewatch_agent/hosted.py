@@ -48,8 +48,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,6 +61,17 @@ import httpx
 from bridgewatch_agent.events import ChangeEnvelope, build_task_message, load_envelope
 from bridgewatch_agent.github_app import AppConfigError, AppNotInstalled, AppTokenError, GitHubAppTokens
 from bridgewatch_agent.handle_event import run_agent, should_handle
+from bridgewatch_agent.onboarding import EVENT_ID as ONBOARDING_EVENT_ID
+from bridgewatch_agent.onboarding import MARKER as ONBOARDING_MARKER
+from bridgewatch_agent.onboarding import (
+    BehindPackage,
+    build_onboarding_task,
+    create_onboarding_tools,
+    load_onboarding,
+    onboarding_change,
+    onboarding_title,
+)
+from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
 
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
@@ -69,12 +81,19 @@ GITHUB_API = "https://api.github.com"
 MAX_REPORT_CHARS = 60_000
 # How many pages of the repository's issues to search for an earlier report.
 MAX_ISSUE_PAGES = 10
+# An onboarding message this new is being reviewed by its own Job (started by
+# the webhook when the repository connected); the hourly run leaves it alone,
+# and only picks it up if that Job never ran.
+ONBOARDING_GRACE_SECONDS = 1_800
+# Outcomes in which the agent ran (or was about to report), for --limit.
+AGENT_OUTCOMES = {"reported", "printed", "retry"}
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_CONFIG = 2
 
-Runner = Callable[[str, Path], Awaitable[tuple[str, Counter[str]]]]
+# (task, workspace, extra tools) -> (report, tool-call counts)
+Runner = Callable[[str, Path, Sequence[Callable[..., Any]]], Awaitable[tuple[str, Counter[str]]]]
 # Returns a token for one repository; raises AppNotInstalled or AppTokenError.
 TokenSource = Callable[[str], str]
 
@@ -135,6 +154,23 @@ def clone_repository(
 # -- analysis -----------------------------------------------------------------
 
 
+def upstream_tools(envelope: ChangeEnvelope) -> tuple[Callable[..., Any], ...]:
+    """Tools bound to the change's upstream repository, for this one analysis.
+
+    An SDK release gets ``compare_sdk_versions``: the SDK's code diff between
+    the repository's pinned version and the release, which shows exactly what
+    the changelog only summarizes; and ``check_package_versions``: what PyPI or
+    npm says about both versions (runtime, dependencies, yanked/deprecated). Commits (API specs) have no versions to
+    compare, so they get none. ``GITHUB_TOKEN``, if set, raises GitHub's rate
+    limit for these public reads; it needs no access to anyone's repositories.
+    """
+    event = envelope.event
+    if event.stream != "releases" or event.source_kind != "sdk_source":
+        return ()
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    return (*create_sdk_diff_tools(event.repository, event.ref, token=token), *create_package_registry_tools())
+
+
 def analyze_repository(
     envelope: ChangeEnvelope,
     repository: str,
@@ -161,7 +197,7 @@ def analyze_repository(
         workspace = Path(temporary) / "repository"
         commit = cloner(repository, token, workspace)
         try:
-            report, tool_calls = asyncio.run(runner(task, workspace))
+            report, tool_calls = asyncio.run(runner(task, workspace, upstream_tools(envelope)))
         except Exception as error:  # Vertex AI, network, credentials
             raise WorkerError(f"agent run failed: {type(error).__name__}: {error}") from error
     if not report.strip():
@@ -169,11 +205,88 @@ def analyze_repository(
     return Analysis(repository, commit, report, tool_calls), ""
 
 
+def analyze_onboarding(
+    repository: str,
+    packages: list[BehindPackage],
+    token: str,
+    *,
+    runner: Runner = run_agent,
+    cloner: Callable[[str, str, Path], str] = clone_repository,
+) -> Analysis:
+    """Clone ``repository`` and run one review of every package it is behind on (see ``onboarding.py``).
+
+    Raises:
+        WorkerError: Cloning or the agent run failed; worth retrying.
+    """
+    task = build_onboarding_task(repository, packages)
+    tools = create_onboarding_tools(packages, token=os.environ.get("GITHUB_TOKEN", "").strip())
+    with tempfile.TemporaryDirectory(prefix="bridgewatch-") as temporary:
+        workspace = Path(temporary) / "repository"
+        commit = cloner(repository, token, workspace)
+        try:
+            report, tool_calls = asyncio.run(runner(task, workspace, tools))
+        except Exception as error:  # Vertex AI, network, credentials
+            raise WorkerError(f"agent run failed: {type(error).__name__}: {error}") from error
+    if not report.strip():
+        raise WorkerError("the agent returned an empty report")
+    return Analysis(repository, commit, report, tool_calls)
+
+
 # -- reporting ----------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Report:
+    """What to post for one handled message, and how to record it in reports.jsonl."""
+
+    title: str
+    body: str
+    marker: str  # hidden line that finds the same issue on a later run
+    event_id: str
+    change: str
+
+
+def event_report(envelope: ChangeEnvelope, analysis: Analysis) -> Report:
+    event = envelope.event
+    return Report(issue_title(envelope), issue_body(envelope, analysis), issue_marker(envelope),
+                  event.event_id, f"{event.integration} {event.version_label}")
+
+
+def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now: datetime | None = None) -> Report:
+    """The issue for a review of several upgrades: laid out like a release's issue, one per repository.
+
+    A later review of the same repository updates this issue (same hidden
+    marker) instead of opening another.
+    """
+    when = (now or datetime.now(UTC)).strftime("%Y-%m-%d %H:%M UTC")
+    report = analysis.report
+    if len(report) > MAX_REPORT_CHARS:
+        report = report[:MAX_REPORT_CHARS] + "\n\n_(report truncated)_"
+    tools = ", ".join(f"{name} ×{count}" for name, count in sorted(analysis.tool_calls.items())) or "none"
+    upgrades = "\n".join(
+        f"- {p.integration} ({p.upstream}): {p.version} → "
+        f"[{p.latest}](https://github.com/{p.upstream}/releases)"
+        for p in packages
+    )
+    body = "\n".join([
+        ONBOARDING_MARKER,
+        "**Upstream changes:**",
+        upgrades,
+        f"**Analyzed:** `{analysis.repository}` at `{analysis.commit[:12]}` on {when}",
+        "",
+        report,
+        "",
+        "---",
+        f"_Generated by Bridgewatch's hosted analysis. Tools used: {tools}. "
+        "The repository was read, not executed, and the copy was deleted after the run._",
+    ])
+    return Report(onboarding_title(packages), body, ONBOARDING_MARKER, ONBOARDING_EVENT_ID,
+                  onboarding_change(packages))
+
+
+
 def issue_title(envelope: ChangeEnvelope) -> str:
-    return f"BridgeWatch: {envelope.event.integration} {envelope.event.version_label}"
+    return f"Bridgewatch: {envelope.event.integration} {envelope.event.version_label}"
 
 
 def issue_marker(envelope: ChangeEnvelope) -> str:
@@ -197,7 +310,7 @@ def issue_body(envelope: ChangeEnvelope, analysis: Analysis, *, now: datetime | 
         report,
         "",
         "---",
-        f"_Generated by BridgeWatch's hosted analysis. Tools used: {tools}. "
+        f"_Generated by Bridgewatch's hosted analysis. Tools used: {tools}. "
         "The repository was read, not executed, and the copy was deleted after the run._",
     ])
 
@@ -280,6 +393,8 @@ def process_outbox(
     out=sys.stdout,
     repository: str | None = None,
     limit: int | None = None,
+    onboarding_only: bool = False,
+    now: Callable[[], float] = time.time,
 ) -> list[OutboxResult]:
     """Handle the messages in ``outbox``, oldest first.
 
@@ -293,26 +408,48 @@ def process_outbox(
             and leaves the message queued (``--no-issue``).
         issues_for: Builds the issue client from a token; tests pass a fake.
         repository: Only handle messages for this ``owner/name``.
-        limit: Handle at most this many messages (after the filter).
+        limit: Run the agent for at most this many messages (after the
+            filter); messages waiting for the App, skipped or invalid don't count.
+        onboarding_only: Only handle onboarding messages (``--onboarding``,
+            the Job the webhook starts when a repository connects). Without
+            it, onboarding messages younger than ``ONBOARDING_GRACE_SECONDS``
+            are skipped: their own Job is handling them.
     """
     results: list[OutboxResult] = []
     for path in sorted(outbox.glob("*.json"), key=lambda candidate: candidate.stat().st_mtime):
-        if limit is not None and len(results) >= limit:
+        # The limit caps agent runs (their cost), so only messages that
+        # reached the agent count: a message waiting for the App, skipped or
+        # invalid must not use up the hour's allowance, or a few of them at
+        # the front of the queue would block everything behind them forever.
+        if limit is not None and sum(r.outcome in AGENT_OUTCOMES for r in results) >= limit:
             break
+        is_onboarding = path.name.startswith("onboarding.")
+        if onboarding_only and not is_onboarding:
+            continue
+        if is_onboarding and not onboarding_only and now() - path.stat().st_mtime < ONBOARDING_GRACE_SECONDS:
+            continue
         try:
             message = json.loads(path.read_text(encoding="utf-8"))
             target = message["repository"]
             if repository is not None and target.lower() != repository.lower():
                 continue
-            envelope = load_envelope(json.dumps(message["envelope"]))
-            # Trigger rules first: a skipped event (e.g. a prerelease) needs no token.
-            handle, reason = should_handle(envelope)
-            if not handle:
-                _move(path, outbox / "done")
-                results.append(OutboxResult(path, "skipped", reason))
-                continue
-            token = tokens(target)
-            analysis, reason = analyze_repository(envelope, target, token, runner=runner, cloner=cloner)
+            if "onboarding" in message:
+                # A newly connected repository: one review of everything it is behind on.
+                packages = load_onboarding(message)
+                token = tokens(target)
+                analysis = analyze_onboarding(target, packages, token, runner=runner, cloner=cloner)
+                prepared = onboarding_report(packages, analysis)
+            else:
+                envelope = load_envelope(json.dumps(message["envelope"]))
+                # Trigger rules first: a skipped event (e.g. a prerelease) needs no token.
+                handle, reason = should_handle(envelope)
+                if not handle:
+                    _move(path, outbox / "done")
+                    results.append(OutboxResult(path, "skipped", reason))
+                    continue
+                token = tokens(target)
+                analysis, reason = analyze_repository(envelope, target, token, runner=runner, cloner=cloner)
+                prepared = event_report(envelope, analysis) if analysis is not None else None
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
             # EnvelopeError is a ValueError: malformed or refused, so never retried.
             _move(path, outbox / "failed")
@@ -325,31 +462,30 @@ def process_outbox(
             results.append(OutboxResult(path, "retry", str(error)))
             continue
 
-        if analysis is None:
+        if prepared is None:
             _move(path, outbox / "done")
             results.append(OutboxResult(path, "skipped", reason))
             continue
         if not report:
             # A preview: the message stays in the outbox for the run that reports.
-            print(issue_body(envelope, analysis), file=out)
+            print(prepared.body, file=out)
             results.append(OutboxResult(path, "printed", "left in the outbox"))
             continue
         issues = issues_for(token)
         try:
-            url, created = issues.report(target, issue_title(envelope), issue_body(envelope, analysis),
-                                         issue_marker(envelope))
+            url, created = issues.report(target, prepared.title, prepared.body, prepared.marker)
         except WorkerError as error:
             results.append(OutboxResult(path, "retry", str(error)))
             continue
         finally:
             issues.close()
         _move(path, outbox / "done")
-        _record_report(outbox, envelope, target, url, created)
+        _record_report(outbox, prepared, target, url, created)
         results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {url}"))
     return results
 
 
-def _record_report(outbox: Path, envelope: ChangeEnvelope, repository: str, url: str, created: bool) -> None:
+def _record_report(outbox: Path, prepared: Report, repository: str, url: str, created: bool) -> None:
     """Append one line to ``outbox/reports.jsonl``: which issue reports which change.
 
     The dashboard's Subscriptions panel reads this (through the RAG API) to
@@ -357,8 +493,8 @@ def _record_report(outbox: Path, envelope: ChangeEnvelope, repository: str, url:
     """
     record = {
         "repository": repository,
-        "event_id": envelope.event.event_id,
-        "change": f"{envelope.event.integration} {envelope.event.version_label}",
+        "event_id": prepared.event_id,
+        "change": prepared.change,
         "issue_url": url,
         "opened": created,
         "reported_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -391,6 +527,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="only handle messages for this repository")
     parser.add_argument("--limit", type=int, metavar="N",
                         help="handle at most N messages (e.g. 1 while testing)")
+    parser.add_argument("--onboarding", action="store_true",
+                        help="only handle onboarding reviews of newly connected repositories")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be at least 1")
@@ -406,7 +544,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         results = process_outbox(args.outbox, tokens, report=not args.no_issue,
-                                 repository=args.repository, limit=args.limit)
+                                 repository=args.repository, limit=args.limit, onboarding_only=args.onboarding)
     finally:
         tokens.close()
     for result in results:

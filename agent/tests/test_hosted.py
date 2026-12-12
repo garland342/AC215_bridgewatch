@@ -56,7 +56,7 @@ def fake_cloner(seen):
 
 
 def fake_runner(report="**Affected** by 3.37.0 at app/decisions.py:10.", seen=None):
-    async def run(task, workspace):
+    async def run(task, workspace, tools=()):
         if seen is not None:
             seen["task"], seen["files"] = task, sorted(p.name for p in workspace.iterdir())
         return report, Counter({"search_code": 2, "search_documentation": 3})
@@ -114,7 +114,7 @@ def test_the_agent_reads_the_clone_which_is_deleted_afterwards():
 def test_a_failed_agent_run_is_retryable_and_still_deletes_the_clone():
     seen = {}
 
-    async def broken(task, workspace):
+    async def broken(task, workspace, tools=()):
         raise RuntimeError("429 RESOURCE_EXHAUSTED")
 
     with pytest.raises(WorkerError, match="RESOURCE_EXHAUSTED"):
@@ -143,7 +143,7 @@ def test_issue_carries_the_marker_change_commit_and_report():
     assert body.startswith(issue_marker(loaded))
     assert "release v3.42.0" in body and COMMIT[:12] in body and "Report text" in body
     assert "read_file ×1" in body and "2026-12-01" in body
-    assert issue_title(loaded) == "BridgeWatch: openai release v3.42.0"
+    assert issue_title(loaded) == "Bridgewatch: openai release v3.42.0"
 
     long = issue_body(loaded, Analysis(REPO, COMMIT, "x" * (MAX_REPORT_CHARS + 10)))
     assert "_(report truncated)_" in long and len(long) < 65_536

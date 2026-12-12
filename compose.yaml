@@ -25,6 +25,8 @@ services:
       # hosted worker's outbox/reports.jsonl. A folder rather than single
       # files, so a fresh clone without them shows the empty state.
       - ./monitor/data:/data/subscriptions:ro
+      # The monitor's package list, for the "Supported packages" section.
+      - ./monitor/sources.json:/data/sources.json:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s

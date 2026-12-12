@@ -29,6 +29,38 @@ metadata:
   annotations:
     iam.gke.io/gcp-service-account: bridgewatch-k8s-webhook@bridgewatch-511901.iam.gserviceaccount.com
 ---
+# Kubernetes permissions (RBAC) for that account: when a repository connects,
+# the webhook starts its onboarding review as a one-off Job built from the
+# pipeline CronJob's template (monitor/src/bridgewatch_monitor/onboarding_job.py).
+# A Role is a list of allowed actions inside one namespace; the RoleBinding
+# grants it to the webhook's ServiceAccount. Only: read that one CronJob,
+# create Jobs. Nothing else in the cluster.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: webhook-onboarding
+  namespace: bridgewatch
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: ["pipeline"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: webhook-onboarding
+  namespace: bridgewatch
+subjects:
+  - {kind: ServiceAccount, name: webhook, namespace: bridgewatch}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: webhook-onboarding
+---
 # ---------------------------------------------------------------------------
 # 2. The Deployment
 # ---------------------------------------------------------------------------
@@ -78,8 +110,11 @@ spec:
       # app-sync repairs whatever they would have changed.
       initContainers:
         - name: app-sync
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
-          command: ["bridgewatch-monitor", "app-sync"]
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:7744d73
+          # Publish this image's sources.json next to subscribers.json (the
+          # webhook is the bucket's only writer of both), so the api can show
+          # which packages BridgeWatch supports; then reconcile installations.
+          command: ["sh", "-c", "cp /app/sources.json /data/monitor/sources.json && exec bridgewatch-monitor app-sync"]
           env:
             - {name: MONITOR_DATA_DIR, value: /data/monitor}
             - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
@@ -93,7 +128,7 @@ spec:
 
       containers:
         - name: webhook
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:7744d73
           # --host 0.0.0.0: listen on the pod's network, not only its own
           # loopback, so the Service (and through it the Ingress) can reach it.
           command: ["bridgewatch-monitor", "webhook", "--host", "0.0.0.0", "--port", "8787"]
@@ -103,6 +138,9 @@ spec:
           env:
             - {name: MONITOR_DATA_DIR, value: /data/monitor}
             - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
+            # A newly connected repository's onboarding review starts at once,
+            # as a Job built from this CronJob (see the Role above).
+            - {name: BRIDGEWATCH_ONBOARDING_CRONJOB, value: pipeline}
             - name: BRIDGEWATCH_APP_PRIVATE_KEY
               valueFrom:
                 secretKeyRef: {name: webhook-github-app, key: BRIDGEWATCH_APP_PRIVATE_KEY}
