@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from bridgewatch_rag.main import app
-from bridgewatch_rag.subscriptions import REPORTS_PER_REPOSITORY, read_subscriptions
+from bridgewatch_rag.subscriptions import REPORTS_PER_REPOSITORY, install_url, read_subscriptions
 
 ENTRY = {"repository": "someone/app", "integrations": ["openai"], "since": "2026-11-26T00:00:00Z",
          "delivery": "hosted", "notes": "Subscribed by subscribe"}
@@ -26,9 +26,10 @@ def files(tmp_path):
     return subscribers, tmp_path / "reports.jsonl"
 
 
-def test_missing_subscriber_list_is_an_empty_state(tmp_path):
-    assert read_subscriptions(tmp_path / "none.json", tmp_path / "none.jsonl") == {"configured": False,
-                                                                                  "subscriptions": []}
+def test_missing_subscriber_list_is_an_empty_state(tmp_path, monkeypatch):
+    monkeypatch.setattr("bridgewatch_rag.config.APP_SLUG", "")
+    assert read_subscriptions(tmp_path / "none.json", tmp_path / "none.jsonl") == {
+        "configured": False, "install_url": None, "subscriptions": []}
 
 
 def test_subscriptions_carry_their_latest_reports_newest_first(files):
@@ -40,9 +41,10 @@ def test_subscriptions_carry_their_latest_reports_newest_first(files):
 
     first, second = result["subscriptions"]
     assert first["repository"] == "someone/app" and first["url"] == "https://github.com/someone/app"
-    assert first["delivery"] == "hosted" and first["integrations"] == ["openai"]
+    assert first["integrations"] == ["openai"]
+    assert "delivery" not in first  # routing stays in subscribers.json; the page doesn't show it
     assert [r["event_id"] for r in first["reports"]] == ["e7", "e6", "e5", "e4", "e3"]
-    assert second["delivery"] == "dispatch" and [r["event_id"] for r in second["reports"]] == ["e9"]
+    assert [r["event_id"] for r in second["reports"]] == ["e9"]
 
 
 def test_reports_must_link_to_github(files):
@@ -68,3 +70,53 @@ def test_endpoint_serves_the_configured_files(files, monkeypatch):
     response = client.get("/subscriptions")
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert response.json()["subscriptions"][0]["reports"][0]["change"] == "openai release v3.3.0"
+
+
+def test_a_change_reported_more_than_once_shows_only_its_newest_report(files):
+    subscribers, reports = files
+    first, retried, other = report(3), report(3), report(4)
+    retried["reported_at"], retried["issue_url"] = "2026-11-30T21:00:00Z", "https://github.com/someone/app/issues/9"
+    # Written out of order: the newest wins by time, not by position in the file.
+    reports.write_text("\n".join(json.dumps(line) for line in (retried, other, first)) + "\n")
+
+    shown = read_subscriptions(subscribers, reports)["subscriptions"][0]["reports"]
+
+    assert [(r["event_id"], r["issue_url"]) for r in shown] == [
+        ("e3", "https://github.com/someone/app/issues/9"), ("e4", "https://github.com/someone/app/issues/4")]
+
+
+def test_each_subscription_carries_its_pins(tmp_path):
+    subscribers = tmp_path / "subscribers.json"
+    subscribers.write_text(json.dumps({"subscribers": [
+        {**ENTRY, "repository": "me/app", "installation_id": 191884995, "versions": {"openai": "3.36.0"}},
+        ENTRY,
+        {**ENTRY, "repository": "me/odd", "versions": ["not", "a", "map"]},
+    ]}))
+
+    via_app, by_hand, odd = read_subscriptions(subscribers, tmp_path / "reports.jsonl")["subscriptions"]
+
+    assert via_app["versions"] == {"openai": "3.36.0"}
+    assert by_hand["versions"] == {}
+    assert odd["versions"] == {}  # a malformed value is shown as "no pins", not an error
+    assert "installation_id" not in via_app  # internal to the monitor and worker
+
+
+@pytest.mark.parametrize(("slug", "expected"), [
+    ("bridgewatch-ac-215", "https://github.com/apps/bridgewatch-ac-215/installations/new"),
+    ("", None),
+    ("Evil/../x", None),
+    ('x"><script>', None),
+])
+def test_install_url_comes_from_a_valid_slug(slug, expected):
+    assert install_url(slug) == expected
+
+
+def test_endpoint_includes_the_install_link(files, monkeypatch):
+    subscribers, reports = files
+    monkeypatch.setattr("bridgewatch_rag.config.SUBSCRIBERS_PATH", subscribers)
+    monkeypatch.setattr("bridgewatch_rag.config.SUBSCRIPTION_REPORTS_PATH", reports)
+    monkeypatch.setattr("bridgewatch_rag.config.APP_SLUG", "bridgewatch-ac-215")
+
+    body = TestClient(app).get("/subscriptions").json()
+
+    assert body["install_url"] == "https://github.com/apps/bridgewatch-ac-215/installations/new"

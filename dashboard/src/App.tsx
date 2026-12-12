@@ -247,6 +247,9 @@ const PAGE_TITLES: Record<Page, string> = {
 function pageFromHash(): Page {
   if (window.location.hash.startsWith('#/security')) return 'security'
   if (window.location.hash.startsWith('#/subscriptions')) return 'subscriptions'
+  // GitHub returns here after the App is installed (its Setup URL), with
+  // ?setup_action=install; show the Subscriptions page even without the hash.
+  if (new URLSearchParams(window.location.search).has('setup_action')) return 'subscriptions'
   return 'repositories'
 }
 

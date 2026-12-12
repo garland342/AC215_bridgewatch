@@ -12,6 +12,9 @@ x-rag: &rag
     TIKTOKEN_CACHE_DIR: /data/models/tiktoken
     SEARCH_COLLECTIONS: local-seed
     MONITOR_COLLECTION: local-seed
+    # The Subscriptions page's Install button (GET /subscriptions); taken from
+    # .env if set there, otherwise the button is hidden.
+    BRIDGEWATCH_APP_SLUG: ${BRIDGEWATCH_APP_SLUG:-}
     PGHOST: db
     PGDATABASE: bridgewatch
     PGUSER: bridgewatch

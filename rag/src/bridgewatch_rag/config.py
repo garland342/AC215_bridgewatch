@@ -44,6 +44,11 @@ SUBSCRIBERS_PATH = Path(os.getenv("BRIDGEWATCH_SUBSCRIBERS_PATH", "/data/subscri
 SUBSCRIPTION_REPORTS_PATH = Path(
     os.getenv("BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH", "/data/subscriptions/outbox/reports.jsonl")
 )
+# The BridgeWatch GitHub App's URL name (its "slug", e.g. bridgewatch-ac-215),
+# for the dashboard's Install button. Empty hides the button, e.g. where no App
+# is registered. A setting rather than a constant, so another App (a teammate's
+# test App, a production one) needs no code change.
+APP_SLUG = os.getenv("BRIDGEWATCH_APP_SLUG", "").strip()
 
 # Documentation search (bridgewatch_rag.retrieval). TENANT_ID matches the
 # ingestion scripts.
