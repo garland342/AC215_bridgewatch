@@ -78,7 +78,7 @@ spec:
       # app-sync repairs whatever they would have changed.
       initContainers:
         - name: app-sync
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:28181cf
           command: ["bridgewatch-monitor", "app-sync"]
           env:
             - {name: MONITOR_DATA_DIR, value: /data/monitor}
@@ -93,7 +93,7 @@ spec:
 
       containers:
         - name: webhook
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:c10f80d
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:28181cf
           # --host 0.0.0.0: listen on the pod's network, not only its own
           # loopback, so the Service (and through it the Ingress) can reach it.
           command: ["bridgewatch-monitor", "webhook", "--host", "0.0.0.0", "--port", "8787"]
