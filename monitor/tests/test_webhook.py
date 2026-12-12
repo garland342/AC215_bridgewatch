@@ -140,7 +140,7 @@ def test_install_subscribes_repositories_that_use_a_monitored_package(world, con
                      "me/site: no monitored package (1 packages in 1 dependency files); not subscribed"]
     entry = entries(context)["me/app"]
     assert entry["installation_id"] == 7 and entry["delivery"] == "hosted"
-    assert "the BridgeWatch GitHub App" in entry["notes"]
+    assert "the Bridgewatch GitHub App" in entry["notes"]
     (subscriber,) = load_subscribers(SOURCES, context.subscribers)  # notify accepts the file
     assert subscriber.installation_id == 7
 
@@ -565,7 +565,7 @@ def test_review_now_refusals(world, connected, tmp_path):
     assert "Not connected" in review(context.app, "acme/other", context.sources, context.subscribers).message
     subscribe(Discovery("me/by-hand", "main", "c" * 40, integrations={"openai": [Dependency("pypi", "openai", "r")]}),
               context.sources, delivery="hosted", path=context.subscribers)
-    assert "Install the BridgeWatch GitHub App" in review(context.app, "me/by-hand", context.sources, context.subscribers).message
+    assert "Install the Bridgewatch GitHub App" in review(context.app, "me/by-hand", context.sources, context.subscribers).message
     assert started == []
 
 
@@ -575,7 +575,7 @@ def test_a_collaborators_comment_starts_a_review_and_gets_a_reply(world, connect
     (line,) = route("issue_comment", comment_payload("acme/app", "/bridgewatch review please"), context)
     assert "Review started: openai 3.60.0 → 3.68.0." in line and started == ["acme/app"]
     ((repository, number, body),) = world.comments
-    assert (repository, number) == ("acme/app", 4) and body.startswith("BridgeWatch: Review started: openai 3.60.0 → 3.68.0.")
+    assert (repository, number) == ("acme/app", 4) and body.startswith("Bridgewatch: Review started: openai 3.60.0 → 3.68.0.")
 
 
 @pytest.mark.parametrize("body, association, user_type, replies", [

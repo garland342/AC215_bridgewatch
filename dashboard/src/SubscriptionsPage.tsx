@@ -181,13 +181,13 @@ export default function SubscriptionsPage() {
     <main className="app">
       <header>
         <h1>Subscriptions</h1>
-        <p>Repositories BridgeWatch tells about upstream changes, and what it reported to them.</p>
+        <p>Repositories Bridgewatch tells about upstream changes, and what it reported to them.</p>
       </header>
 
       {reviewing.length > 0 && (
         <p className="notice working" role="status">
           <span className="spinner" aria-hidden="true" />
-          BridgeWatch is reviewing{' '}
+          Bridgewatch is reviewing{' '}
           {reviewing.length === 1 ? <code>{reviewing[0]}</code> : `${reviewing.length} repositories`}. This
           takes a few minutes; the report will appear below and as an issue in the repository.
         </p>
@@ -195,8 +195,8 @@ export default function SubscriptionsPage() {
 
       {justInstalled && (
         <p className="notice" role="status">
-          BridgeWatch was installed. It is reading your repositories' dependency files; they appear
-          below in a few seconds. A repository that uses no package BridgeWatch monitors is not listed.
+          Bridgewatch was installed. It is reading your repositories' dependency files; they appear
+          below in a few seconds. A repository that uses no package Bridgewatch monitors is not listed.
         </p>
       )}
 
@@ -205,9 +205,9 @@ export default function SubscriptionsPage() {
           <div>
             <h2>Connect a repository</h2>
             <p className="hint">
-              Install the BridgeWatch GitHub App on the repositories you want watched. BridgeWatch
+              Install the Bridgewatch GitHub App on the repositories you want watched. Bridgewatch
               reads their dependency files and, when an upstream release affects them, opens an issue
-              from the BridgeWatch bot. You choose the repositories on GitHub and can
+              from the Bridgewatch bot. You choose the repositories on GitHub and can
               remove access there at any time.
             </p>
           </div>
@@ -223,7 +223,7 @@ export default function SubscriptionsPage() {
           <p className="hint">
             A connected repository is watched for every one of these it lists in its dependency files
             (requirements*.txt, pyproject.toml, package.json). Each links to the upstream releases
-            BridgeWatch follows.
+            Bridgewatch follows.
           </p>
           {Object.entries(
             data.supported.reduce<Record<string, SupportedPackage[]>>((groups, item) => {

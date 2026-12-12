@@ -8,7 +8,7 @@ const SUBSCRIPTIONS = {
   subscriptions: [
     {
       repository: 'someone/demo-app', url: 'https://github.com/someone/demo-app', integrations: ['openai'],
-      since: '2026-11-26T00:00:00Z', notes: 'Subscribed by the BridgeWatch GitHub App',
+      since: '2026-11-26T00:00:00Z', notes: 'Subscribed by the Bridgewatch GitHub App',
       versions: { openai: '3.36.0' },
       reports: [{ event_id: 'e1', change: 'openai release v3.60.0', opened: true,
         issue_url: 'https://github.com/someone/demo-app/issues/1', reported_at: '2026-11-30T20:17:00Z' }],
@@ -135,14 +135,14 @@ test('Review now starts a review and the page follows it until it is done', asyn
   await expect(row.getByRole('button', { name: 'Reviewing…' })).toBeDisabled()
   expect(asked).toEqual([{ repository: 'someone/demo-app' }])
   // Visible progress: a banner naming the repository, and the row itself.
-  await expect(page.getByRole('status').filter({ hasText: 'BridgeWatch is reviewing' })).toContainText('someone/demo-app')
+  await expect(page.getByRole('status').filter({ hasText: 'Bridgewatch is reviewing' })).toContainText('someone/demo-app')
   await expect(row.locator('.pending')).toHaveText('Reviewing…')
 
   // When the review is done, the banner goes and the button comes back.
   state = 'ready'
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(row.getByRole('button', { name: 'Review now' })).toBeEnabled()
-  await expect(page.getByText('BridgeWatch is reviewing')).toHaveCount(0)
+  await expect(page.getByText('Bridgewatch is reviewing')).toHaveCount(0)
   // Added by hand: no button, just why.
   const other = page.getByRole('row', { name: /someone\/other/ })
   await expect(other.getByText('App not installed')).toBeVisible()

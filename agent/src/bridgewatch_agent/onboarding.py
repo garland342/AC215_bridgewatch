@@ -142,7 +142,7 @@ def create_onboarding_tools(
 def build_onboarding_task(repository: str, packages: list[BehindPackage]) -> str:
     """Write the agent's first message for an onboarding review."""
     lines = [
-        f"The repository you can inspect ({repository}) just connected to BridgeWatch.",
+        f"Bridgewatch is reviewing the repository you can inspect ({repository}).",
         "It is behind the latest release of the packages below. Review each upgrade:",
         "what changed between the repository's version and the latest, whether the",
         "repository's code is affected, and exactly what it would need to change.",
@@ -195,8 +195,8 @@ def upgrades_label(packages: list[BehindPackage]) -> str:
 
 
 def onboarding_title(packages: list[BehindPackage]) -> str:
-    """Like a release's issue title ("BridgeWatch: openai release v3.68.0")."""
-    return f"BridgeWatch: {upgrades_label(packages)}"
+    """Like a release's issue title ("Bridgewatch: openai release v3.68.0")."""
+    return f"Bridgewatch: {upgrades_label(packages)}"
 
 
 def onboarding_change(packages: list[BehindPackage]) -> str:

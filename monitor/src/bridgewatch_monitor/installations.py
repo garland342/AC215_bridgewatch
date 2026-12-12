@@ -50,7 +50,7 @@ from bridgewatch_monitor.subscribe import (
 
 logger = logging.getLogger(__name__)
 
-SUBSCRIBED_BY = "the BridgeWatch GitHub App"
+SUBSCRIBED_BY = "the Bridgewatch GitHub App"
 # On-demand reviews (a `/bridgewatch review` comment, the dashboard's button)
 # run the agent, which costs money, and the dashboard is public: at most one
 # per repository in this window, counting the review queued when it connected.
@@ -196,10 +196,10 @@ def request_review(
     connected = {name.lower(): (name, installation) for name, installation in subscribed_repositories(path).items()}
     found = connected.get(repository.lower())
     if found is None:
-        return ReviewResult(False, "Not connected to BridgeWatch.")
+        return ReviewResult(False, "Not connected to Bridgewatch.")
     repository, installation_id = found
     if installation_id is None:
-        return ReviewResult(False, "Install the BridgeWatch GitHub App on this repository first.")
+        return ReviewResult(False, "Install the Bridgewatch GitHub App on this repository first.")
     last = Store(path.parent).last_review_request(repository)
     if last is not None and now() - last < REVIEW_COOLDOWN_SECONDS:
         wait = max(1, round((REVIEW_COOLDOWN_SECONDS - (now() - last)) / 60))

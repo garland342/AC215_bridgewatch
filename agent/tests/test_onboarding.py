@@ -152,6 +152,6 @@ def test_titles_name_the_upgrades_like_a_release_issue():
     from bridgewatch_agent.onboarding import onboarding_title
 
     packages = load_onboarding(message(*[{**OPENAI, "integration": name} for name in ("a", "b", "c", "d", "e")]))
-    assert onboarding_title(packages[:1]) == "BridgeWatch: a 3.58.0 → 3.68.0"
+    assert onboarding_title(packages[:1]) == "Bridgewatch: a 3.58.0 → 3.68.0"
     assert onboarding_title(packages).endswith("c 3.58.0 → 3.68.0 and 2 more")
 

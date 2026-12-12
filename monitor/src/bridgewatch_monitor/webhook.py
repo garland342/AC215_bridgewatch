@@ -214,7 +214,7 @@ def _comment(payload: dict[str, Any], installation_id: int, context: Context) ->
         result = ReviewResult(False, "Only the repository's owners, members and collaborators can request a review.")
     else:
         result = request_review(context.app, name, context.sources, context.subscribers)
-    reply = f"BridgeWatch: {result.message}"
+    reply = f"Bridgewatch: {result.message}"
     if result.started:
         reply += " The result will be posted as an issue."
     try:
