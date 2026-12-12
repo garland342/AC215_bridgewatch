@@ -3,7 +3,8 @@
 This is a thin layer with no monitoring logic. It reads the options, builds
 the pieces (registry, store, GitHub client), calls the command's function,
 prints a short report and returns an exit code. Commands: ``check``,
-``backfill``, ``manifest``, ``envelope``, ``subscribe`` and ``notify``.
+``backfill``, ``manifest``, ``envelope``, ``subscribe``, ``notify``,
+``app-status``, ``app-sync`` and ``webhook`` (a long-running server).
 
 Exit codes matter once a scheduler runs the monitor, because the exit code
 is all a scheduler sees:
@@ -19,7 +20,9 @@ is all a scheduler sees:
 ``envelope`` is not a monitoring run: it prints one event's envelope (the
 JSON the agent receives) and exits 1 if that event can't be sent. ``notify``
 exits 1 if any delivery failed (it is retried next run) and 2 for a broken
-``subscribers.json`` or a missing dispatch token.
+``subscribers.json`` or a missing dispatch token. ``app-status`` exits 2 when
+the GitHub App isn't configured and 1 when GitHub refuses it; ``app-sync``
+exits 1 if any repository or installation couldn't be processed.
 
 The report goes to stdout; warnings (missing token, retries, gaps) go to
 stderr, so the report can be saved or piped without them.
@@ -37,6 +40,8 @@ from bridgewatch_monitor.backfill import BackfillSummary, StreamBackfill, run_ba
 from bridgewatch_monitor.check import CheckSummary, StreamCheck, run_check
 from bridgewatch_monitor.envelope import EnvelopeError, build_envelope
 from bridgewatch_monitor.github import GitHubClient, GitHubError
+from bridgewatch_monitor.github_app import GitHubApp, GitHubAppConfigError
+from bridgewatch_monitor.installations import sync_installations
 from bridgewatch_monitor.manifest import ManifestSummary, StreamManifest, run_manifest
 from bridgewatch_monitor.models import Source
 from bridgewatch_monitor.notify import (
@@ -199,7 +204,65 @@ def _build_parser() -> argparse.ArgumentParser:
         help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
     )
     notify.set_defaults(handler=_run_notify_command)
+
+    app_status = commands.add_parser(
+        "app-status",
+        help="check that the GitHub App's ID and private key work, and list its installations",
+        description=(
+            "Log in as the BridgeWatch GitHub App (BRIDGEWATCH_APP_ID plus "
+            "BRIDGEWATCH_APP_PRIVATE_KEY_PATH or BRIDGEWATCH_APP_PRIVATE_KEY) and print the App's "
+            "permissions, webhook events and installations. With --repository, also find the "
+            "installation covering that repository and mint a token for it. Tokens are never printed."
+        ),
+    )
+    app_status.add_argument(
+        "--repository",
+        metavar="OWNER/NAME",
+        help="also check that the App can get a token for this repository",
+    )
+    app_status.set_defaults(handler=_run_app_status_command)
+
+    app_sync = commands.add_parser(
+        "app-sync",
+        help="make subscribers.json match the GitHub App's installations (repairs missed webhooks)",
+        description=(
+            "List every installation of the BridgeWatch GitHub App and the repositories it covers, "
+            "read each one's dependency files, and subscribe, update or drop it. App subscriptions "
+            "whose repository is no longer covered are removed. Subscriptions made by hand (no "
+            "installation_id) are never removed; if the App covers one, it becomes an App subscription."
+        ),
+    )
+    _add_subscribers_option(app_sync)
+    app_sync.set_defaults(handler=_run_app_sync_command)
+
+    webhook = commands.add_parser(
+        "webhook",
+        help="run the server that receives the GitHub App's webhooks (runs until stopped)",
+        description=(
+            "Serve POST /webhook for the BridgeWatch GitHub App: verify each delivery's signature with "
+            "BRIDGEWATCH_APP_WEBHOOK_SECRET, then keep subscribers.json in step with installs, "
+            "uninstalls, dependency-file pushes and renames. Locally, forward deliveries to it with "
+            "the smee client. Also needs the App credentials (see app-status)."
+        ),
+    )
+    webhook.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to listen on (default 127.0.0.1: this computer only; use 0.0.0.0 in a container)",
+    )
+    webhook.add_argument("--port", type=int, default=8787, help="port to listen on (default 8787)")
+    _add_subscribers_option(webhook)
+    webhook.set_defaults(handler=_run_webhook_command)
     return parser
+
+
+def _add_subscribers_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--subscribers",
+        type=Path,
+        metavar="PATH",
+        help="subscriber list (default: subscribers.json in the data folder, i.e. $MONITOR_DATA_DIR or monitor/data)",
+    )
 
 
 def _add_common_options(parser: argparse.ArgumentParser, verb: str) -> None:
@@ -376,6 +439,97 @@ def _run_notify_command(args: argparse.Namespace) -> int:
 
 
 # -- report ------------------------------------------------------------------
+
+
+def _run_app_status_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor app-status``.
+
+    Each line proves one more link of the chain: the App JWT is accepted
+    (App info), the App can see who installed it (installations), and, with
+    ``--repository``, a token can be minted for that repository.
+    """
+    try:
+        with GitHubApp.from_env() as app:
+            info = app.app_info()
+            print(f"App: {info.name} ({info.slug}), owned by {info.owner}; bot account {info.slug}[bot]")
+            print(f"  page:        {info.url}")
+            permissions = ", ".join(f"{name}={level}" for name, level in sorted(info.permissions.items()))
+            print(f"  permissions: {permissions or 'none'}")
+            print(f"  events:      {', '.join(info.events) or 'none'}")
+
+            installations = app.installations()
+            print(f"{_count(len(installations), 'installation')}")
+            for installation in installations:
+                state = "  SUSPENDED" if installation.suspended else ""
+                print(f"  {installation.id}  {installation.account}  "
+                      f"({installation.repository_selection} repositories){state}")
+
+            if args.repository:
+                installation_id = app.installation_for(args.repository)
+                token = app.installation_token(installation_id, args.repository)
+                print(f"{args.repository}: installation {installation_id}; token minted, "
+                      f"expires {token.expires_at:%H:%M} UTC")
+    except GitHubAppConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    except GitHubError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    return EXIT_OK
+
+
+def _run_app_sync_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor app-sync``."""
+    path = args.subscribers or Store().subscribers_path
+    try:
+        sources = load_sources()
+        with GitHubApp.from_env() as app:
+            summary = sync_installations(app, sources, path)
+    except (RegistryError, GitHubAppConfigError, SubscriberError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    except GitHubError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    for line in summary.changes:
+        print(line)
+    for repository in summary.manual:
+        print(f"{repository}: subscribed by hand; the App isn't installed there (left as is)")
+    for line in summary.errors:
+        print(f"error: {line}", file=sys.stderr)
+    print(f"Synced {path}: {_count(len(summary.changes), 'repository change')}, "
+          f"{_count(len(summary.errors), 'error')}.")
+    return EXIT_FAILED if summary.errors else EXIT_OK
+
+
+def _run_webhook_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor webhook``: check the configuration, then serve until stopped."""
+    # Imported here so the other commands don't pay for loading the web stack.
+    import uvicorn
+
+    from bridgewatch_monitor.webhook import SECRET_VARIABLE, Context, create_app, route
+
+    secret = os.environ.get(SECRET_VARIABLE, "").strip()
+    if not secret:
+        print(f"error: set {SECRET_VARIABLE} to the webhook secret from the App's settings page", file=sys.stderr)
+        return EXIT_CONFIG
+    try:
+        sources = load_sources()
+        app = GitHubApp.from_env()
+    except (RegistryError, GitHubAppConfigError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    context = Context(app=app, sources=sources, subscribers=args.subscribers or Store().subscribers_path)
+    # Show what each delivery did; the other commands only show warnings.
+    logging.getLogger("bridgewatch_monitor").setLevel(logging.INFO)
+    print(f"Receiving GitHub App webhooks on http://{args.host}:{args.port}/webhook; "
+          f"subscriptions in {context.subscribers}. Stop with Ctrl+C.", file=sys.stderr)
+    try:
+        uvicorn.run(create_app(secret, lambda event, payload: route(event, payload, context)),
+                    host=args.host, port=args.port, log_level="warning")
+    finally:
+        app.close()
+    return EXIT_OK
 
 
 def _print_report(summary: CheckSummary, total_streams: int) -> None:

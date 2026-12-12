@@ -1,0 +1,466 @@
+"""Tests for the GitHub App's webhook server and the installation sync.
+
+``World`` plays all of GitHub at once: the App endpoints (installations,
+tokens) and the repositories' contents, which tests edit between events to
+simulate pushes. The App itself is the real ``GitHubApp`` with a throwaway
+key, so these tests also prove that every repository read uses a token
+minted for that one repository.
+"""
+
+import hashlib
+import hmac
+import json
+import threading
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
+
+from bridgewatch_monitor import cli
+from bridgewatch_monitor.github_app import GitHubApp
+from bridgewatch_monitor.installations import sync_installations
+from bridgewatch_monitor.models import Package, Source, Stream
+from bridgewatch_monitor.notify import SubscriberError, load_subscribers
+from bridgewatch_monitor.subscribe import Dependency, Discovery, subscribe
+from bridgewatch_monitor.webhook import Context, create_app, route, verify_signature
+
+OPENAI = Source(
+    id="openai-python", integration="openai", source_kind="sdk_source", repository="openai/openai-python",
+    streams=(Stream("releases"),), packages=(Package("pypi", "openai"),),
+)
+SOURCES = [OPENAI]
+SECRET = "test-webhook-secret"
+
+
+@pytest.fixture(scope="module")
+def private_key():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()
+    ).decode()
+
+
+class World:
+    """A fake GitHub: installations, the repositories they cover, and those repositories' files."""
+
+    def __init__(self):
+        self.files = {}  # "owner/name" -> {path: text}
+        self.installations = {}  # id -> {"account": ..., "repositories": [...], "suspended": bool}
+        self.repository_reads = []  # (repository, Authorization header) for every contents read
+        self.fail_listing = set()  # installation ids whose repositories can't be listed
+
+    def add(self, installation_id, repository, files, account=None, suspended=False):
+        self.files[repository] = files
+        entry = self.installations.setdefault(
+            installation_id,
+            {"account": account or repository.split("/")[0], "repositories": [], "suspended": suspended},
+        )
+        entry["repositories"].append(repository)
+
+    def __call__(self, request):
+        path, auth = request.url.path, request.headers.get("Authorization", "")
+        if request.method == "POST" and path.endswith("/access_tokens"):
+            installation_id = int(path.split("/")[3])
+            body = json.loads(request.content)
+            scope = body.get("repositories", ["*all*"])[0]
+            expires = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+            return httpx.Response(201, json={"token": f"ghs_{installation_id}_{scope}", "expires_at": expires})
+        if path == "/app/installations":
+            return httpx.Response(200, json=[
+                {"id": i, "account": {"login": e["account"]}, "repository_selection": "selected",
+                 "suspended_at": "2026-12-01T00:00:00Z" if e["suspended"] else None}
+                for i, e in self.installations.items()
+            ])
+        if path == "/installation/repositories":
+            installation_id = int(auth.removeprefix("Bearer ghs_").split("_")[0])
+            if installation_id in self.fail_listing:
+                return httpx.Response(500)
+            names = self.installations[installation_id]["repositories"]
+            return httpx.Response(200, json={"repositories": [{"full_name": n} for n in names]})
+        for repository, files in self.files.items():
+            if path == f"/repos/{repository}":
+                return httpx.Response(200, json={"default_branch": "main"})
+            if path == f"/repos/{repository}/git/trees/main":
+                tree = [{"path": name, "type": "blob"} for name in files]
+                return httpx.Response(200, json={"sha": "c" * 40, "tree": tree, "truncated": False})
+            prefix = f"/repos/{repository}/contents/"
+            if path.startswith(prefix):
+                self.repository_reads.append((repository, auth))
+                return httpx.Response(200, content=files[path.removeprefix(prefix)].encode())
+        return httpx.Response(404, json={"message": "Not Found"})
+
+
+@pytest.fixture
+def world():
+    return World()
+
+
+@pytest.fixture
+def context(world, private_key, tmp_path):
+    app = GitHubApp("12345", private_key, transport=httpx.MockTransport(world), sleep=lambda _: None)
+    return Context(app=app, sources=SOURCES, subscribers=tmp_path / "subscribers.json")
+
+
+def entries(context):
+    path = context.subscribers
+    return {e["repository"]: e for e in json.loads(path.read_text())["subscribers"]} if path.exists() else {}
+
+
+def install_payload(installation_id, *repositories, action="created"):
+    return {"action": action, "installation": {"id": installation_id},
+            "repositories": [{"full_name": r} for r in repositories]}
+
+
+def push_payload(repository, installation_id=7, ref="refs/heads/main", **changes):
+    commit = {"added": changes.get("added", []), "modified": changes.get("modified", []),
+              "removed": changes.get("removed", [])}
+    return {"ref": ref, "deleted": False, "installation": {"id": installation_id}, "commits": [commit],
+            "repository": {"full_name": repository, "default_branch": "main"}}
+
+
+# -- installs and uninstalls ---------------------------------------------------
+
+
+def test_install_subscribes_repositories_that_use_a_monitored_package(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai==3.36.0\n"})
+    world.add(7, "me/site", {"requirements.txt": "flask\n"})
+
+    lines = route("installation", install_payload(7, "me/app", "me/site"), context)
+
+    assert lines == ["me/app: subscribed to openai (pinned openai 3.36.0)",
+                     "me/site: no monitored package (1 packages in 1 dependency files); not subscribed"]
+    entry = entries(context)["me/app"]
+    assert entry["installation_id"] == 7 and entry["delivery"] == "hosted"
+    assert "the BridgeWatch GitHub App" in entry["notes"]
+    (subscriber,) = load_subscribers(SOURCES, context.subscribers)  # notify accepts the file
+    assert subscriber.installation_id == 7
+
+
+def test_each_repository_is_read_with_its_own_token(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+
+    route("installation", install_payload(7, "me/app"), context)
+
+    assert world.repository_reads == [("me/app", "Bearer ghs_7_app")]
+
+
+def test_repositories_added_and_removed(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    route("installation_repositories",
+          {"action": "added", "installation": {"id": 7}, "repositories_added": [{"full_name": "me/app"}]}, context)
+    assert "me/app" in entries(context)
+
+    lines = route("installation_repositories",
+                  {"action": "removed", "installation": {"id": 7}, "repositories_removed": [{"full_name": "me/app"}]},
+                  context)
+
+    assert lines == ["me/app: unsubscribed"] and entries(context) == {}
+
+
+def test_uninstall_removes_only_that_installations_repositories(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    world.add(8, "team/app", {"requirements.txt": "openai\n"})
+    route("installation", install_payload(7, "me/app"), context)
+    route("installation", install_payload(8, "team/app"), context)
+
+    lines = route("installation", {"action": "deleted", "installation": {"id": 7}}, context)
+
+    assert lines == ["me/app: unsubscribed (App uninstalled)"]
+    assert list(entries(context)) == ["team/app"]
+
+
+def test_unsuspend_lists_the_repositories_itself(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+
+    route("installation", {"action": "unsuspend", "installation": {"id": 7}}, context)
+
+    assert "me/app" in entries(context)
+
+
+# -- pushes --------------------------------------------------------------------
+
+
+def test_push_to_another_branch_or_without_dependency_changes_does_nothing(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+
+    assert route("push", push_payload("me/app", ref="refs/heads/feature", modified=["requirements.txt"]),
+                 context) == ["me/app: push to refs/heads/feature; not the default branch"]
+    assert route("push", push_payload("me/app", modified=["README.md"]), context) == [
+        "me/app: push changed no dependency file"]
+    assert world.repository_reads == [] and entries(context) == {}
+
+
+def test_push_that_upgrades_the_pin_updates_the_subscription(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai==3.36.0\n"})
+    route("installation", install_payload(7, "me/app"), context)
+    since = entries(context)["me/app"]["since"]
+
+    world.files["me/app"]["requirements.txt"] = "openai==3.70.0\n"
+    lines = route("push", push_payload("me/app", modified=["requirements.txt"]), context)
+
+    assert lines == ["me/app: push changed requirements.txt", "me/app: subscribed to openai (pinned openai 3.70.0)"]
+    assert entries(context)["me/app"]["versions"] == {"openai": "3.70.0"}
+    assert entries(context)["me/app"]["since"] == since  # no replay of older releases
+
+
+def test_push_that_removes_the_package_unsubscribes(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    route("installation", install_payload(7, "me/app"), context)
+
+    world.files["me/app"]["requirements.txt"] = "flask\n"
+    lines = route("push", push_payload("me/app", modified=["requirements.txt"]), context)
+
+    assert lines[-1].endswith("no monitored package any more (1 packages in 1 dependency files); unsubscribed")
+    assert entries(context) == {}
+
+
+def test_push_that_adds_the_package_subscribes_a_skipped_repository(world, context):
+    world.add(7, "me/site", {"requirements.txt": "flask\n"})
+    route("installation", install_payload(7, "me/site"), context)
+    assert entries(context) == {}
+
+    world.files["me/site"]["requirements.txt"] = "flask\nopenai\n"
+    route("push", push_payload("me/site", modified=["requirements.txt"]), context)
+
+    assert "me/site" in entries(context)
+
+
+# -- repository changes --------------------------------------------------------
+
+
+def test_rename_and_transfer_move_the_subscription(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    route("installation", install_payload(7, "me/app"), context)
+
+    route("repository", {"action": "renamed", "installation": {"id": 7},
+                         "repository": {"full_name": "me/app2"},
+                         "changes": {"repository": {"name": {"from": "app"}}}}, context)
+    assert list(entries(context)) == ["me/app2"]
+
+    lines = route("repository", {"action": "transferred", "installation": {"id": 7},
+                                 "repository": {"full_name": "team/app2"},
+                                 "changes": {"owner": {"from": {"user": {"login": "me"}}}}}, context)
+    assert lines == ["me/app2: now team/app2; subscription moved"]
+    assert entries(context)["team/app2"]["installation_id"] == 7
+
+
+def test_archive_unsubscribes(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    route("installation", install_payload(7, "me/app"), context)
+
+    lines = route("repository", {"action": "archived", "installation": {"id": 7},
+                                 "repository": {"full_name": "me/app"}}, context)
+
+    assert lines == ["me/app: archived; unsubscribed"] and entries(context) == {}
+
+
+def test_other_events_do_nothing(context):
+    assert route("ping", {"zen": "Keep it logically awesome."}, context) == ["ping: nothing to do"]
+    assert route("installation", {"action": "suspend", "installation": {"id": 7}}, context) == [
+        "installation.suspend: nothing to do"]
+
+
+# -- the HTTP server -----------------------------------------------------------
+
+
+def signed(body, secret=SECRET):
+    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+def post(client, payload, *, event="push", delivery="d-1", signature=None, body=None):
+    body = body if body is not None else json.dumps(payload).encode()
+    headers = {"X-GitHub-Event": event, "X-GitHub-Delivery": delivery,
+               "X-Hub-Signature-256": signature if signature is not None else signed(body)}
+    return client.post("/webhook", content=body, headers=headers)
+
+
+@pytest.fixture
+def server():
+    handled = []
+
+    def handle(event, payload):
+        handled.append((event, payload))
+        return ["done"]
+
+    return TestClient(create_app(SECRET, handle)), handled
+
+
+def test_signature_check():
+    body = b'{"a": 1}'
+    assert verify_signature(SECRET, body, signed(body))
+    assert not verify_signature(SECRET, body, signed(body, "other-secret"))
+    assert not verify_signature(SECRET, b'{"a": 2}', signed(body))  # tampered body
+    assert not verify_signature(SECRET, body, None)
+    assert not verify_signature(SECRET, body, "sha1=" + "0" * 40)
+
+
+def test_a_signed_delivery_is_accepted_then_handled(server):
+    client, handled = server
+
+    response = post(client, {"action": "created"}, event="installation")
+
+    assert response.status_code == 202
+    assert handled == [("installation", {"action": "created"})]  # TestClient runs background tasks
+
+
+@pytest.mark.parametrize("signature", ["", "sha256=" + "0" * 64, signed(b"something else")])
+def test_unsigned_or_forged_deliveries_are_refused_and_not_handled(server, signature):
+    client, handled = server
+
+    assert post(client, {"action": "created"}, signature=signature).status_code == 401
+    assert handled == []
+
+
+def test_a_repeated_delivery_is_handled_once(server):
+    client, handled = server
+
+    assert post(client, {}, delivery="same").status_code == 202
+    assert post(client, {}, delivery="same").json() == {"status": "duplicate"}
+    assert len(handled) == 1
+
+
+def test_a_failed_delivery_can_be_redelivered():
+    calls = []
+
+    def handle(event, payload):
+        calls.append(event)
+        if len(calls) == 1:
+            raise RuntimeError("GitHub was down")
+        return ["done"]
+
+    client = TestClient(create_app(SECRET, handle))
+    post(client, {}, delivery="retry-me")
+    post(client, {}, delivery="retry-me")
+
+    assert calls == ["push", "push"]
+
+
+def test_bad_requests(server):
+    client, handled = server
+    body = b"not json"
+    assert post(client, None, body=body).status_code == 400
+    headers = {"X-Hub-Signature-256": signed(b"{}")}
+    assert client.post("/webhook", content=b"{}", headers=headers).status_code == 400  # no event name
+    assert handled == []
+
+
+def test_health_check(server):
+    assert server[0].get("/healthz").json() == {"status": "ok"}
+
+
+def test_an_empty_secret_is_refused():
+    with pytest.raises(ValueError, match="BRIDGEWATCH_APP_WEBHOOK_SECRET"):
+        create_app("", lambda event, payload: [])
+
+
+def test_end_to_end_install_through_http(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    client = TestClient(create_app(SECRET, lambda event, payload: route(event, payload, context)))
+
+    assert post(client, install_payload(7, "me/app"), event="installation").status_code == 202
+
+    assert entries(context)["me/app"]["installation_id"] == 7
+
+
+# -- app-sync ------------------------------------------------------------------
+
+
+def manual_entry(repository, since="2026-11-26T00:00:00Z"):
+    return {"repository": repository, "integrations": ["openai"], "since": since, "delivery": "hosted"}
+
+
+def test_sync_repairs_the_file(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai==3.36.0\n"})  # covered, subscribed by hand before
+    world.add(7, "me/new", {"requirements.txt": "openai\n"})  # installed while the server was down
+    context.subscribers.write_text(json.dumps({"subscribers": [
+        manual_entry("me/app"),
+        manual_entry("garland/team-repo"),  # by hand, App not installed there
+        {**manual_entry("me/gone"), "installation_id": 7},  # removed from the App while down
+    ]}))
+
+    summary = sync_installations(context.app, SOURCES, context.subscribers)
+
+    result = entries(context)
+    assert sorted(result) == ["garland/team-repo", "me/app", "me/new"]
+    assert result["me/app"]["installation_id"] == 7
+    assert result["me/app"]["since"] == "2026-11-26T00:00:00Z"  # converted, history kept
+    assert "installation_id" not in result["garland/team-repo"]
+    assert summary.manual == ["garland/team-repo"]
+    assert "me/gone: unsubscribed" in summary.changes and summary.errors == []
+
+
+def test_sync_never_removes_entries_it_could_not_check(world, context):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    world.add(8, "paused/app", {"requirements.txt": "openai\n"}, suspended=True)
+    context.subscribers.write_text(json.dumps({"subscribers": [
+        {**manual_entry("me/app"), "installation_id": 7},
+        {**manual_entry("paused/app"), "installation_id": 8},
+    ]}))
+    world.fail_listing.add(7)  # GitHub fails while listing installation 7
+
+    summary = sync_installations(context.app, SOURCES, context.subscribers)
+
+    assert sorted(entries(context)) == ["me/app", "paused/app"]
+    assert len(summary.errors) == 1 and summary.errors[0].startswith("installation 7 (me)")
+
+
+# -- subscribers.json details ---------------------------------------------------
+
+
+def discovery_for(repository):
+    dependency = Dependency("pypi", "openai", "requirements.txt", "3.36.0")
+    return Discovery(repository, "main", "c" * 40, ["requirements.txt"], [dependency], {"openai": [dependency]})
+
+
+def test_concurrent_writers_never_lose_each_others_changes(tmp_path):
+    path = tmp_path / "subscribers.json"
+    threads = [threading.Thread(target=subscribe, args=(discovery_for(f"me/app{n}"), SOURCES),
+                                kwargs={"delivery": "hosted", "path": path}) for n in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(load_subscribers(SOURCES, path)) == 20
+
+
+def test_resubscribing_by_hand_keeps_the_installation(tmp_path):
+    path = tmp_path / "subscribers.json"
+    subscribe(discovery_for("me/app"), SOURCES, delivery="hosted", path=path, installation_id=7)
+
+    entry = subscribe(discovery_for("me/app"), SOURCES, delivery="hosted", path=path)
+
+    assert entry["installation_id"] == 7
+
+
+@pytest.mark.parametrize("value", [True, 0, -1, "7", 1.5])
+def test_notify_rejects_a_malformed_installation_id(tmp_path, value):
+    path = tmp_path / "subscribers.json"
+    path.write_text(json.dumps({"subscribers": [{**manual_entry("me/app"), "installation_id": value}]}))
+
+    with pytest.raises(SubscriberError, match="installation_id"):
+        load_subscribers(SOURCES, path)
+
+
+# -- commands --------------------------------------------------------------------
+
+
+def test_webhook_command_needs_the_secret(monkeypatch, capsys):
+    monkeypatch.delenv("BRIDGEWATCH_APP_WEBHOOK_SECRET", raising=False)
+
+    assert cli.main(["webhook"]) == cli.EXIT_CONFIG
+    assert "BRIDGEWATCH_APP_WEBHOOK_SECRET" in capsys.readouterr().err
+
+
+def test_app_sync_command(world, context, monkeypatch, capsys):
+    world.add(7, "me/app", {"requirements.txt": "openai\n"})
+    monkeypatch.setattr(cli, "load_sources", lambda: SOURCES)
+    monkeypatch.setattr(cli.GitHubApp, "from_env", classmethod(lambda cls: context.app))
+
+    assert cli.main(["app-sync", "--subscribers", str(context.subscribers)]) == cli.EXIT_OK
+
+    out = capsys.readouterr().out
+    assert "me/app: subscribed to openai" in out and "1 repository change, 0 errors" in out
