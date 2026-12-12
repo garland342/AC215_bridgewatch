@@ -128,7 +128,7 @@ spec:
             #    notified, and the failed ones are retried next hour. A
             #    failing manifest or notify fails the run.
             - name: monitor
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:ffdc825
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:0bf64e4
               # `command` replaces the image's ENTRYPOINT (docker-entrypoint.sh).
               command:
                 - sh
@@ -250,7 +250,7 @@ spec:
             #    append to reports.jsonl. --limit caps the agent runs (Gemini
             #    calls) per hour; anything left waits for the next run.
             - name: worker
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:ffdc825
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:0bf64e4
               # Bypasses the image's entrypoint, which insists on a key file.
               command: ["bridgewatch-agent-analyze", "--outbox", "/data/monitor/outbox", "--limit", "3"]
               env:
