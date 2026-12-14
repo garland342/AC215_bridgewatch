@@ -104,7 +104,29 @@ measures it.
        API (database rows, fixtures).
      - New case: `stripe-positional-only-buried`. A fix that handles only Stripe 15
        still fails its test.
-   - To report: the result of the re-review after these changes.
+   - **Re-review with these changes** (same four packages): tests 7 failed → 3 failed.
+     The Pydantic `crm_id` problem was fixed (it cited the migration guide's "coerce
+     numbers to strings" note). Stripe 16's positional-only change was still missed:
+     the checklist the agent wrote listed only the two Stripe 15 items. The review took
+     11 minutes instead of 4.5, with fewer tool calls (about 55 vs 80) but a report
+     almost twice as long (392 vs about 230 lines). Writing is the slow part.
+   - **Trade-off decision:** the per-item checklist was removed from the prompt (slower,
+     and it didn't catch Stripe 16). The changelog ranking and the "check the values"
+     line were kept. The remaining miss is the argument for running the repository's
+     tests in a sandbox before opening a PR.
+
+4. **Live test of the added-package review (Support Desk, 2026-12-14).** A push added
+   `anthropic==0.125.0` (latest 2.20.0) with code that hits two breaking changes: an
+   `httpx.Client` passed to `Anthropic(http_client=...)` (v1 needs `httpx2`) and
+   `messages.create(temperature=...)` (removed in v1).
+   - The webhook started a separate review within seconds. It opened PR #2 on
+     `bridgewatch/anthropic` and left the full review's PR #1 alone.
+   - Both breaks were fixed, the pin was bumped, and Support Desk's own CI passed.
+     The agent kept `temperature` through `extra_body`, as the migration guide
+     recommends, rather than dropping it.
+   - It took 5.6 minutes, including a model retry.
+   - Contrast for the report: single-package reviews pass, while the four-package review
+     still misses one change.
 
 ### Limitations to state honestly
 
