@@ -40,6 +40,11 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+# The evaluation cases are fixtures: repositories frozen on OLD library versions
+# (pydantic v1 Optional fields, typing.List, deliberately partial files), which is
+# what the agent is evaluated on. Linting them would push them toward the fixed
+# code and spoil the cases, so ruff skips them; CI's `ruff check .` covers the rest.
+extend-exclude = ["evaluation/cases"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
