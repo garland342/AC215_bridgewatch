@@ -522,6 +522,59 @@ def test_no_onboarding_for_an_up_to_date_or_already_subscribed_repository(world,
     assert not onboarding_file(context, "acme/app").exists()  # only on the first subscription
 
 
+# -- a push that adds a watched package ---------------------------------------------
+
+
+def added_file(context, repository, integration):
+    return context.subscribers.parent / "outbox" / f"onboarding.{repository.replace('/', '__')}+{integration}.json"
+
+
+def test_a_push_that_adds_a_package_behind_its_latest_starts_a_review_of_that_package(world, connected):
+    context, started = connected
+    # The full review of an earlier connection, still queued: must not be replaced.
+    full = onboarding_file(context, "acme/app")
+    full.parent.mkdir(parents=True, exist_ok=True)
+    full.write_text('{"repository": "acme/app", "onboarding": {"packages": []}}\n')
+
+    world.files["acme/app"]["web/package.json"] = json.dumps({"dependencies": {"axios": "1.2.0"}})
+    lines = route("push", push_payload("acme/app", added=["web/package.json"]), context)
+
+    assert lines[-1].endswith("; added-package review started: axios 1.2.0 → 1.9.0")
+    assert started == ["acme/app"]
+    message = json.loads(added_file(context, "acme/app", "axios").read_text())
+    assert message["onboarding"]["key"] == "axios"
+    assert [p["integration"] for p in message["onboarding"]["packages"]] == ["axios"]  # not openai
+    assert json.loads(full.read_text())["onboarding"]["packages"] == []  # untouched
+
+
+@pytest.mark.parametrize("dependency", ["1.9.0", "^1.0.0"], ids=["at-latest", "no-exact-version"])
+def test_no_review_for_an_added_package_that_is_not_behind(world, connected, dependency):
+    context, started = connected
+    world.files["acme/app"]["web/package.json"] = json.dumps({"dependencies": {"axios": dependency}})
+    lines = route("push", push_payload("acme/app", added=["web/package.json"]), context)
+
+    assert "axios" in entries(context)["acme/app"]["integrations"]  # watched from now on
+    assert "review" not in lines[-1] and not started
+    assert not list((context.subscribers.parent / "outbox").glob("onboarding.*"))
+
+
+def test_a_push_that_only_changes_a_pin_starts_nothing(world, connected):
+    context, started = connected
+    world.files["acme/app"]["requirements.txt"] = "openai==3.60.0\n"  # behind, but not newly added
+    route("push", push_payload("acme/app", modified=["requirements.txt"]), context)
+    assert not started and not onboarding_file(context, "acme/app").exists()
+
+
+def test_sync_does_not_review_added_packages(world, connected):
+    """app-sync and install events see the same difference when Bridgewatch starts watching a package."""
+    context, started = connected
+    world.files["acme/app"]["web/package.json"] = json.dumps({"dependencies": {"axios": "1.2.0"}})
+    # The repository re-added to the installation: sync_repository runs, without review_added.
+    route("installation_repositories", {"action": "added", "installation": {"id": 7},
+                                        "repositories_added": [{"full_name": "acme/app"}]}, context)
+    assert "axios" in entries(context)["acme/app"]["integrations"] and not started
+
+
 # -- on-demand reviews ------------------------------------------------------------
 
 

@@ -73,14 +73,14 @@ from bridgewatch_agent.edits import ProposedChanges, create_edit_tools, parse_ve
 from bridgewatch_agent.events import ChangeEnvelope, build_task_message, load_envelope
 from bridgewatch_agent.github_app import AppConfigError, AppNotInstalled, AppTokenError, GitHubAppTokens
 from bridgewatch_agent.handle_event import run_agent, should_handle
-from bridgewatch_agent.onboarding import EVENT_ID as ONBOARDING_EVENT_ID
-from bridgewatch_agent.onboarding import MARKER as ONBOARDING_MARKER
 from bridgewatch_agent.onboarding import (
     BehindPackage,
     build_onboarding_task,
     create_onboarding_tools,
+    identity,
     load_onboarding,
     onboarding_change,
+    onboarding_key,
     onboarding_title,
 )
 from bridgewatch_agent.tools import create_changelog_tools, create_package_registry_tools, create_sdk_diff_tools
@@ -296,12 +296,21 @@ def event_report(envelope: ChangeEnvelope, analysis: Analysis) -> Report:
                   pull_request.branch_name(event.integration), upgrades)
 
 
-def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now: datetime | None = None) -> Report:
+def onboarding_report(
+    packages: list[BehindPackage], analysis: Analysis, *, key: str | None = None, now: datetime | None = None
+) -> Report:
     """The issue for a review of several upgrades: laid out like a release's issue, one per repository.
 
     A later review of the same repository updates this issue (same hidden
     marker) instead of opening another.
+
+    With ``key`` (a package a push just added), the review has the package's
+    own marker and event id (``onboarding.identity``) and its edits go on the
+    package's branch (``bridgewatch/stripe``), the branch the package's later
+    releases update too, never on the full review's ``bridgewatch/upgrades``.
     """
+    marker, event_id = identity(key)
+    branch = pull_request.ONBOARDING_BRANCH if key is None else pull_request.branch_name(key)
     when = (now or datetime.now(UTC)).strftime("%Y-%m-%d %H:%M UTC")
     report = analysis.report
     if len(report) > MAX_REPORT_CHARS:
@@ -313,7 +322,7 @@ def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now:
         for p in packages
     )
     body = "\n".join([
-        ONBOARDING_MARKER,
+        marker,
         "**Upstream changes:**",
         upgrades,
         f"**Analyzed:** `{analysis.repository}` at `{analysis.commit[:12]}` on {when}",
@@ -329,8 +338,7 @@ def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now:
         {"integration": p.integration, "ecosystem": p.ecosystem, "package": p.package, "from": p.version, "to": p.latest}
         for p in packages
     )
-    return Report(onboarding_title(packages), body, ONBOARDING_MARKER, ONBOARDING_EVENT_ID,
-                  onboarding_change(packages), pull_request.ONBOARDING_BRANCH, upgrades)
+    return Report(onboarding_title(packages), body, marker, event_id, onboarding_change(packages), branch, upgrades)
 
 
 def _changes_lines(analysis: Analysis) -> list[str]:
@@ -504,9 +512,10 @@ def process_outbox(
             if "onboarding" in message:
                 # A newly connected repository: one review of everything it is behind on.
                 packages = load_onboarding(message)
+                key = onboarding_key(message)  # a package a push just added, or None
                 token = tokens(target)
                 analysis = analyze_onboarding(target, packages, token, runner=runner, cloner=cloner)
-                prepared = onboarding_report(packages, analysis)
+                prepared = onboarding_report(packages, analysis, key=key)
                 changes = analysis.changes
             else:
                 envelope = load_envelope(json.dumps(message["envelope"]))

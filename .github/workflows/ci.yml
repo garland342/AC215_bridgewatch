@@ -3,8 +3,14 @@
 name: CI
 
 on:
+  # Branches are tested through their pull request (which tests the branch
+  # merged with main); a push to a branch would only repeat that run. main
+  # still runs on every push: Deploy (deploy.yml) starts when CI passes there.
   push:
+    branches: [main]
   pull_request:
+  # Run it by hand on any branch (Actions -> CI -> Run workflow); that also
+  # forces the Kubernetes gate, e.g. to test an edit to the gate itself.
   workflow_dispatch:
 
 concurrency:
@@ -57,6 +63,10 @@ jobs:
       - name: Test pipelines and deploy
         if: matrix.service == 'rag'
         working-directory: .
+        # -c rag/pyproject.toml makes rag/ pytest's rootdir, so the repository root
+        # is not on sys.path and `import pipelines` fails. Put it there explicitly.
+        env:
+          PYTHONPATH: .
         run: >
           uv run --project rag --all-groups --locked
           pytest -c rag/pyproject.toml -p no:cacheprovider
@@ -207,8 +217,48 @@ jobs:
       - if: failure()
         run: docker compose -f compose.demo.yaml logs --no-color
 
+  # Which files a pull request changed, for the Kubernetes gate below. Uses the
+  # GitHub API (no checkout), so it takes seconds.
+  changes:
+    name: Detect changes for the Kubernetes gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      kubernetes: ${{ steps.filter.outputs.kubernetes }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # Everything the gate builds or reads: its manifests and scripts, the
+          # three images it builds, the documents prepare.py pins and the
+          # uploaded example repository. Not this workflow file: most edits to
+          # it don't touch the gate. To test an edit to the gate itself, run CI
+          # by hand on the branch (see workflow_dispatch above).
+          filters: |
+            kubernetes:
+              - 'deploy/k8s/**'
+              - 'rag/**'
+              - 'agent/**'
+              - 'dashboard/**'
+              - 'data/rag-stress/**'
+              - 'data/demo-docs/**'
+              - 'examples/**'
+
+  # The slowest job (~11 of CI's ~12 minutes), and Deploy waits for all of CI.
+  # It runs on pull requests that change its inputs, and when CI is started by
+  # hand. It no longer runs on pushes: a merged PR already passed it, and a
+  # branch push repeats its PR's run. A skipped job does not fail CI.
+  # !cancelled(): when CI is started by hand, `changes` is skipped, and GitHub
+  # would otherwise skip every job that needs it.
   kubernetes:
     name: Kubernetes release, retrieval gate and scaling
+    needs: [changes]
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.kubernetes == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
