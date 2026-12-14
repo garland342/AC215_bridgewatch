@@ -212,7 +212,19 @@ def _read_reports(path: Path) -> list[dict]:
         except json.JSONDecodeError:
             continue
         if isinstance(record, dict) and all(
-            isinstance(record.get(key), str) for key in ("repository", "change", "issue_url", "reported_at")
-        ) and record["issue_url"].startswith("https://github.com/"):
+            isinstance(record.get(key), str) for key in ("repository", "change", "reported_at")
+        ) and _valid_link(record):
             records.append(record)
     return records
+
+
+def _valid_link(record: dict) -> bool:
+    """A GitHub issue or PR link, or none at all for a review that posted nothing.
+
+    The worker posts nothing when a review finds the repository not affected
+    (``kind: "none"``, ``issue_url: null``); every other record links to GitHub.
+    """
+    url = record.get("issue_url")
+    if record.get("kind") == "none":
+        return url is None
+    return isinstance(url, str) and url.startswith("https://github.com/")

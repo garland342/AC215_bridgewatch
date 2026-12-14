@@ -371,6 +371,104 @@ gcp.storage.BucketIAMMember(
 )
 
 # ---------------------------------------------------------------------------
+# 10. Continuous deployment: GitHub Actions may deploy, without a stored key
+# ---------------------------------------------------------------------------
+# .github/workflows/deploy.yml builds the images and applies k8s/ after CI
+# passes on main. To do that it must act in this project. The old way is a
+# service account key (a JSON file) saved as a GitHub secret: a password that
+# never expires, and anyone who copies it is us. Workload Identity Federation
+# replaces it with trust:
+#
+#   1. GitHub gives every workflow run a short-lived signed token (OIDC) that
+#      says which repository, branch and workflow file it is.
+#   2. Google checks the signature against GitHub's public keys (the pool's
+#      provider below) and the claims against attribute_condition.
+#   3. If both pass, Google hands the run a one-hour token for the deployer
+#      account. Nothing long-lived exists to leak.
+#
+# The condition admits one workflow file on one branch of one repository:
+# deploy.yml on main of the team repository (GitHub's spelling; the comparison
+# is case-sensitive). A workflow on another branch, a fork, or another file
+# in the same repository gets nothing.
+GITHUB_REPOSITORY = config.get("githubRepository") or "garland342/AC215_bridgewatch"
+DEPLOY_WORKFLOW = f"{GITHUB_REPOSITORY}/.github/workflows/deploy.yml@refs/heads/main"
+
+# Federation needs two more Google APIs: STS swaps GitHub's token for a
+# Google one; IAM Credentials issues the service account's access token.
+federation_apis = [
+    gcp.projects.Service(
+        f"api-{name.split('.')[0]}", project=PROJECT, service=name, disable_on_destroy=False,
+    )
+    for name in ("sts.googleapis.com", "iamcredentials.googleapis.com")
+]
+
+github_pool = gcp.iam.WorkloadIdentityPool(
+    "github-actions-pool",
+    project=PROJECT,
+    workload_identity_pool_id="github-actions",
+    display_name="GitHub Actions",
+    description="Workflow runs of the team repository (see infra/__main__.py, section 10)",
+    opts=pulumi.ResourceOptions(depends_on=federation_apis),
+)
+
+github_provider = gcp.iam.WorkloadIdentityPoolProvider(
+    "github-actions-provider",
+    project=PROJECT,
+    workload_identity_pool_id=github_pool.workload_identity_pool_id,
+    workload_identity_pool_provider_id="github",
+    display_name="GitHub",
+    # Which claims of GitHub's token become attributes Google can check.
+    attribute_mapping={
+        "google.subject": "assertion.sub",
+        "attribute.repository": "assertion.repository",
+        "attribute.ref": "assertion.ref",
+        "attribute.workflow_ref": "assertion.workflow_ref",
+    },
+    attribute_condition=f"assertion.workflow_ref == '{DEPLOY_WORKFLOW}'",
+    oidc=gcp.iam.WorkloadIdentityPoolProviderOidcArgs(issuer_uri="https://token.actions.githubusercontent.com"),
+)
+
+deployer_account = gcp.serviceaccount.Account(
+    "deployer",
+    account_id="bridgewatch-deployer",
+    display_name="BridgeWatch deployer (GitHub Actions: deploy.yml)",
+    project=PROJECT,
+)
+deployer_member = deployer_account.email.apply(lambda email: f"serviceAccount:{email}")
+
+# What a deploy needs, and nothing else: push images to our repository...
+gcp.artifactregistry.RepositoryIamMember(
+    "deployer-pushes-images",
+    project=PROJECT,
+    location=registry.location,
+    repository=registry.name,
+    role="roles/artifactregistry.writer",
+    member=deployer_member,
+)
+# ...and create/update Kubernetes objects in the project's clusters (it can't
+# change the cluster itself, its nodes, or anyone's IAM roles).
+gcp.projects.IAMMember(
+    "deployer-applies-manifests",
+    project=PROJECT,
+    role="roles/container.developer",
+    member=deployer_member,
+)
+
+# The link: identities from the pool for the team repository may act as the
+# deployer account. The provider's condition above has already narrowed them
+# to deploy.yml on main; this names the repository again, in Google's
+# documented attribute.repository/OWNER/REPO form, so a later, looser
+# provider in this pool still could not reach this account from elsewhere.
+gcp.serviceaccount.IAMMember(
+    "github-deploys-as-deployer",
+    service_account_id=deployer_account.name,
+    role="roles/iam.workloadIdentityUser",
+    member=pulumi.Output.concat(
+        "principalSet://iam.googleapis.com/", github_pool.name, "/attribute.repository/", GITHUB_REPOSITORY,
+    ),
+)
+
+# ---------------------------------------------------------------------------
 # Outputs: printed after `pulumi up`, readable any time with `pulumi stack output`
 # ---------------------------------------------------------------------------
 pulumi.export("cluster_name", cluster.name)
@@ -381,6 +479,9 @@ pulumi.export("api_service_account", api_account.email)
 pulumi.export("state_bucket", state_bucket.name)
 # Point the domain's DNS "A" record at this address.
 pulumi.export("entrance_ip", entrance_ip.address)
+# .github/workflows/deploy.yml names these two (they are identifiers, not secrets).
+pulumi.export("deploy_workload_identity_provider", github_provider.name)
+pulumi.export("deploy_service_account", deployer_account.email)
 for short_name, account in workload_accounts.items():
     pulumi.export(f"{short_name}_service_account", account.email)
 pulumi.export(

@@ -124,3 +124,22 @@ test('a running review is shown and the page reloads until it finishes', async (
   await page.clock.fastForward(16000)
   await expect(page.getByRole('button', { name: 'Review now' })).toBeVisible()
 })
+
+test('a not-affected review posted nothing: no GitHub link, and its review page has no GitHub button', async ({ page }) => {
+  const quiet = { id: 'cccccccccccccccc', event_id: 'e2', change: 'openai 3.36.0 → 3.68.0', kind: 'none',
+    issue_url: null, opened: false, reported_at: '2026-12-14T07:55:00Z', verdict: 'not_affected', has_detail: true }
+  await page.route('**/api/repositories/someone/demo-app', (route) =>
+    route.fulfill({ json: { ...REPOSITORY, reviews: [quiet, ...REPOSITORY.reviews] } }))
+  await page.route('**/api/repositories/someone/demo-app/reviews/cccccccccccccccc', (route) =>
+    route.fulfill({ json: { ...quiet, report: 'Nothing breaks.\n\nVerdict: not affected', diff: [], tool_calls: {} } }))
+  await page.goto('/#/repositories/someone/demo-app')
+
+  const first = page.locator('.review-list').getByRole('listitem').first()
+  await expect(first).toContainText('Not affected')
+  await expect(first).toContainText('Nothing posted on GitHub')
+  await expect(first.getByRole('link', { name: /on GitHub/ })).toHaveCount(0)
+
+  await first.getByRole('link', { name: 'openai 3.36.0 → 3.68.0' }).click()
+  await expect(page.getByText('Nothing breaks.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Open the (issue|pull request)/ })).toHaveCount(0)
+})

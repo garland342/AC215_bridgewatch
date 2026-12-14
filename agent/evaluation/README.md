@@ -37,13 +37,13 @@ cases/<id>/
 | `expected.unchanged` | files a correct review must leave alone (decoys, an unaffected package's code). Editing one is a **collateral edit** and makes the fix incorrect |
 | `test` (optional) | `python` version and `command`; run in Docker with the `to` version installed |
 
-**17 cases.** The first 10 are single, clear breaking changes:
+**18 cases.** The first 10 are single, clear breaking changes:
 - 4 affected: openai 0.28 → 1.0, pydantic `regex=` → `pattern=`, httpx `proxies=` → `proxy=`, and pydantic
   `BaseSettings` moved to `pydantic-settings`.
 - 4 not affected: minor upgrades, and code that doesn't touch what changed.
 - 2 blocked: a yanked requests release, and a release that needs Python 3.10 in a repo that targets 3.8.
 
-The 7 harder ones target how agents actually fail:
+The 8 harder ones target how agents actually fail:
 
 | Case | What makes it hard |
 |---|---|
@@ -54,6 +54,7 @@ The 7 harder ones target how agents actually fail:
 | `pydantic-lookalike-not-affected` | decoy: a homemade `.dict()`, a function named `validator`, a non-pydantic `class Config`. Nothing breaks |
 | `httpx-requests-proxies-not-affected` | decoy: `proxies=` goes to requests, which still supports it. Nothing breaks |
 | `mixed-openai-and-pydantic` | two upgrades in one review: openai breaks the code, pydantic doesn't. The fix must touch only the openai code |
+| `openai-long-range-structured-instructions` | from a production review that called a breaking upgrade safe: openai 3.36.0 → 3.68.0 changes over 1,000 files, more than GitHub's compare lists in one answer (300), and the folder with the 3.37.0 break was left out. Two modules use question `instructions` as text; a prompts module (decoy) does string work on its own text |
 
 The openai cases' tests run against a small fake OpenAI server started by `tests/conftest.py`, so they work
 offline.
@@ -90,12 +91,39 @@ uv run bridgewatch-agent-eval --case httpx-proxies-removed --config full   # one
   `BRIDGEWATCH_RAG_URL=https://bridgewatch.dev/api`. Any of them can be overridden with the
   environment. Documentation search only works while Cloud SQL is running; otherwise, point
   `BRIDGEWATCH_RAG_URL` at the local Compose stack.
-- `GITHUB_TOKEN` (optional) raises the GitHub rate limit for `compare_package_versions`.
-- **Cost:** each case is one agent run per configuration (a few minutes and some Gemini calls). The
-  full batch is about 20 runs; `--repeats 3` triples it.
+- `GITHUB_TOKEN`: practically required. The changelog and compare tools call GitHub's API, and a
+  long version range is compared in parts (see `tools/sdk_diff.py`): without a token, GitHub allows
+  60 calls an hour, not enough for one full run. Any token that can read public repositories works
+  (a fine-grained token with no repository access).
+- **Cost:** each case is one agent run per configuration (a minute or two and some Gemini calls). The
+  full batch is 18 cases × 2 configurations = 36 runs; `--repeats 3` triples it.
 
-Each run writes `results/<UTC time>/results.json` (every score, with the report) and
-`summary.md` (the tables below). `results/` is git-ignored; copy a run you want to keep.
+Each run writes `results/<UTC time>/results.json` and `summary.md` (the tables below), or straight
+into `--run-dir DIR`. Every result keeps the report, the **diff of the proposed edits** and the **end
+of the test's log**, so a failure can be diagnosed without running it again. `results/` is
+git-ignored; copy a run you want to keep.
+
+## With DVC
+
+The `agent-eval` stage in the repository's `dvc.yaml` runs the same command and tracks its result:
+
+```bash
+export GITHUB_TOKEN=...                                  # see above
+uvx --from 'dvc[gs]' dvc repro agent-eval                # runs only if a dependency changed
+uvx --from 'dvc[gs]' dvc metrics show                    # agent/evaluation/dvc/metrics.json
+uvx --from 'dvc[gs]' dvc metrics diff main               # this branch's numbers against main's
+uvx --from 'dvc[gs]' dvc exp run agent-eval -S agent_eval.cases=pydantic-v2-layered-app -S agent_eval.configs=full
+```
+
+- **Dependencies** (`deps`): the cases, the harness, the prompts (`onboarding.py`, `events.py`,
+  `edits.py`), the agent, its tools and the locked dependencies. DVC hashes them; the stage reruns
+  only when one changes, because a run costs 36 agent reviews. (The retrieval stage `evaluate` is
+  `always_changed`; this one deliberately isn't.)
+- **Parameters** (`params.yaml`, `agent_eval`): which cases (`all` or a comma list), which
+  configurations, how many repeats. Changing one reruns the stage.
+- **Outputs**: `agent/evaluation/dvc/run/` (results and summary, stored in the DVC remote) and
+  `agent/evaluation/dvc/metrics.json` (committed to git: the numbers per configuration as fractions).
+  `dvc.lock` records which file versions produced them; commit it with the metrics.
 
 ## What the summary reports
 

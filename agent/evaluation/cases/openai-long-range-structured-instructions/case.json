@@ -1,0 +1,39 @@
+{
+  "description": "A long version range: openai 3.36.0 -> 3.68.0 changes over 1,000 files, more than GitHub's compare lists in one answer (300), and the folder with the breaking change (src/openai/types/live/) is among those left out. 3.37.0 made Live decision question instructions a string or a list of structured parts; the rubric (hash and first line) and the CSV export use them as strings. A prompts module does string operations on its own text (decoy). Taken from a production review that called this upgrade safe.",
+  "package": {
+    "integration": "openai",
+    "ecosystem": "pypi",
+    "package": "openai",
+    "upstream": "openai/openai-python",
+    "from": "3.36.0",
+    "to": "3.68.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "qa_monitor/rubric.py",
+      "qa_monitor/export.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "openai==3.36.0"
+        ],
+        "present": [
+          "openai==3.68.0"
+        ]
+      }
+    ],
+    "unchanged": [
+      "qa_monitor/prompts.py",
+      "qa_monitor/watch.py",
+      "search/embeddings.py"
+    ]
+  },
+  "test": {
+    "python": "3.12",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

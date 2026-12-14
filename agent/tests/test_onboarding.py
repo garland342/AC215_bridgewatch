@@ -64,7 +64,8 @@ def test_compare_tool_finds_each_projects_tag_style_and_stays_on_the_listed_upst
         return httpx.Response(404)
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    compare, check = create_onboarding_tools(load_onboarding(message(OPENAI, FASTAPI)), client=client)
+    changelog, compare, check = create_onboarding_tools(load_onboarding(message(OPENAI, FASTAPI)), client=client)
+    assert changelog.__name__ == "read_package_changelog"
     assert check.__name__ == "check_package_versions"
 
     assert compare("openai")["from_tag"] == "v3.58.0"
@@ -72,8 +73,8 @@ def test_compare_tool_finds_each_projects_tag_style_and_stays_on_the_listed_upst
     assert result["from_tag"] == "0.165.0" and result["files_changed"] == 1
     assert asked[-2:] == ["/repos/fastapi/fastapi/compare/v0.165.0...v0.170.0",
                           "/repos/fastapi/fastapi/compare/0.165.0...0.170.0"]
-    compare("fastapi", path="src")  # the working style is remembered: one call
-    assert asked[-1] == "/repos/fastapi/fastapi/compare/0.165.0...0.170.0" and len(asked) == 4
+    compare("fastapi", path="src")  # the working style is remembered and the answer cached: no call
+    assert len(asked) == 3
 
     assert "unknown integration" in compare("evil/repo")["error"]
 

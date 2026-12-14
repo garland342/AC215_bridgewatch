@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from bridgewatch_rag import registry
 from bridgewatch_rag.main import app
-from bridgewatch_rag.repositories import covered, package_status, read_repository, read_review
+from bridgewatch_rag.repositories import covered, governing_review, package_status, read_repository, read_review
 from bridgewatch_rag.subscriptions import read_subscriptions
 
 REPO = "someone/app"
@@ -176,3 +176,32 @@ def test_registry_reads_pypi_and_npm_and_skips_prereleases():
         assert registry.fetch_latest("npm", "express", client=client) == "5.1.0"
         assert registry.fetch_latest("pypi", "missing", client=client) is None
         assert registry.fetch_latest("cargo", "serde", client=client) is None
+
+
+def test_an_unmerged_pull_request_is_not_hidden_by_a_newer_review_that_misses_the_break():
+    # What happened on the test repository: review A opened a PR for openai
+    # 3.36.0 -> 3.68.0; review B of the same unchanged code said "not affected".
+    pull = record("2026-12-14T05:45:00Z", "openai 3.36.0 → 3.68.0", "pull_request", verdict="affected",
+                  upgrades=[{"integration": "openai", "from": "3.36.0", "to": "3.68.0"}])
+    later = record("2026-12-14T07:55:00Z", "openai 3.36.0 → 3.68.0", verdict="not_affected",
+                   upgrades=[{"integration": "openai", "from": "3.36.0", "to": "3.68.0"}])
+    newest_first = [later, pull]
+    assert governing_review(newest_first, "openai", "3.36.0") is pull
+    # Merged: the pin reached the PR's target, so the newest review counts again.
+    assert governing_review(newest_first, "openai", "3.68.0") is later
+    # A PR for several packages doesn't say which one broke: newest review counts.
+    multi = dict(pull, upgrades=[{"integration": "openai", "to": "3.68.0"}, {"integration": "pydantic", "to": "2.14.4"}])
+    assert governing_review([later, multi], "openai", "3.36.0") is later
+
+
+def test_a_review_that_posted_nothing_is_listed_without_a_link(files):
+    _, reports, _ = files
+    quiet = record("2026-12-12T10:00:00Z", "openai 3.36.0 → 3.68.0", verdict="not_affected", report="Fine.",
+                   upgrades=[{"integration": "openai", "from": "3.36.0", "to": "3.68.0"}])
+    quiet.update(kind="none", issue_url=None, opened=False)
+    forged = dict(quiet, kind="issue", reported_at="2026-12-12T11:00:00Z")  # an issue must have a link
+    path = reports.parent / "reports" / "someone__app.jsonl"
+    path.write_text(path.read_text() + json.dumps(quiet) + "\n" + json.dumps(forged) + "\n")
+    newest = page(files)["reviews"][0]
+    assert newest["kind"] == "none" and newest["issue_url"] is None and newest["verdict"] == "not_affected"
+    assert all(r["reported_at"] != "2026-12-12T11:00:00Z" for r in page(files)["reviews"])

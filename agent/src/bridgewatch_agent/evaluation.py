@@ -35,7 +35,11 @@ the label; whether a pull request would open (edits outside dependency
 files) when none should (an "unnecessary PR") or none opened when one
 should; which files were edited; the checks; the test; time and tool calls.
 Results go to ``agent/evaluation/results/<time>/`` as ``results.json`` and a
-markdown ``summary.md``.
+markdown ``summary.md`` (or straight into ``--run-dir``). Each result keeps
+the test's output and the diff of the proposed edits, so a failure can be
+diagnosed without running the review again. ``--metrics`` also writes the
+headline numbers per configuration as JSON: the DVC stage ``agent-eval``
+(``dvc.yaml``) tracks that file.
 
 Each case costs one agent run per configuration and repeat (minutes, model
 calls), so it runs on demand, not in CI. ``--check-cases`` needs no model.
@@ -282,13 +286,16 @@ class Score:
     seconds: float
     tool_calls: dict[str, int]
     report: str = field(repr=False, default="")
+    diff: list[dict[str, str]] = field(repr=False, default_factory=list)  # the proposed edits, unified diff
+    test_output: str = field(repr=False, default="")  # the end of the test's log
 
 
 def check_text(text: str, check: Check) -> bool:
     return all(snippet not in text for snippet in check.absent) and all(snippet in text for snippet in check.present)
 
 
-def score(case: Case, configuration: str, repeat: int, result: Review, test: str = "skipped") -> Score:
+def score(case: Case, configuration: str, repeat: int, result: Review, test: str = "skipped",
+          test_output: str = "") -> Score:
     """Score one review against ``case``'s labels."""
     verdict = parse_verdict(result.report)
     pull_request = result.changes.changes_code
@@ -310,13 +317,24 @@ def score(case: Case, configuration: str, repeat: int, result: Review, test: str
         files_expected=list(case.files), files_edited=edited, files_found=files_found, collateral=collateral,
         checks_passed=passed, checks_total=len(case.checks), test=test, fix_correct=fix_correct,
         seconds=round(result.seconds, 1), tool_calls=dict(result.tool_calls), report=result.report,
+        diff=result.changes.diffs(), test_output=test_output,
     )
 
 
 # -- tests in Docker ------------------------------------------------------------------
 
 
-def run_case_test(case: Case, files: dict[str, str], *, run: Callable[..., Any] = subprocess.run) -> str:
+@dataclass(frozen=True)
+class CaseTestRun:
+    status: str  # passed / failed / error / skipped
+    output: str = ""  # the end of the build or test log
+
+
+# The end of a test log kept in results.json: pytest's failure summary is last.
+MAX_TEST_OUTPUT_CHARS = 6_000
+
+
+def run_case_test(case: Case, files: dict[str, str], *, run: Callable[..., Any] = subprocess.run) -> CaseTestRun:
     """Run ``case``'s test on its repository with ``files`` applied, the target version installed.
 
     The repository's own ``tests/`` are restored from the case after the
@@ -325,11 +343,12 @@ def run_case_test(case: Case, files: dict[str, str], *, run: Callable[..., Any] 
     the image (network on); the test then runs with ``--network none``.
 
     Returns:
-        ``passed``, ``failed`` (the test ran and failed), ``error`` (the image
-        did not build, e.g. conflicting pins) or ``skipped`` (no test).
+        The status: ``passed``, ``failed`` (the test ran and failed),
+        ``error`` (the image did not build, e.g. conflicting pins) or
+        ``skipped`` (no test); and the end of the log that decided it.
     """
     if case.test is None:
-        return "skipped"
+        return CaseTestRun("skipped")
     with tempfile.TemporaryDirectory(prefix=f"bridgewatch-eval-test-{case.id}-") as temporary:
         root = Path(temporary) / "app"
         shutil.copytree(case.repo, root)
@@ -352,10 +371,16 @@ def run_case_test(case: Case, files: dict[str, str], *, run: Callable[..., Any] 
         built = run(["docker", "build", "-q", "-t", image, str(root)], capture_output=True, text=True,
                     timeout=TEST_TIMEOUT_SECONDS)
         if built.returncode != 0:
-            return "error"
+            return CaseTestRun("error", _tail(built))
         tested = run(["docker", "run", "--rm", "--network", "none", image, "sh", "-c", case.test.command],
                      capture_output=True, text=True, timeout=TEST_TIMEOUT_SECONDS)
-        return "passed" if tested.returncode == 0 else "failed"
+        return CaseTestRun("passed" if tested.returncode == 0 else "failed", _tail(tested))
+
+
+def _tail(completed: Any) -> str:
+    """The last ``MAX_TEST_OUTPUT_CHARS`` of a finished command's output and errors."""
+    text = f"{getattr(completed, 'stdout', '') or ''}{getattr(completed, 'stderr', '') or ''}"
+    return text[-MAX_TEST_OUTPUT_CHARS:]
 
 
 def check_cases(cases: Sequence[Case], *, run_tests: bool, run: Callable[..., Any] = subprocess.run) -> list[str]:
@@ -384,12 +409,12 @@ def check_cases(cases: Sequence[Case], *, run_tests: bool, run: Callable[..., An
             if all(check_text(original[check.file], check) for check in case.checks):
                 problems.append(f"{case.id}: the original already passes every check")
         if run_tests and case.test is not None:
-            before = run_case_test(case, {}, run=run)
+            before = run_case_test(case, {}, run=run).status
             expected_before = "failed" if case.decision == "affected" else "passed"
             if before != expected_before:
                 problems.append(f"{case.id}: test on the original is {before}, expected {expected_before}")
             if case.decision == "affected":
-                after = run_case_test(case, reference, run=run)
+                after = run_case_test(case, reference, run=run).status
                 if after != "passed":
                     problems.append(f"{case.id}: test with the reference fix is {after}, expected passed")
     return problems
@@ -433,6 +458,37 @@ def summarize(scores: Sequence[Score]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def metrics(scores: Sequence[Score]) -> dict[str, dict[str, float | int | None]]:
+    """The headline numbers per configuration, as fractions (for DVC's metrics files).
+
+    The same quantities as the summary table: ``dvc metrics diff`` compares
+    them between commits, so a prompt or tool change comes with numbers.
+    """
+    result: dict[str, dict[str, float | int | None]] = {}
+    for name in dict.fromkeys(s.configuration for s in scores):
+        rows = [s for s in scores if s.configuration == name]
+        affected = [s for s in rows if s.expected == "affected"]
+        others = [s for s in rows if s.expected != "affected"]
+        tested = [s for s in rows if s.test != "skipped"]
+        result[name] = {
+            "runs": len(rows),
+            "decision_accuracy": _fraction(sum(s.decision_correct for s in rows), len(rows)),
+            "correct_fixes": _fraction(sum(bool(s.fix_correct) for s in affected), len(affected)),
+            "unnecessary_prs": _fraction(sum(s.unnecessary_pr for s in others), len(others)),
+            "missed_prs": _fraction(sum(s.missed_pr for s in affected), len(affected)),
+            "collateral_edits": _fraction(sum(bool(s.collateral) for s in rows), len(rows)),
+            "checks_passed": _fraction(sum(s.checks_passed for s in affected), sum(s.checks_total for s in affected)),
+            "tests_passed": _fraction(sum(s.test == "passed" for s in tested), len(tested)),
+            "mean_seconds": round(sum(s.seconds for s in rows) / len(rows), 1),
+            "mean_tool_calls": round(sum(sum(s.tool_calls.values()) for s in rows) / len(rows), 1),
+        }
+    return result
+
+
+def _fraction(numerator: int, denominator: int) -> float | None:
+    return round(numerator / denominator, 4) if denominator else None
+
+
 def _ratio(numerator: int, denominator: int) -> str:
     return f"{numerator}/{denominator} ({numerator / denominator:.0%})" if denominator else "n/a"
 
@@ -453,13 +509,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-tests", action="store_true", help="also run each case's test in Docker")
     parser.add_argument("--check-cases", action="store_true",
                         help="validate the labels (reference fixes, and tests with --run-tests); no model")
-    parser.add_argument("--out", type=Path, default=EVALUATION_ROOT / "results", metavar="DIR")
+    parser.add_argument("--cases-only", default="all", metavar="A,B",
+                        help='case ids as one comma-separated list, or "all" (what dvc.yaml passes)')
+    parser.add_argument("--configs", default="", metavar="A,B",
+                        help="configurations as one comma-separated list (what dvc.yaml passes from params.yaml)")
+    parser.add_argument("--out", type=Path, default=EVALUATION_ROOT / "results", metavar="DIR",
+                        help="results go to a new timestamped folder inside DIR")
+    parser.add_argument("--run-dir", type=Path, metavar="DIR",
+                        help="write results straight into DIR (replacing them) instead of a timestamped folder")
+    parser.add_argument("--metrics", type=Path, metavar="FILE", help="also write the headline numbers as JSON")
     args = parser.parse_args(argv)
+    named = [name.strip() for name in args.configs.split(",") if name.strip()]
+    unknown = [name for name in named if name not in CONFIGURATIONS]
+    if unknown:
+        parser.error(f"unknown configuration(s) {unknown}; use {', '.join(CONFIGURATIONS)}")
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
 
     try:
-        cases = load_cases(args.cases, args.case)
+        only = [] if args.cases_only.strip() in ("", "all") else [
+            name.strip() for name in args.cases_only.split(",") if name.strip()]
+        cases = load_cases(args.cases, [*args.case, *only])
     except (OSError, ValueError, KeyError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
@@ -473,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, value in DEFAULT_ENVIRONMENT.items():
         os.environ.setdefault(name, value)
     token = os.environ.get("GITHUB_TOKEN", "").strip()
-    configurations = [CONFIGURATIONS[name] for name in (args.config or CONFIGURATIONS)]
+    configurations = [CONFIGURATIONS[name] for name in (args.config or named or CONFIGURATIONS)]
     scores: list[Score] = []
     failures = 0
     for case in cases:
@@ -487,20 +557,23 @@ def main(argv: list[str] | None = None) -> int:
                     failures += 1
                     print(f"  failed: {error}", file=sys.stderr)
                     continue
-                test = run_case_test(case, result.changes.files) if args.run_tests else "skipped"
-                scored = score(case, configuration.name, repeat, result, test)
+                test = run_case_test(case, result.changes.files) if args.run_tests else CaseTestRun("skipped")
+                scored = score(case, configuration.name, repeat, result, test.status, test.output)
                 scores.append(scored)
                 print(f"  verdict {scored.verdict}, PR {'yes' if scored.pull_request else 'no'},"
-                      f" checks {scored.checks_passed}/{scored.checks_total}, test {test}", file=sys.stderr)
+                      f" checks {scored.checks_passed}/{scored.checks_total}, test {test.status}", file=sys.stderr)
     if not scores:
         print("no results", file=sys.stderr)
         return 1
-    folder = args.out / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    folder = args.run_dir or args.out / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "results.json").write_text(json.dumps([asdict(s) for s in scores], indent=2) + "\n")
     summary = summarize(scores)
     (folder / "summary.md").write_text(summary)
     print(summary)
+    if args.metrics:
+        args.metrics.parent.mkdir(parents=True, exist_ok=True)
+        args.metrics.write_text(json.dumps(metrics(scores), indent=2) + "\n")
     print(f"results in {folder}", file=sys.stderr)
     return 1 if failures else 0
 

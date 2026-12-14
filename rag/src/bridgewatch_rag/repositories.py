@@ -24,6 +24,16 @@ A package's status, in order of precedence:
 - ``update_available``: behind, and no review has covered the latest release yet;
 - ``unknown``: the pinned or latest version isn't known.
 
+Which review a package's status comes from: the newest review covering it,
+except that an open Bridgewatch pull request for this package alone wins over
+newer reviews while the repository pins a version below the PR's target. A
+pull request means a review found code that the upgrade breaks; a later review
+of the same unchanged code that misses the break (agent runs are not
+deterministic) must not hide it. Once the PR is merged, the pin reaches the
+target and the newest review counts again. A PR covering several packages
+("Review now") doesn't record which of them broke the code, so for those the
+newest review counts, as before.
+
 Reviews recorded before the per-repository files carry no ``upgrades``; which
 packages they covered is read from their one-line description instead
 ("openai release v3.68.0", "openai 3.36.0 → 3.68.0, pydantic 2.13.5 → 2.14.4").
@@ -89,6 +99,24 @@ def package_status(pinned: str | None, latest: str | None, review: dict | None, 
     return "update_available"
 
 
+def governing_review(reviews: list[dict], integration: str, pinned: str | None) -> dict | None:
+    """The review a package's status comes from (``reviews`` newest first).
+
+    The newest pull request for this package alone, while the pinned version
+    is still below that PR's target (so it is not merged yet); otherwise the
+    newest review covering it. See the module docstring for why.
+    """
+    covering = [r for r in reviews if integration in covered(r)]
+    for record in covering:
+        if record.get("kind") != "pull_request" or set(covered(record)) != {integration}:
+            continue
+        target = covered(record).get(integration)
+        if pinned is None or target is None or not is_at_least(pinned, target):
+            return record
+        break  # the newest PR is merged (the pin reached it): older PRs are history
+    return covering[0] if covering else None
+
+
 def _load_entry(repository: str, subscribers_path: Path) -> dict:
     """The repository's subscriber entry; 404 if it isn't connected."""
     try:
@@ -139,7 +167,7 @@ def read_repository(owner: str, name: str, *, subscribers_path: Path | None = No
         package = known.get(integration)
         pinned = versions.get(integration) if isinstance(versions.get(integration), str) else None
         newest = latest.get((package["ecosystem"], package["name"])) if package else None
-        last = next((r for r in reviews if integration in covered(r)), None)
+        last = governing_review(reviews, integration, pinned)
         rows.append({
             "integration": integration,
             "ecosystem": package["ecosystem"] if package else None,

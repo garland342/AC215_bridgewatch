@@ -27,3 +27,37 @@ stages:
     # SQL ingestion and latency measurements are external side effects. Always
     # execute them; cached outputs do not demonstrate another live evaluation.
     always_changed: true
+
+  # Bridgewatch's reviews and proposed fixes on the labeled cases in
+  # agent/evaluation/cases (see agent/evaluation/README.md). Unlike evaluate,
+  # this stage is NOT always_changed: it costs an agent run per case, so DVC
+  # reruns it only when a case, the harness, the prompts, the agent's tools or
+  # the dependencies change (deps), or params.yaml's agent_eval does.
+  # Needs Google credentials for Vertex AI (gcloud auth application-default
+  # login) and GITHUB_TOKEN in the environment, and Docker for the tests.
+  agent-eval:
+    cmd: >-
+      uv run --project agent --locked bridgewatch-agent-eval
+      --cases-only ${agent_eval.cases} --configs ${agent_eval.configs}
+      --repeats ${agent_eval.repeats} --run-tests
+      --run-dir agent/evaluation/dvc/run
+      --metrics agent/evaluation/dvc/metrics.json
+    deps:
+      - agent/evaluation/cases
+      - agent/src/bridgewatch_agent/evaluation.py
+      - agent/src/bridgewatch_agent/onboarding.py
+      - agent/src/bridgewatch_agent/events.py
+      - agent/src/bridgewatch_agent/edits.py
+      - agent/src/bridgewatch_agent/agent.py
+      - agent/src/bridgewatch_agent/config.py
+      - agent/src/bridgewatch_agent/handle_event.py
+      - agent/src/bridgewatch_agent/tools
+      - agent/pyproject.toml
+      - agent/uv.lock
+    params:
+      - agent_eval
+    outs:
+      - agent/evaluation/dvc/run
+    metrics:
+      - agent/evaluation/dvc/metrics.json:
+          cache: false

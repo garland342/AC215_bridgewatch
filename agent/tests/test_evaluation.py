@@ -24,6 +24,8 @@ from bridgewatch_agent.evaluation import (
     check_cases,
     load_case,
     load_cases,
+    main,
+    metrics,
     review,
     run_case_test,
     score,
@@ -86,7 +88,8 @@ def test_a_correct_review_of_an_affected_case_scores_as_a_correct_fix():
     scored = score(case("pydantic-field-regex"), "full", 1, result)
 
     assert seen["retrieval"] is True
-    assert seen["tools"] == ["compare_package_versions", "check_package_versions", "propose_edit"]
+    assert seen["tools"] == [
+        "read_package_changelog", "compare_package_versions", "check_package_versions", "propose_edit"]
     assert "check_package_versions" in seen["task"] and "Verdict:" in seen["task"]
     assert scored.verdict == "affected" and scored.decision_correct and scored.pull_request
     assert scored.files_found and scored.checks_passed == scored.checks_total == 2
@@ -175,7 +178,7 @@ def fake_docker(build=0, test=0, seen=None):
 def test_the_case_test_runs_offline_on_the_edited_repo_with_its_own_tests_restored():
     seen = {}
     files = {"app/models.py": "edited", "tests/test_models.py": "def test_nothing(): pass\n"}  # tries to change the test
-    assert run_case_test(case("pydantic-field-regex"), files, run=fake_docker(seen=seen)) == "passed"
+    assert run_case_test(case("pydantic-field-regex"), files, run=fake_docker(seen=seen)).status == "passed"
     assert seen["models"] == "edited"
     assert "test_an_invalid_owner_is_rejected" in seen["test_file"]  # the case's own test, not the edited one
     assert "pydantic==2.5.0" in seen["dockerfile"]
@@ -184,8 +187,8 @@ def test_the_case_test_runs_offline_on_the_edited_repo_with_its_own_tests_restor
 
 @pytest.mark.parametrize(("build", "test", "outcome"), [(1, 0, "error"), (0, 1, "failed"), (0, 0, "passed")])
 def test_case_test_outcomes(build, test, outcome):
-    assert run_case_test(case("pydantic-field-regex"), {}, run=fake_docker(build, test)) == outcome
-    assert run_case_test(case("openai-v1-minor-upgrade"), {}, run=fake_docker(build, test)) == "skipped"
+    assert run_case_test(case("pydantic-field-regex"), {}, run=fake_docker(build, test)).status == outcome
+    assert run_case_test(case("openai-v1-minor-upgrade"), {}, run=fake_docker(build, test)).status == "skipped"
 
 
 # -- summary and command ---------------------------------------------------------------------
@@ -214,7 +217,7 @@ def test_the_command_writes_results_and_a_summary(tmp_path, monkeypatch):
 
 def test_check_cases_with_docker_compares_before_and_after(monkeypatch):
     outcomes = iter(["failed", "passed"])  # original fails, reference passes: as it should
-    monkeypatch.setattr(evaluation, "run_case_test", lambda c, files, run=None: next(outcomes))
+    monkeypatch.setattr(evaluation, "run_case_test", lambda c, files, run=None: evaluation.CaseTestRun(next(outcomes)))
     assert check_cases([case("pydantic-field-regex")], run_tests=True) == []
     outcomes = iter(["passed", "passed"])  # the original already passes: the test proves nothing
     assert check_cases([case("pydantic-field-regex")], run_tests=True) == [
@@ -265,5 +268,33 @@ def test_the_docker_test_installs_every_package_under_review():
             seen["dockerfile"] = (Path(command[-1]) / "Dockerfile").read_text()
         return SimpleNamespace(returncode=0)
 
-    assert run_case_test(case("mixed-openai-and-pydantic"), {}, run=run) == "passed"
+    assert run_case_test(case("mixed-openai-and-pydantic"), {}, run=run).status == "passed"
     assert "openai==1.40.0 pydantic==2.9.0" in seen["dockerfile"]
+
+
+def test_a_failed_test_keeps_its_log_and_the_score_keeps_the_proposed_diff():
+    def run(command, **kwargs):
+        if command[1] == "build":
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return SimpleNamespace(returncode=1, stdout="E   AssertionError: tokens\n1 failed", stderr="")
+    ran = run_case_test(case("pydantic-field-regex"), {}, run=run)
+    assert ran.status == "failed" and "1 failed" in ran.output
+
+    good = review(case("pydantic-field-regex"), CONFIGURATIONS["full"], runner=fake_agent(REGEX_FIX, "affected", {}))
+    scored = score(case("pydantic-field-regex"), "full", 1, good, ran.status, ran.output)
+    assert scored.test_output.endswith("1 failed")
+    assert {d["path"] for d in scored.diff} == set(good.changes.files) and "+++ b/" in scored.diff[0]["patch"]
+
+
+def test_metrics_are_fractions_per_configuration():
+    good = review(case("pydantic-field-regex"), CONFIGURATIONS["full"], runner=fake_agent(REGEX_FIX, "affected", {}))
+    numbers = metrics([score(case("pydantic-field-regex"), "full", 1, good)])
+    assert numbers["full"]["decision_accuracy"] == 1.0 and numbers["full"]["correct_fixes"] == 1.0
+    assert numbers["full"]["tests_passed"] is None  # no test run: unknown, not zero
+    assert numbers["full"]["runs"] == 1
+
+
+def test_unknown_configurations_are_refused(capsys):
+    with pytest.raises(SystemExit):
+        main(["--configs", "full,nonsense"])
+    assert "nonsense" in capsys.readouterr().err

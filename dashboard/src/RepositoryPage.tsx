@@ -27,7 +27,7 @@ type PackageRow = {
   assumed: boolean
   latest: string | null
   status: string
-  review: { id: string; kind?: string; issue_url: string; reported_at: string; verdict?: string | null } | null
+  review: { id: string; kind?: string; issue_url: string | null; reported_at: string; verdict?: string | null } | null
 }
 
 type RepositoryResponse = {
@@ -174,7 +174,8 @@ export default function RepositoryPage({ repository }: { repository: string }) {
             </div>
             <p className="hint footnote">
               “Change affects you” means a review found code in this repository that the upgrade breaks; Bridgewatch then
-              opens a pull request with the fix. Releases that break nothing are reported in an issue, never as a PR.
+              opens a pull request with the fix. Releases that break nothing are only recorded here: nothing is posted on
+              GitHub. A review that can't decide opens an issue so someone takes a look.
             </p>
           </section>
 
@@ -198,9 +199,13 @@ export default function RepositoryPage({ repository }: { repository: string }) {
                         <span className="hint">
                           {' '}
                           · {formatDate(review.reported_at)} ·{' '}
-                          <a href={review.issue_url} target="_blank" rel="noreferrer">
-                            {review.kind === 'pull_request' ? 'Pull request' : 'Issue'} on GitHub
-                          </a>
+                          {review.issue_url ? (
+                            <a href={review.issue_url} target="_blank" rel="noreferrer">
+                              {review.kind === 'pull_request' ? 'Pull request' : 'Issue'} on GitHub
+                            </a>
+                          ) : (
+                            'Nothing posted on GitHub'
+                          )}
                         </span>
                       </div>
                     </li>

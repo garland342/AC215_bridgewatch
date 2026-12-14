@@ -12,8 +12,10 @@ export type ReviewSummary = {
   id: string
   event_id: string
   change: string
-  issue_url: string
-  kind?: 'issue' | 'pull_request'
+  // null when nothing was posted (kind 'none': the review found the
+  // repository not affected, so Bridgewatch opened no issue).
+  issue_url: string | null
+  kind?: 'issue' | 'pull_request' | 'none'
   opened: boolean
   reported_at: string
   verdict?: 'affected' | 'not_affected' | 'blocked' | null

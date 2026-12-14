@@ -131,6 +131,21 @@ def stage_edits(repo: Path, edits: list[Edit]) -> None:
 # -- the hosted worker's tool -------------------------------------------------
 
 
+# Behavior changes, not only API changes. In the evaluation, every review of a
+# pydantic v1 -> v2 upgrade fixed the syntax (model_validate, validators,
+# config) and still broke at runtime: v2 no longer turns the database's
+# integer ids into the str field they are declared as. The agent had never
+# looked at the data the models receive.
+BEHAVIOR_LINE = (
+    "For each model, function or call the upgrade touches, open the code that produces its input"
+    " (the database or API layer, config loading, fixtures: read_file it, do not stop at the call) and"
+    " compare each value's actual type and presence with what the new version accepts: type coercion"
+    " (e.g. an int where a str is declared), default values, required or optional fields, validation and"
+    " serialization. A change that only fixes syntax but breaks on the data the repository actually"
+    " passes is not a fix."
+)
+
+
 def edit_instructions(heading: str) -> list[str]:
     """The task message's lines on proposing edits; shared by the release and the onboarding prompts.
 

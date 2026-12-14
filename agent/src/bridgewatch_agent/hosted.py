@@ -83,7 +83,7 @@ from bridgewatch_agent.onboarding import (
     onboarding_change,
     onboarding_title,
 )
-from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
+from bridgewatch_agent.tools import create_changelog_tools, create_package_registry_tools, create_sdk_diff_tools
 
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
@@ -100,7 +100,7 @@ MAX_ISSUE_PAGES = 10
 # and only picks it up if that Job never ran.
 ONBOARDING_GRACE_SECONDS = 1_800
 # Outcomes in which the agent ran (or was about to report), for --limit.
-AGENT_OUTCOMES = {"reported", "printed", "retry"}
+AGENT_OUTCOMES = {"reported", "recorded", "printed", "retry"}
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -173,7 +173,9 @@ def clone_repository(
 def upstream_tools(envelope: ChangeEnvelope) -> tuple[Callable[..., Any], ...]:
     """Tools bound to the change's upstream repository, for this one analysis.
 
-    An SDK release gets ``compare_sdk_versions``: the SDK's code diff between
+    An SDK release gets ``read_changelog``: every release note between the
+    repository's pinned version and the release, breaking changes first (read
+    from the file, so none depend on a search query); ``compare_sdk_versions``: the SDK's code diff between
     the repository's pinned version and the release, which shows exactly what
     the changelog only summarizes; and ``check_package_versions``: what PyPI or
     npm says about both versions (runtime, dependencies, yanked/deprecated). Commits (API specs) have no versions to
@@ -184,7 +186,11 @@ def upstream_tools(envelope: ChangeEnvelope) -> tuple[Callable[..., Any], ...]:
     if event.stream != "releases" or event.source_kind != "sdk_source":
         return ()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
-    return (*create_sdk_diff_tools(event.repository, event.ref, token=token), *create_package_registry_tools())
+    return (
+        *create_changelog_tools(event.repository, event.ref, token=token),
+        *create_sdk_diff_tools(event.repository, event.ref, token=token),
+        *create_package_registry_tools(),
+    )
 
 
 def analyze_repository(
@@ -439,7 +445,7 @@ class GitHubIssues:
 @dataclass
 class OutboxResult:
     path: Path
-    outcome: str  # "reported", "printed", "skipped", "invalid", "retry", "waiting"
+    outcome: str  # "reported", "recorded" (not affected, nothing posted), "printed", "skipped", "invalid", "retry", "waiting"
     detail: str = ""
 
 
@@ -543,6 +549,14 @@ def process_outbox(
                                                     prepared.title, prepared.body)
                 pull_request.close_superseded_issue(github, target, prepared.marker, url)
                 kind = "pull_request"
+            elif analysis is not None and parse_verdict(analysis.report) == "not_affected":
+                # Nothing to change: no issue. An issue saying "nothing to do"
+                # for every release of a fast-moving package is noise to a
+                # maintainer; the review is recorded and shown on the
+                # repository's Bridgewatch page instead. "blocked" (the agent
+                # could not decide) and reports without a verdict still open
+                # an issue, so a person looks.
+                url, created, kind = None, False, "none"
             else:
                 url, created = github.report(target, prepared.title, prepared.body, prepared.marker)
                 kind = "issue"
@@ -553,6 +567,9 @@ def process_outbox(
             github.close()
         _move(path, outbox / "done")
         _record_report(outbox, prepared, target, url, created, kind, analysis)
+        if kind == "none":
+            results.append(OutboxResult(path, "recorded", "not affected: nothing posted on GitHub"))
+            continue
         what = "pull request" if kind == "pull_request" else "issue"
         results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {what} {url}"))
     return results
@@ -570,14 +587,15 @@ def report_file(outbox: Path, repository: str) -> Path:
     return outbox / REPORTS_FOLDER / f"{repository.replace('/', '__')}.jsonl"
 
 
-def _record_report(outbox: Path, prepared: Report, repository: str, url: str, created: bool,
+def _record_report(outbox: Path, prepared: Report, repository: str, url: str | None, created: bool,
                    kind: str = "issue", analysis: Analysis | None = None) -> None:
     """Append one line to the repository's report file: what was reviewed, the outcome, and why.
 
     The dashboard (through the API) lists these as the repository's review
     history and shows one as a review's detail page. ``issue_url`` keeps its
     name for the readers that already validate it; ``kind`` says whether it
-    is an ``issue`` or a ``pull_request``. The detail fields:
+    is an ``issue``, a ``pull_request`` or ``none`` (not affected: nothing
+    posted, ``issue_url`` is null). The detail fields:
 
     - ``verdict``: ``affected``, ``not_affected`` or ``blocked``, from the
       report's last "Verdict:" line (``None`` if the agent left it out);

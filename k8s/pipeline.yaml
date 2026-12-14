@@ -262,6 +262,9 @@ spec:
                 - {name: GOOGLE_CLOUD_PROJECT, value: bridgewatch-511901}
                 - {name: GOOGLE_CLOUD_LOCATION, value: us}
                 - {name: BRIDGEWATCH_AGENT_MODEL, value: gemini-3.5-flash}
+                # If the model is still busy after its retries (429/503), the review
+                # runs again on these, in order: separate models, separate capacity.
+                - {name: BRIDGEWATCH_AGENT_FALLBACK_MODELS, value: "gemini-3.8-flash,gemini-3.5-flash-lite"}
                 # The agent's search_documentation tool -> POST /search.
                 - {name: BRIDGEWATCH_RAG_URL, value: "http://api:8000"}
                 # compare_sdk_versions reads the upstream SDK's code diff (public
