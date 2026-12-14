@@ -250,7 +250,7 @@ spec:
             #    append to reports.jsonl. --limit caps the agent runs (Gemini
             #    calls) per hour; anything left waits for the next run.
             - name: worker
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:7744d73
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:6fed92e
               # Bypasses the image's entrypoint, which insists on a key file.
               command: ["bridgewatch-agent-analyze", "--outbox", "/data/monitor/outbox", "--limit", "3"]
               env:
