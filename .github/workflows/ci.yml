@@ -57,6 +57,10 @@ jobs:
       - name: Test pipelines and deploy
         if: matrix.service == 'rag'
         working-directory: .
+        # -c rag/pyproject.toml makes rag/ pytest's rootdir, so the repository root
+        # is not on sys.path and `import pipelines` fails. Put it there explicitly.
+        env:
+          PYTHONPATH: .
         run: >
           uv run --project rag --all-groups --locked
           pytest -c rag/pyproject.toml -p no:cacheprovider
