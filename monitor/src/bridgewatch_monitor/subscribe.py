@@ -434,6 +434,19 @@ def rename(old: str, new: str, sources: list[Source], *, path: Path) -> bool:
     return _update(path, sources, change)
 
 
+def subscribed_integrations(path: Path, repository: str) -> set[str] | None:
+    """The integrations ``repository`` is subscribed to, or ``None`` if it isn't subscribed.
+
+    Read before a re-subscription, to tell which watched packages a push
+    *added* (see ``installations.sync_repository``). Names compare
+    case-insensitively, like everywhere else in this file.
+    """
+    with _locked(path):
+        data = _read(path)
+    entry = _find(data["subscribers"], repository)
+    return None if entry is None else set(entry.get("integrations", []))
+
+
 def subscribed_repositories(path: Path) -> dict[str, int | None]:
     """Return every subscribed repository with its installation id (``None`` if subscribed by hand)."""
     with _locked(path):

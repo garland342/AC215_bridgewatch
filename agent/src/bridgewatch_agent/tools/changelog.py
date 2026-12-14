@@ -13,6 +13,20 @@ The file is read from the upstream repository at the new release's tag
 through GitHub's contents API (read-only, public). The repository and tag
 style are fixed when the tool is created, never chosen by the model, the same
 guard as ``compare_sdk_versions``. Text returned is third-party data.
+
+Breaking changes are ranked, not just collected. SDKs generated from an API
+spec (Stripe, Twilio) mark every enum value and field change with ⚠️: Stripe
+14.4.1 → 17.1.0 has 110 "breaking" lines, and the one that broke a real
+repository ("Make path parameters positional-only in all service methods")
+was line 85, after dozens of "Add support for new value `upi` on enum …".
+The agent fixed the changes near the top and stopped. So:
+
+1. ``breaking`` lists changes to the library itself first (removed,
+   renamed, positional-only, no longer a dict, …), then changes to API
+   fields (``Remove support for``, ``Change type of``), each oldest first.
+2. Generated additions ("Add support for …", "Update generated code") can't
+   break existing code. They are left out of ``breaking`` and only counted
+   in ``additions_omitted``.
 """
 
 from __future__ import annotations
@@ -36,6 +50,25 @@ VERSION = re.compile(r"v?(\d+(?:\.\d+)+)([-.]?(?:a|b|rc|alpha|beta|dev|pre|previ
 # A line or sub-heading announcing a breaking change. Removals count: httpx,
 # for one, announces breaking changes only under "### Removed".
 BREAKING = re.compile(r"breaking|⚠|backwards?[- ]incompatible|\bremoved\b", re.IGNORECASE)
+# List markers and warning signs before a changelog line's text ("* ⚠️ [#1920](…) ").
+LEAD = re.compile(r"^(?:[-*+]\s*)?(?:⚠️?\s*)?(?:\[#\d+\]\([^)]*\)\s*)?")
+# Generated additions: new enum values or fields, regenerated code. Existing code can't break.
+ADDITION = re.compile(r"^(?:Add support for\b|Add (?:new )?values?\b|Update generated code|Generated changes\b)",
+                      re.IGNORECASE)
+# Changes to API fields (a spec-generated SDK's request and response shapes):
+# can break a caller that uses that exact field, ranked after library changes.
+API_FIELD = re.compile(r"^(?:Remove support for\b|Change type of\b|Change `[^`]+`(?: and `[^`]+`)* to be\b)",
+                       re.IGNORECASE)
+
+
+def rank(line: str) -> int:
+    """0: a change to the library itself; 1: an API field change; 2: a generated addition (omitted)."""
+    text = LEAD.sub("", line).strip()
+    if ADDITION.match(text):
+        return 2
+    if API_FIELD.match(text):
+        return 1
+    return 0
 
 
 def split_sections(text: str) -> list[tuple[str, bool, str]]:
@@ -132,7 +165,10 @@ def create_changelog_tools(
 
         Returns:
             ``source_url``, ``versions`` (included, oldest first), ``breaking``
-            (version and line, for every breaking change in the range),
+            (version and line for every breaking change in the range: changes
+            to the library itself first, then API field changes; check every
+            one), ``additions_omitted`` (generated new enum values and fields
+            flagged as breaking, which can't break existing code: counted only),
             ``sections`` (version and text), ``truncated`` if sections were cut.
             On failure, an ``error``: then use search_documentation instead.
         """
@@ -162,12 +198,16 @@ def create_changelog_tools(
             if not prerelease and (key := version_key(version)) is not None and low < key <= high
         ]
         chosen.sort(key=lambda item: version_key(item[0]))
+        found = [(rank(line), version, line) for version, section in chosen for line in breaking_lines(section)]
         result: dict[str, Any] = {
             "source_url": f"https://github.com/{repository}/blob/{release_tag}/{name}",
             "versions": [version for version, _ in chosen],
+            # Library changes first, then API field changes; oldest first within each (sorted is stable).
             "breaking": [{"version": version, "line": line}
-                         for version, section in chosen for line in breaking_lines(section)],
+                         for level, version, line in sorted(found, key=lambda item: item[0]) if level < 2],
         }
+        if omitted := sum(1 for level, _, _ in found if level == 2):
+            result["additions_omitted"] = omitted
         if not chosen:
             return result | {"error": (
                 f"no release sections between {from_version} and {high_text} in {name};"

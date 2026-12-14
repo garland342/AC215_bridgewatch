@@ -153,9 +153,10 @@ def _push(payload: dict[str, Any], installation_id: int, context: Context) -> li
 
     Ignored: pushes to other branches (they don't count until merged), branch
     deletions, and pushes whose commits touch no dependency file, which is
-    nearly all of them. No model runs here: the agent runs only when an
-    upstream package changes. A push just keeps the recorded pins current, so
-    that ``notify`` sends the right releases.
+    nearly all of them. A push keeps the recorded pins current, so that
+    ``notify`` sends the right releases. The agent runs only when the push
+    *added* a watched package that is already behind its latest release
+    (``review_added``); otherwise it waits for an upstream release.
     """
     repository = payload["repository"]
     name = repository["full_name"]
@@ -170,7 +171,8 @@ def _push(payload: dict[str, Any], installation_id: int, context: Context) -> li
         return [f"{name}: push changed no dependency file"]
     reason = ", ".join(touched) if touched else f"{len(commits)}+ commits, not all listed"
     return [f"{name}: push changed {reason}",
-            sync_repository(context.app, installation_id, name, context.sources, context.subscribers)]
+            sync_repository(context.app, installation_id, name, context.sources, context.subscribers,
+                            review_added=True)]
 
 
 def _repository(payload: dict[str, Any], action: str, installation_id: int, context: Context) -> list[str]:

@@ -1,0 +1,23 @@
+"""Plan summaries for the account page."""
+
+from app.stripe_client import fetch_customer, fetch_invoice
+
+
+def plan_summary(customer_id):
+    customer = fetch_customer(customer_id)
+    plans = []
+    for subscription in customer.subscriptions.data:
+        item = subscription["items"].data[0]
+        dollars = item.price.unit_amount_decimal.partition(".")[0]  # "4999.5" -> "4999" cents
+        plans.append({
+            "id": subscription.id,
+            "renews": not subscription.get("cancel_at_period_end", False),
+            "seats": item.get("quantity", 1),
+            "price": f"${int(dollars) / 100:.2f}",
+        })
+    notes = {k: v for k, v in customer.metadata.items() if not k.startswith("_")}
+    return {"customer": customer.id, "notes": notes, "plans": plans}
+
+
+def amount_due(invoice_id):
+    return fetch_invoice(invoice_id).amount_due

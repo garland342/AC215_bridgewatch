@@ -17,6 +17,12 @@ The worker turns it into a single agent run (one issue, not one per
 package): for each package, compare the repository's version with the
 latest, and say what would break and what to change.
 
+A push that *adds* a watched package to an already connected repository
+queues the same message for that one package, with a ``key`` (the
+integration, e.g. ``"stripe"``) next to ``packages``. A keyed review is
+reported on the package's own branch, issue and record (see ``identity``),
+so it never touches the repository's open full review.
+
 Like ``events.py``, everything in the message that came from outside
 (package names, versions) is placed in a delimited data block, and the
 upstream repositories the tools may read are fixed from the message, never
@@ -42,6 +48,36 @@ ECOSYSTEMS = ("pypi", "npm")
 MAX_PACKAGES = 12
 MARKER = "<!-- bridgewatch-onboarding -->"
 EVENT_ID = "onboarding"
+# An added-package review's key is an integration name from sources.json.
+KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def onboarding_key(message: dict[str, Any]) -> str | None:
+    """The added package an onboarding message is about, or ``None`` for a full review.
+
+    Raises:
+        ValueError: A key that isn't a plain integration name (never retried).
+    """
+    onboarding = message.get("onboarding")
+    key = onboarding.get("key") if isinstance(onboarding, dict) else None
+    if key is None:
+        return None
+    if not isinstance(key, str) or not KEY_PATTERN.match(key):
+        raise ValueError(f"onboarding key is not an integration name: {key!r}")
+    return key
+
+
+def identity(key: str | None) -> tuple[str, str]:
+    """The hidden issue marker and the report's event id for a review.
+
+    A full review shares one of each per repository, so a later review
+    updates the same issue. An added-package review gets its own
+    (``<!-- bridgewatch-onboarding:stripe -->``, ``onboarding:stripe``), so
+    its issue is not the full review's issue.
+    """
+    if key is None:
+        return MARKER, EVENT_ID
+    return f"<!-- bridgewatch-onboarding:{key} -->", f"{EVENT_ID}:{key}"
 
 
 @dataclass(frozen=True)
@@ -233,12 +269,21 @@ def build_onboarding_task(
             "4. Say plainly where you are unsure.",
         ]),
         "5. Search the repository's code for every place it imports or calls the package. " + BEHAVIOR_LINE,
+        # Support Desk, 2026-12-14: a four-package review fixed the changes near the top of each list
+        # and missed Stripe 16's positional-only parameters and Pydantic 2's refusal to turn a number
+        # from the database into a str field. Two habits close both gaps.
+        "   Go through every item of the changelog's breaking list, library changes first, and decide"
+        " for each: the path:line it affects, or not used. Do not stop after the first changes you fix.",
+        "   Check the values that reach a changed API, not only the call sites: database rows, fixtures"
+        " and tests show the real types (e.g. a number passed where a model now requires a string).",
         *(edit_instructions("6.") if can_propose_edits
           else ["You have read-only tools: do not claim to have edited files or run tests."]),
         "",
         "Report, starting with a summary table (package | from -> to | affected? | effort),",
         "then one section per package with:",
         "- Whether the repository is affected, and why.",
+        "- A checklist of the package's breaking changes: each change, then the path:line it affects or"
+        " \"not used\". Every affected item needs a fix below.",
         "- Each affected call site as path:line, with what changed for it.",
         "- The exact code change you recommend at each site (as a small diff when possible),"
         " or say plainly that the upgrade needs no code change.",

@@ -97,9 +97,15 @@ def review_state(outbox: Path, repository: str, now: float | None = None) -> dic
     a review is running (or about to); one the worker moved to ``done/`` or
     ``failed/`` less than the cooldown ago means the button isn't available
     yet. The file's time is when the review was requested.
+
+    A queued review of a package a push just added
+    (``onboarding.<owner>__<name>+<package>.json``) also shows as reviewing,
+    but doesn't start the cooldown: that counts only full reviews, as the
+    monitor's ``Store.last_review_request`` does.
     """
-    name = f"onboarding.{repository.replace('/', '__')}.json"
-    if (outbox / name).exists():
+    stem = f"onboarding.{repository.replace('/', '__')}"
+    name = f"{stem}.json"
+    if (outbox / name).exists() or any(outbox.glob(f"{stem}+*.json")):
         return {"state": "reviewing"}
     times = [path.stat().st_mtime for path in (outbox / "done" / name, outbox / "failed" / name) if path.exists()]
     current = time.time() if now is None else now

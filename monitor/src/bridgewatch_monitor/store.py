@@ -251,15 +251,23 @@ class Store:
         _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
         return path
 
-    def write_onboarding(self, repository: str, onboarding: dict[str, Any]) -> Path:
+    def write_onboarding(self, repository: str, onboarding: dict[str, Any], *, key: str | None = None) -> Path:
         """Queue the onboarding analysis of a newly connected repository; return its path.
 
         The message is ``{"repository": "owner/name", "onboarding": {...}}``:
         no upstream event, but the packages the repository is behind on (see
         ``installations.onboarding_packages``). One file per repository, so
         reconnecting replaces a queued one instead of adding another.
+
+        With ``key`` (an integration such as ``stripe``), the message is the
+        review of one package a push just *added*, in its own file
+        ``onboarding.<owner>__<name>+<key>.json``: it must not replace a
+        queued full review, and the worker gives it the package's own branch
+        and issue. ``+`` can't appear in a GitHub repository name, so the
+        file names of two repositories never collide.
         """
-        path = self.outbox_dir / f"onboarding.{repository.replace('/', '__')}.json"
+        suffix = f"+{key}" if key else ""
+        path = self.outbox_dir / f"onboarding.{repository.replace('/', '__')}{suffix}.json"
         message = {"repository": repository, "onboarding": onboarding}
         _write_atomic(path, json.dumps(message, indent=2, ensure_ascii=False) + "\n")
         return path

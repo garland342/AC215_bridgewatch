@@ -43,6 +43,7 @@ from bridgewatch_monitor.subscribe import (
     Discovery,
     discover,
     subscribe,
+    subscribed_integrations,
     subscribed_repositories,
     unsubscribe,
     unsubscribe_installation,
@@ -100,6 +101,7 @@ def sync_repository(
     path: Path,
     *,
     latest: LatestLookup | None = None,
+    review_added: bool = False,
 ) -> str:
     """Read one covered repository's dependencies and subscribe, update or drop it; describe what happened.
 
@@ -114,6 +116,15 @@ def sync_repository(
     it is behind on, so it hears about what already changed instead of only
     about releases after today.
 
+    With ``review_added`` (the push handler), a repository that was already
+    subscribed and now declares a watched package it didn't before gets a
+    review of each such package it is behind on, e.g. ``stripe==14.4.1``
+    added while 17.1.0 is out. Without it, the package would only be
+    reviewed at its next release. Only the push handler asks: the same
+    difference also appears when Bridgewatch starts watching a new package
+    (a new entry in ``sources.json``), and that shouldn't start a paid
+    review in every repository that uses it.
+
     Raises:
         GitHubError: The token couldn't be minted or a file couldn't be read.
     """
@@ -121,7 +132,8 @@ def sync_repository(
     latest = latest or latest_version
     with app.client_for(installation_id, repository) as github:
         discovery = discover(repository, sources, github, latest=latest)
-    was_subscribed = repository in subscribed_repositories(path)
+    # What the repository watched before this change (None: not subscribed).
+    before = subscribed_integrations(path, repository)
     if not discovery.integrations:
         removed = unsubscribe(repository, sources, path=path)
         found = f"{len(discovery.dependencies)} packages in {len(discovery.files)} dependency files"
@@ -136,10 +148,15 @@ def sync_repository(
         f"{name} {'~' if name in assumed else ''}{version}" for name, version in entry.get("versions", {}).items()
     )
     summary = f"{repository}: subscribed to {', '.join(entry['integrations'])}" + (f" (versions {pins})" if pins else "")
-    if not was_subscribed:
+    if before is None:
         queued = _queue_review(repository, entry, discovery, sources, path, latest)
         if queued:
             summary += f"; review started: {queued}"
+    elif review_added:
+        added = set(entry["integrations"]) - before
+        queued = _queue_added_reviews(repository, entry, discovery, sources, path, latest, added) if added else None
+        if queued:
+            summary += f"; added-package review started: {queued}"
     return summary
 
 
@@ -159,6 +176,40 @@ def _queue_review(
     job = onboarding_job.launch_onboarding(repository)
     if job:
         logger.info("%s: review job %s started", repository, job)
+    return names if job else f"{names} (at the next hourly run)"
+
+
+def _queue_added_reviews(
+    repository: str,
+    entry: dict,
+    discovery: Discovery,
+    sources: list[Source],
+    path: Path,
+    latest: LatestLookup,
+    added: set[str],
+) -> str | None:
+    """Queue a review of each newly added package the repository is behind on, and start them; describe it.
+
+    One message per package (``Store.write_onboarding`` with ``key``), so each
+    gets its own pull request on the package's branch (``bridgewatch/stripe``),
+    the branch its later releases update too. The repository's open full
+    review (``bridgewatch/upgrades``) is left alone. One Job reviews them
+    all: it handles every queued onboarding message of the repository.
+
+    Returns ``None`` when no added package is behind: one added at its
+    latest version, or without a known version, needs no review.
+    """
+    behind = [p for p in onboarding_packages(entry, discovery, sources, latest) if p["integration"] in added]
+    if not behind:
+        return None
+    store = Store(path.parent)
+    for package in behind:
+        store.write_onboarding(repository, {"packages": [package], "key": package["integration"]},
+                               key=package["integration"])
+    names = ", ".join(f"{p['integration']} {p['version']} → {p['latest']}" for p in behind)
+    job = onboarding_job.launch_onboarding(repository)
+    if job:
+        logger.info("%s: review job %s started for added packages", repository, job)
     return names if job else f"{names} (at the next hourly run)"
 
 

@@ -10,12 +10,13 @@ import pytest
 from test_hosted import TOKEN, FakeGitHub, example, fake_cloner, fake_runner
 
 from bridgewatch_agent.github_app import AppNotInstalled
-from bridgewatch_agent.hosted import process_outbox
+from bridgewatch_agent.hosted import Analysis, onboarding_report, process_outbox
 from bridgewatch_agent.onboarding import (
     MARKER,
     build_onboarding_task,
     create_onboarding_tools,
     load_onboarding,
+    onboarding_key,
 )
 
 REPO = "example-org/app"
@@ -108,6 +109,48 @@ def test_an_onboarding_preview_shows_the_marker_and_upgrades(tmp_path):
     assert result.outcome == "printed"
     assert text.startswith(MARKER) and "- openai (openai/openai-python): 3.58.0 → [3.68.0]" in text
     assert "onboarding" not in text.lower().replace(MARKER, "")
+
+
+# -- a package a push just added (a keyed message) ---------------------------------
+
+
+def added(package):
+    return {"repository": REPO, "onboarding": {"packages": [package], "key": package["integration"]}}
+
+
+def test_an_added_package_review_has_its_own_branch_marker_and_event_id():
+    analysis = Analysis(REPO, "a" * 40, "report")
+    full = onboarding_report(load_onboarding(message(OPENAI)), analysis)
+    keyed = onboarding_report(load_onboarding(added(OPENAI)), analysis, key="openai")
+
+    assert (full.branch, full.marker, full.event_id) == ("bridgewatch/upgrades", MARKER, "onboarding")
+    # The branch openai's releases use too, so a later release updates the same PR.
+    assert keyed.branch == "bridgewatch/openai"
+    assert keyed.marker == "<!-- bridgewatch-onboarding:openai -->" and keyed.event_id == "onboarding:openai"
+    assert MARKER not in keyed.body  # find_issue for the full review never matches it
+
+
+@pytest.mark.parametrize("key", ["", "../x", "a b", 3, "-lead"])
+def test_a_malformed_key_is_refused(key):
+    with pytest.raises(ValueError):
+        onboarding_key({"repository": REPO, "onboarding": {"packages": [OPENAI], "key": key}})
+    assert onboarding_key(message(OPENAI)) is None
+
+
+def test_the_worker_reports_an_added_package_review_on_its_own_issue(tmp_path):
+    outbox = tmp_path / "outbox"
+    outbox.mkdir()
+    name = "onboarding.example-org__app+openai.json"
+    (outbox / name).write_text(json.dumps(added(OPENAI)))
+    github = FakeGitHub()
+
+    (result,) = process_outbox(outbox, lambda repository: TOKEN, issues_for=lambda token: github.client(),
+                               runner=fake_runner(), cloner=fake_cloner({}), onboarding_only=True)
+
+    assert result.outcome == "reported"
+    (record,) = [json.loads(line) for line in next((outbox / "reports").glob("*.jsonl")).read_text().splitlines()]
+    assert record["event_id"] == "onboarding:openai"
+    assert (outbox / "done" / name).exists()
 
 
 def test_the_hourly_run_leaves_a_fresh_onboarding_message_to_its_own_job(tmp_path):

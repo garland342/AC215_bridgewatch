@@ -37,13 +37,13 @@ cases/<id>/
 | `expected.unchanged` | files a correct review must leave alone (decoys, an unaffected package's code). Editing one is a **collateral edit** and makes the fix incorrect |
 | `test` (optional) | `python` version and `command`; run in Docker with the `to` version installed |
 
-**18 cases.** The first 10 are single, clear breaking changes:
+**19 cases.** The first 10 are single, clear breaking changes:
 - 4 affected: openai 0.28 → 1.0, pydantic `regex=` → `pattern=`, httpx `proxies=` → `proxy=`, and pydantic
   `BaseSettings` moved to `pydantic-settings`.
 - 4 not affected: minor upgrades, and code that doesn't touch what changed.
 - 2 blocked: a yanked requests release, and a release that needs Python 3.10 in a repo that targets 3.8.
 
-The 8 harder ones target how agents actually fail:
+The 9 harder ones target how agents actually fail:
 
 | Case | What makes it hard |
 |---|---|
@@ -55,8 +55,9 @@ The 8 harder ones target how agents actually fail:
 | `httpx-requests-proxies-not-affected` | decoy: `proxies=` goes to requests, which still supports it. Nothing breaks |
 | `mixed-openai-and-pydantic` | two upgrades in one review: openai breaks the code, pydantic doesn't. The fix must touch only the openai code |
 | `openai-long-range-structured-instructions` | from a production review that called a breaking upgrade safe: openai 3.36.0 → 3.68.0 changes over 1,000 files, more than GitHub's compare lists in one answer (300), and the folder with the 3.37.0 break was left out. Two modules use question `instructions` as text; a prompts module (decoy) does string work on its own text |
+| `stripe-positional-only-buried` | from the Support Desk demo (2026-12-14): stripe 14 → 17 crosses v15 (no longer a dict, `Decimal` fields) and v16 (path parameters positional-only). The v16 line was 85th of 110 "breaking" changelog lines, behind generated enum notes; the agent fixed v15 and stopped. A v15-only fix fails the test |
 
-The openai cases' tests run against a small fake OpenAI server started by `tests/conftest.py`, so they work
+The openai and stripe cases' tests run against a small fake server started by `tests/conftest.py`, so they work
 offline.
 
 **Tests are protected.** Before a case's test runs, its `tests/` folder is restored from the

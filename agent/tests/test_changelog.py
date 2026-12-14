@@ -92,3 +92,26 @@ def test_long_ranges_keep_every_breaking_change_and_cut_the_sections():
 
 def test_a_missing_changelog_points_to_search():
     assert "use search_documentation" in reader({})("3.36.0")["error"]
+
+
+def test_library_changes_come_before_generated_api_notes_which_are_only_counted():
+    """Stripe-style: every enum value carries ⚠️; the real break must not be buried."""
+    stripe_style = (
+        "## 16.0.0 - 2026-09-01\n"
+        "* ⚠️ [#1899](https://x/1899) Update generated code\n"
+        + "".join(f"  * ⚠️ Add support for new value `v{i}` on enum `Charge.type`\n" for i in range(40))
+        + "  * ⚠️ Change type of `Charge.mandate` from `string` to `expandable($Mandate)`\n"
+        "  * ⚠️ Remove support for `payto` on `PaymentMethodModifyParams`\n"
+        "* ⚠️ [#1920](https://x/1920) Make path parameters positional-only in all service methods\n"
+        "## 15.0.0 - 2026-08-01\n"
+        "* ⚠️ [#1762](https://x/1762) `StripeObject` no longer inherits from `dict`\n"
+        "* ⚠️ Add support for `upi` on `Charge.PaymentMethodDetail`\n"
+    )
+    result = reader({"CHANGELOG.md": stripe_style}, release="v16.0.0")("14.4.1")
+    assert [b["line"].split(") ")[-1] for b in result["breaking"]] == [
+        "`StripeObject` no longer inherits from `dict`",  # library changes first, oldest first
+        "Make path parameters positional-only in all service methods",
+        "* ⚠️ Change type of `Charge.mandate` from `string` to `expandable($Mandate)`",  # then API fields
+        "* ⚠️ Remove support for `payto` on `PaymentMethodModifyParams`",
+    ]
+    assert result["additions_omitted"] == 42  # 40 enum values, a field, "Update generated code"
