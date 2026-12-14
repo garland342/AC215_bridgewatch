@@ -70,7 +70,7 @@ test('welcomes people back from installing and reloads the list', async ({ page 
   // GitHub's Setup URL redirect adds its query before the fragment.
   await page.goto('/?installation_id=1&setup_action=install#/subscriptions')
 
-  await expect(page.getByRole('status')).toContainText('BridgeWatch was installed')
+  await expect(page.getByRole('status')).toContainText('Bridgewatch was installed')
   await expect(page.getByRole('heading', { name: 'Subscriptions', level: 1 })).toBeVisible()
   // GitHub's query is removed so reloading doesn't repeat the welcome.
   await expect.poll(() => page.url()).not.toContain('setup_action')
@@ -175,6 +175,23 @@ test('a review of several upgrades is listed like any other report', async ({ pa
   await page.goto('/#/subscriptions')
   await expect(page.getByRole('link', { name: 'openai 3.36.0 → 3.68.0' })).toHaveAttribute('href', 'https://github.com/someone/demo-app/issues/5')
   await expect(page.getByText(/onboarding/i)).toHaveCount(0)
+})
+
+test('a report that proposed edits is marked as a pull request', async ({ page }) => {
+  const demo = SUBSCRIPTIONS.subscriptions[0]
+  await page.route('**/api/subscriptions', (route) => route.fulfill({ json: { ...SUBSCRIPTIONS, subscriptions: [
+    { ...demo, reports: [
+      { event_id: 'e1', change: 'openai release v3.68.0', opened: true, kind: 'pull_request',
+        issue_url: 'https://github.com/someone/demo-app/pull/9', reported_at: '2026-12-13T15:00:00Z' },
+      { event_id: 'e2', change: 'httpx release 0.28.1', opened: true, kind: 'issue',
+        issue_url: 'https://github.com/someone/demo-app/issues/8', reported_at: '2026-12-13T14:00:00Z' },
+    ] },
+  ] } }))
+  await page.goto('/#/subscriptions')
+  const reports = page.getByRole('row', { name: /someone\/demo-app/ }).locator('ul.reports li')
+  await expect(reports.nth(0).getByText('PR', { exact: true })).toBeVisible()
+  await expect(reports.nth(0).getByRole('link')).toHaveAttribute('href', 'https://github.com/someone/demo-app/pull/9')
+  await expect(reports.nth(1).getByText('PR', { exact: true })).toHaveCount(0)
 })
 
 test('without the GitHub App there is no Review now', async ({ page }) => {

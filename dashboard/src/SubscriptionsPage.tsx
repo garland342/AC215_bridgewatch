@@ -11,6 +11,9 @@ type Report = {
   event_id: string
   change: string
   issue_url: string
+  // 'pull_request' when the review proposed edits; 'issue' (or missing, for
+  // older records) when it only reported.
+  kind?: 'issue' | 'pull_request'
   opened: boolean
   reported_at: string
 }
@@ -329,6 +332,9 @@ export default function SubscriptionsPage() {
                         <ul className="reports">
                           {subscription.reports.map((report) => (
                             <li key={`${report.event_id}-${report.reported_at}`}>
+                              {report.kind === 'pull_request' && (
+                                <span className="tag accent" title="Pull request with the proposed changes">PR</span>
+                              )}
                               <a href={report.issue_url} target="_blank" rel="noreferrer">
                                 {report.change}
                               </a>{' '}

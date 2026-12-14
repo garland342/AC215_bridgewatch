@@ -23,6 +23,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from bridgewatch_agent.edits import EDIT_REPORT_LINE, edit_instructions
+
 CONTRACT_VERSION = "1"
 # Formats the RAG service can chunk, so their content is searchable through
 # search_documentation. Others are still valid evidence to cite.
@@ -113,8 +115,12 @@ def load_envelope(text: str) -> ChangeEnvelope:
         raise EnvelopeError("invalid change event envelope: " + "; ".join(problems)) from None
 
 
-def build_task_message(envelope: ChangeEnvelope) -> str:
+def build_task_message(envelope: ChangeEnvelope, *, can_propose_edits: bool = False) -> str:
     """Write the agent's first message for one change.
+
+    ``can_propose_edits``: the run has the ``propose_edit`` tool (the hosted
+    worker), so the agent is asked to propose the changes for a pull request
+    instead of only recommending them.
 
     The change itself goes in a delimited block that the message calls data:
     release names, commit messages and document titles are third-party text,
@@ -160,7 +166,8 @@ def build_task_message(envelope: ChangeEnvelope) -> str:
              " the two versions: minimum Python/Node, new or tightened dependencies, yanked releases."]
             if event.stream == "releases" and event.source_kind == "sdk_source" else []
         ),
-        "4. You have read-only tools: do not claim to have edited files or run tests.",
+        *(edit_instructions("4.") if can_propose_edits
+          else ["4. You have read-only tools: do not claim to have edited files or run tests."]),
         "",
         "Report:",
         "- Whether the repository is affected, and why.",
@@ -172,6 +179,7 @@ def build_task_message(envelope: ChangeEnvelope) -> str:
         " is not a call site; report it with the pinned version above.",
         "- Evidence for each claim, citing source_uri.",
         "- The change you recommend; say so plainly if none is needed.",
+        *([EDIT_REPORT_LINE] if can_propose_edits else []),
     ]
     return "\n".join(lines)
 
