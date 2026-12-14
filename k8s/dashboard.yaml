@@ -53,7 +53,7 @@ spec:
           # Pulumi), pinned to a commit. The nodes pull it as
           # bridgewatch-gke-nodes (allowed by the gke-nodes-pull-bridgewatch
           # permission in infra/__main__.py).
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/dashboard:56cac9d
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/dashboard:3d9dd77
           ports:
             - name: http
               containerPort: 80

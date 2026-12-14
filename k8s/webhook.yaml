@@ -110,7 +110,7 @@ spec:
       # app-sync repairs whatever they would have changed.
       initContainers:
         - name: app-sync
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:7744d73
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:3d9dd77
           # Publish this image's sources.json next to subscribers.json (the
           # webhook is the bucket's only writer of both), so the api can show
           # which packages BridgeWatch supports; then reconcile installations.
@@ -128,7 +128,7 @@ spec:
 
       containers:
         - name: webhook
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:7744d73
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:3d9dd77
           # --host 0.0.0.0: listen on the pod's network, not only its own
           # loopback, so the Service (and through it the Ingress) can reach it.
           command: ["bridgewatch-monitor", "webhook", "--host", "0.0.0.0", "--port", "8787"]

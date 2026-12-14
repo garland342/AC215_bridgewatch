@@ -128,7 +128,7 @@ spec:
             #    notified, and the failed ones are retried next hour. A
             #    failing manifest or notify fails the run.
             - name: monitor
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:7744d73
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:3d9dd77
               # `command` replaces the image's ENTRYPOINT (docker-entrypoint.sh).
               command:
                 - sh
@@ -161,7 +161,7 @@ spec:
             #    agent would analyze without the newest changes. Work orders
             #    stay in the outbox; the next run retries.
             - name: ingest
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:56cac9d
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:3d9dd77
               workingDir: /app
               command:
                 - sh
@@ -250,7 +250,7 @@ spec:
             #    append to reports.jsonl. --limit caps the agent runs (Gemini
             #    calls) per hour; anything left waits for the next run.
             - name: worker
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:56cac9d
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:3d9dd77
               # Bypasses the image's entrypoint, which insists on a key file.
               command: ["bridgewatch-agent-analyze", "--outbox", "/data/monitor/outbox", "--limit", "3"]
               env:

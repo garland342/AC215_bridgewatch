@@ -126,7 +126,7 @@ spec:
 
       containers:
         - name: api
-          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:56cac9d
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:3d9dd77
           ports:
             - name: http
               containerPort: 8000     # fastapi run --port 8000 (Dockerfile CMD)
