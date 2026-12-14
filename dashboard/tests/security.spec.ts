@@ -276,7 +276,7 @@ test('repository navigation and upload still work', async ({ page }) => {
       },
     }),
   )
-  await page.goto('/')
+  await page.goto('/#/upload')
   await page
     .locator('input[type=file]')
     .setInputFiles({
@@ -289,5 +289,5 @@ test('repository navigation and upload still work', async ({ page }) => {
   await page.getByRole('link', { name: 'Security findings', exact: true }).click()
   await expect(page).toHaveURL(/#\/security/)
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Repositories', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Upload', level: 1 })).toBeVisible()
 })

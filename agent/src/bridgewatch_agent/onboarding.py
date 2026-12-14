@@ -32,7 +32,7 @@ from typing import Any
 
 import httpx
 
-from bridgewatch_agent.edits import EDIT_REPORT_LINE, edit_instructions
+from bridgewatch_agent.edits import EDIT_REPORT_LINE, VERDICT_LINE, edit_instructions
 from bridgewatch_agent.events import _data
 from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
 
@@ -140,11 +140,17 @@ def create_onboarding_tools(
 # -- task and report --------------------------------------------------------------
 
 
-def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can_propose_edits: bool = False) -> str:
+def build_onboarding_task(
+    repository: str, packages: list[BehindPackage], *, can_propose_edits: bool = False, upstream_tools: bool = True
+) -> str:
     """Write the agent's first message for an onboarding review.
 
     ``can_propose_edits``: the run has ``propose_edit``, so the agent proposes
     the upgrades' changes for one pull request instead of only describing them.
+    ``upstream_tools``: the run has ``check_package_versions``,
+    ``compare_package_versions`` and ``search_documentation``. The evaluation
+    harness turns them off for its "model only" baseline, where the agent
+    relies on what it already knows about the packages.
     """
     lines = [
         f"Bridgewatch is reviewing the repository you can inspect ({repository}).",
@@ -167,12 +173,19 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can
         "",
         "Steps, for each package:",
         "1. Confirm the version the repository uses from its dependency and lock files.",
-        "2. Call check_package_versions for the two versions: minimum Python/Node, dependencies"
-        " added, removed or tightened, yanked or deprecated releases.",
-        "3. Call compare_package_versions with the integration name to list the upstream code"
-        " changes, then read the diffs of the parts the repository uses.",
-        "4. Use search_documentation for the package's changelog and API documentation"
-        " (provider = the integration name) to find breaking changes and deprecations in the range.",
+        *([
+            "2. Call check_package_versions for the two versions: minimum Python/Node, dependencies"
+            " added, removed or tightened, yanked or deprecated releases.",
+            "3. Call compare_package_versions with the integration name to list the upstream code"
+            " changes, then read the diffs of the parts the repository uses.",
+            "4. Use search_documentation for the package's changelog and API documentation"
+            " (provider = the integration name) to find breaking changes and deprecations in the range.",
+        ] if upstream_tools else [
+            "2. No upstream tools are available: use what you know about the package's changes between"
+            " the two versions (breaking changes, removals, renamed APIs, runtime requirements).",
+            "3. (No documentation search either.)",
+            "4. Say plainly where you are unsure.",
+        ]),
         "5. Search the repository's code for every place it imports or calls the package.",
         *(edit_instructions("6.") if can_propose_edits
           else ["You have read-only tools: do not claim to have edited files or run tests."]),
@@ -186,6 +199,7 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can
         "- Evidence for each claim, citing compare_url or source_uri.",
         *([EDIT_REPORT_LINE] if can_propose_edits else []),
         "End with the recommended upgrade order and anything to test afterwards.",
+        *([VERDICT_LINE] if can_propose_edits else []),
     ]
     return "\n".join(lines)
 
@@ -207,5 +221,5 @@ def onboarding_title(packages: list[BehindPackage]) -> str:
 
 
 def onboarding_change(packages: list[BehindPackage]) -> str:
-    """One line for reports.jsonl and the dashboard: which upgrades were reviewed."""
+    """One line for the report record and the dashboard: which upgrades were reviewed."""
     return upgrades_label(packages)

@@ -64,7 +64,7 @@ def test_a_busy_model_falls_back_to_the_next_one(monkeypatch, capsys) -> None:
     monkeypatch.setenv("BRIDGEWATCH_AGENT_FALLBACK_MODELS", "gemini-3.5-pro, gemini-3.5-flash")
     tried = []
 
-    async def run_once(task, config, extra_tools=()):
+    async def run_once(task, config, extra_tools=(), retrieval=True):
         tried.append(config.model)
         if config.model == "gemini-3.5-flash":
             raise _busy()
@@ -86,7 +86,7 @@ def test_other_errors_and_the_last_models_error_are_raised(monkeypatch) -> None:
     monkeypatch.setenv("BRIDGEWATCH_AGENT_FALLBACK_MODELS", "gemini-3.5-pro")
     tried = []
 
-    async def broken(task, config, extra_tools=()):
+    async def broken(task, config, extra_tools=(), retrieval=True):
         tried.append(config.model)
         raise RuntimeError("tool crashed")
 
@@ -97,7 +97,7 @@ def test_other_errors_and_the_last_models_error_are_raised(monkeypatch) -> None:
 
     tried.clear()
 
-    async def always_busy(task, config, extra_tools=()):
+    async def always_busy(task, config, extra_tools=(), retrieval=True):
         tried.append(config.model)
         raise _busy()
 

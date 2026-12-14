@@ -44,7 +44,7 @@ for (const mode of ['Auto', 'Iterative']) {
       scan_complete: false, freshness: { age_seconds: null, max_age_seconds: 900, expires_at: null },
       errors: [], feeds: [], repositories: [],
     } }))
-    await page.goto('/#/repositories')
+    await page.goto('/#/upload')
     await page.getByRole('radio', { name: mode, exact: true }).click()
     await page.locator('input[type=file]').setInputFiles({ name: 'pipeline.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') })
     await page.getByRole('button', { name: 'Upload', exact: true }).click()
@@ -65,7 +65,8 @@ for (const mode of ['Auto', 'Iterative']) {
     await expect(page.locator('.files').getByText('requirements.txt')).toBeVisible()
     await page.getByRole('link', { name: 'Security findings', exact: true }).click()
     await expect(page.getByText('Waiting for the first scan', { exact: true })).toBeVisible()
-    await page.getByRole('link', { name: 'Repositories', exact: true }).click()
+    // The upload page is no longer in the navigation (Repositories lists connected repositories): go back.
+    await page.goBack()
     await expect(page.getByRole('radio', { name: mode, exact: true })).toHaveAttribute('aria-checked', 'true')
     expect(crashes).toEqual([])
   })
@@ -94,7 +95,7 @@ test('a search with no passages explains why instead of showing an empty list', 
     ],
   } }))
   await page.route('**/api/search', (route) => route.fulfill({ json: { results: [] } }))
-  await page.goto('/#/repositories')
+  await page.goto('/#/upload')
   await page.getByRole('radio', { name: 'Iterative', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles({ name: 'empty.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture') })
   await page.getByRole('button', { name: 'Upload', exact: true }).click()

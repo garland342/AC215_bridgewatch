@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import RepositoryPage from './RepositoryPage'
+import ReviewPage from './ReviewPage'
 import SecurityPage from './SecurityPage'
 import SubscriptionsPage from './SubscriptionsPage'
 import { type Health, type RepoDetail, type RepoListing, getJson, uploadArchive } from './api'
@@ -30,7 +32,9 @@ function ServiceStatus({ name, health, error }: { name: string; health: Health |
   )
 }
 
-function RepositoriesPage() {
+// The ZIP-upload flow from before the GitHub App (#/upload, no longer in the
+// navigation): kept for local demos of the step-by-step analysis.
+function UploadPage() {
   const [health, setHealth] = useState<Health | null>(null)
   const [healthError, setHealthError] = useState<string | null>(null)
   const [agentHealth, setAgentHealth] = useState<Health | null>(null)
@@ -99,7 +103,7 @@ function RepositoriesPage() {
   return (
     <main className="app">
       <header>
-        <h1>Repositories</h1>
+        <h1>Upload</h1>
         <p>Upload a repository to check whether dependency upgrades are safe to adopt.</p>
         <p className="status">
           <ServiceStatus name="RAG service" health={health} error={healthError} />
@@ -236,35 +240,64 @@ function RepositoriesPage() {
   )
 }
 
-type Page = 'repositories' | 'subscriptions' | 'security'
+// Hash routes (nginx serves one page):
+//   #/repositories                         connected repositories (the default)
+//   #/repositories/{owner}/{name}          one repository: packages and reviews
+//   #/repositories/{owner}/{name}/reviews/{id}   one review: report and fix
+//   #/security, #/upload                   security findings; the old ZIP upload
+// #/subscriptions (the page's former name, and the GitHub App's Setup URL)
+// still opens the repository list.
+type Route =
+  | { page: 'list' }
+  | { page: 'repository'; repository: string }
+  | { page: 'review'; repository: string; id: string }
+  | { page: 'security' }
+  | { page: 'upload' }
 
-const PAGE_TITLES: Record<Page, string> = {
-  repositories: 'Repositories',
-  subscriptions: 'Subscriptions',
-  security: 'Security findings',
+function routeFromHash(): Route {
+  const path = window.location.hash.replace(/^#/, '').split('?')[0]
+  if (path.startsWith('/security')) return { page: 'security' }
+  if (path.startsWith('/upload')) return { page: 'upload' }
+  const parts = path.split('/').filter(Boolean).map((part) => {
+    try {
+      return decodeURIComponent(part)
+    } catch {
+      return part
+    }
+  })
+  if (parts[0] === 'repositories' && parts.length >= 3) {
+    const repository = `${parts[1]}/${parts[2]}`
+    if (parts[3] === 'reviews' && parts[4]) return { page: 'review', repository, id: parts[4] }
+    return { page: 'repository', repository }
+  }
+  return { page: 'list' }
 }
 
-function pageFromHash(): Page {
-  if (window.location.hash.startsWith('#/security')) return 'security'
-  if (window.location.hash.startsWith('#/subscriptions')) return 'subscriptions'
-  // GitHub returns here after the App is installed (its Setup URL), with
-  // ?setup_action=install; show the Subscriptions page even without the hash.
-  if (new URLSearchParams(window.location.search).has('setup_action')) return 'subscriptions'
-  return 'repositories'
+function routeTitle(route: Route) {
+  if (route.page === 'repository') return route.repository
+  if (route.page === 'review') return `Review · ${route.repository}`
+  if (route.page === 'security') return 'Security findings'
+  if (route.page === 'upload') return 'Upload'
+  return 'Repositories'
 }
 
 function App() {
-  const [page, setPage] = useState(pageFromHash)
+  const [route, setRoute] = useState(routeFromHash)
 
   useEffect(() => {
-    const navigate = () => setPage(pageFromHash())
+    const navigate = () => {
+      setRoute(routeFromHash())
+      window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
   useEffect(() => {
-    document.title = `${PAGE_TITLES[page]} · Bridgewatch`
-  }, [page])
+    document.title = `${routeTitle(route)} · Bridgewatch`
+  }, [route])
+
+  const inRepositories = ['list', 'repository', 'review'].includes(route.page)
 
   return (
     <>
@@ -276,18 +309,25 @@ function App() {
           </span>
         </a>
         <div className="nav-links">
-          <a href="#/repositories" aria-current={page === 'repositories' ? 'page' : undefined}>
+          <a href="#/repositories" aria-current={inRepositories ? 'page' : undefined}>
             Repositories
           </a>
-          <a href="#/subscriptions" aria-current={page === 'subscriptions' ? 'page' : undefined}>
-            Subscriptions
-          </a>
-          <a href="#/security" aria-current={page === 'security' ? 'page' : undefined}>
+          <a href="#/security" aria-current={route.page === 'security' ? 'page' : undefined}>
             Security findings
           </a>
         </div>
       </nav>
-      {page === 'security' ? <SecurityPage /> : page === 'subscriptions' ? <SubscriptionsPage /> : <RepositoriesPage />}
+      {route.page === 'security' ? (
+        <SecurityPage />
+      ) : route.page === 'upload' ? (
+        <UploadPage />
+      ) : route.page === 'repository' ? (
+        <RepositoryPage key={route.repository} repository={route.repository} />
+      ) : route.page === 'review' ? (
+        <ReviewPage key={`${route.repository}/${route.id}`} repository={route.repository} id={route.id} />
+      ) : (
+        <SubscriptionsPage />
+      )}
     </>
   )
 }

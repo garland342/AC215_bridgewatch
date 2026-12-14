@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from bridgewatch_agent.edits import EDIT_REPORT_LINE, edit_instructions
+from bridgewatch_agent.edits import EDIT_REPORT_LINE, VERDICT_LINE, edit_instructions
 
 CONTRACT_VERSION = "1"
 # Formats the RAG service can chunk, so their content is searchable through
@@ -179,7 +179,7 @@ def build_task_message(envelope: ChangeEnvelope, *, can_propose_edits: bool = Fa
         " is not a call site; report it with the pinned version above.",
         "- Evidence for each claim, citing source_uri.",
         "- The change you recommend; say so plainly if none is needed.",
-        *([EDIT_REPORT_LINE] if can_propose_edits else []),
+        *([EDIT_REPORT_LINE, VERDICT_LINE] if can_propose_edits else []),
     ]
     return "\n".join(lines)
 

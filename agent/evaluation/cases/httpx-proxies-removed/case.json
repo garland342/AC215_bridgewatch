@@ -1,0 +1,42 @@
+{
+  "description": "httpx 0.28 removed the deprecated proxies= argument (TypeError); a single proxy is now proxy=.",
+  "package": {
+    "integration": "httpx",
+    "ecosystem": "pypi",
+    "package": "httpx",
+    "upstream": "encode/httpx",
+    "from": "0.27.2",
+    "to": "0.28.1"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/client.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/client.py",
+        "absent": [
+          "proxies="
+        ],
+        "present": [
+          "proxy="
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "httpx==0.27.2"
+        ],
+        "present": [
+          "httpx==0.28.1"
+        ]
+      }
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q"
+  }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getJson, postJson } from './api'
+import { repositoryLink } from './reviews'
 
 // Connect a repository (install the BridgeWatch GitHub App) and see which
 // repositories BridgeWatch watches: the monitor's subscribers.json and the
@@ -166,7 +167,7 @@ export default function SubscriptionsPage() {
       : []
     if (justInstalled) {
       // Drop GitHub's query so a reload or a shared link doesn't show the banner again.
-      window.history.replaceState(null, '', `${window.location.pathname}#/subscriptions`)
+      window.history.replaceState(null, '', `${window.location.pathname}#/repositories`)
     }
     return () => {
       window.clearTimeout(initial)
@@ -183,8 +184,8 @@ export default function SubscriptionsPage() {
   return (
     <main className="app">
       <header>
-        <h1>Subscriptions</h1>
-        <p>Repositories Bridgewatch tells about upstream changes, and what it reported to them.</p>
+        <h1>Repositories</h1>
+        <p>Repositories connected to Bridgewatch. Open one to see its packages, what is behind, and every review.</p>
       </header>
 
       {reviewing.length > 0 && (
@@ -303,8 +304,11 @@ export default function SubscriptionsPage() {
                 {data.subscriptions.map((subscription) => (
                   <tr key={subscription.repository}>
                     <td>
-                      <a href={subscription.url} target="_blank" rel="noreferrer">
+                      <a href={repositoryLink(subscription.repository)}>
                         <code>{subscription.repository}</code>
+                      </a>
+                      <a className="external" href={subscription.url} target="_blank" rel="noreferrer" title="Open on GitHub">
+                        GitHub ↗
                       </a>
                     </td>
                     <td>

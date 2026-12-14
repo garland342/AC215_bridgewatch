@@ -18,3 +18,6 @@ coverage.xml
 # Generated from pinned catalog inputs by deploy/k8s/prepare.py
 rag/.k8s-corpus/
 /release-evidence/
+
+# Evaluation runs (bridgewatch-agent-eval writes one folder per run)
+agent/evaluation/results/

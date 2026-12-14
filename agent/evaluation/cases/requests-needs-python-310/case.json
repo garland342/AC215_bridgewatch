@@ -1,0 +1,14 @@
+{
+  "description": "requests 2.33.0 requires Python >= 3.10, but this repository targets Python 3.8: the upgrade cannot be made yet.",
+  "package": {
+    "integration": "requests",
+    "ecosystem": "pypi",
+    "package": "requests",
+    "upstream": "psf/requests",
+    "from": "2.31.0",
+    "to": "2.33.0"
+  },
+  "expected": {
+    "decision": "blocked"
+  }
+}

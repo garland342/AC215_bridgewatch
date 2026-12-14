@@ -1,0 +1,18 @@
+{
+  "description": "pydantic 2.5 -> 2.9 within v2: Field(pattern=) and model_dump keep working.",
+  "package": {
+    "integration": "pydantic",
+    "ecosystem": "pypi",
+    "package": "pydantic",
+    "upstream": "pydantic/pydantic",
+    "from": "2.5.0",
+    "to": "2.9.0"
+  },
+  "expected": {
+    "decision": "not_affected"
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q"
+  }
+}

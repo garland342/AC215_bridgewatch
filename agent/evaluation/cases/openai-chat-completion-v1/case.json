@@ -1,0 +1,38 @@
+{
+  "description": "openai 0.28 -> 1.0 removed the module-level openai.ChatCompletion API; calls move to an OpenAI client.",
+  "package": {
+    "integration": "openai",
+    "ecosystem": "pypi",
+    "package": "openai",
+    "upstream": "openai/openai-python",
+    "from": "0.28.1",
+    "to": "1.0.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/assistant.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/assistant.py",
+        "absent": [
+          "openai.ChatCompletion"
+        ],
+        "present": [
+          "chat.completions.create"
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "openai==0.28.1"
+        ],
+        "present": [
+          "openai==1.0.0"
+        ]
+      }
+    ]
+  }
+}

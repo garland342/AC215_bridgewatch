@@ -90,7 +90,7 @@ def test_the_worker_opens_one_issue_for_an_onboarding_message(tmp_path):
     assert result.outcome == "reported"
     assert "ONBOARDING DATA" in seen["task"]
     assert github.calls[-1] == ("POST", f"/repos/{REPO}/issues")
-    (record,) = [json.loads(line) for line in (outbox / "reports.jsonl").read_text().splitlines()]
+    (record,) = [json.loads(line) for line in next((outbox / "reports").glob("*.jsonl")).read_text().splitlines()]
     assert record["event_id"] == "onboarding"
     assert record["change"] == "openai 3.58.0 → 3.68.0, fastapi 0.165.0 → 0.170.0"
     assert (outbox / "done" / "onboarding.example-org__app.json").exists()

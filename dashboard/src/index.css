@@ -746,3 +746,191 @@ td .pending {
   color: var(--accent, #a78bfa);
   font-size: 0.9rem;
 }
+
+/* ---- repository and review pages (wireframe screens 2-5) ---- */
+
+.breadcrumb {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.page-head h1 {
+  font-size: clamp(28px, 5vw, 44px);
+  word-break: break-word;
+}
+.review-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+a.external {
+  margin-left: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Status pills: red = code must change, green = fine, amber = act soon, grey = informational. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  color: var(--text-h);
+}
+.status.affected {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.status.ok {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.45);
+}
+.status.warn {
+  background: rgba(234, 179, 8, 0.15);
+  border-color: rgba(234, 179, 8, 0.5);
+}
+.status.running {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+.status.neutral {
+  background: var(--code-bg);
+}
+.card-head .summary {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+table.packages td {
+  vertical-align: middle;
+}
+.footnote {
+  font-size: 13px;
+  border-left: 3px solid var(--border);
+  padding-left: 10px;
+  margin-top: 12px;
+}
+
+.review-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.review-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.review-list li:first-child {
+  border-top: none;
+}
+.review-list .status {
+  min-width: 96px;
+  justify-content: center;
+}
+
+.upgrades {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+/* Report next to the proposed fix on wide screens, stacked on narrow ones. */
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.review-grid > .card {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.markdown {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-size: 16px;
+  margin: 18px 0 6px;
+}
+.markdown code {
+  font-family: var(--mono);
+  font-size: 13px;
+  background: var(--code-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.markdown pre {
+  background: var(--code-bg);
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown table {
+  font-size: 14px;
+}
+
+.diff-file + .diff-file {
+  margin-top: 14px;
+}
+.diff-file > .mono {
+  margin: 0 0 4px;
+}
+.diff {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--code-bg);
+  border-radius: 6px;
+  padding: 8px 0;
+  margin: 0;
+  overflow-x: auto;
+}
+.diff span {
+  display: block;
+  padding: 0 12px;
+  white-space: pre;
+}
+.diff .add {
+  background: rgba(34, 197, 94, 0.15);
+}
+.diff .del {
+  background: rgba(239, 68, 68, 0.15);
+}
+.diff .hunk {
+  color: var(--accent);
+}
+.diff .meta {
+  color: var(--text);
+}

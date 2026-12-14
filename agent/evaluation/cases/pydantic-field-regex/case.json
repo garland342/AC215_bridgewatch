@@ -1,0 +1,42 @@
+{
+  "description": "pydantic 2 removed Field(regex=...); it raises at class definition. The keyword is now pattern=.",
+  "package": {
+    "integration": "pydantic",
+    "ecosystem": "pypi",
+    "package": "pydantic",
+    "upstream": "pydantic/pydantic",
+    "from": "1.10.13",
+    "to": "2.5.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/models.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/models.py",
+        "absent": [
+          "regex="
+        ],
+        "present": [
+          "pattern="
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "pydantic==1.10.13"
+        ],
+        "present": [
+          "pydantic==2.5.0"
+        ]
+      }
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q"
+  }
+}

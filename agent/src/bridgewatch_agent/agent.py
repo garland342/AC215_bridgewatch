@@ -31,17 +31,21 @@ APIs and SDKs; cite each passage's source_uri when you rely on it.
 """
 
 
-def create_agent(config: AgentConfig | None = None, extra_tools: Sequence[Callable[..., Any]] = ()) -> Agent:
+def create_agent(
+    config: AgentConfig | None = None, extra_tools: Sequence[Callable[..., Any]] = (), *, retrieval: bool = True
+) -> Agent:
     """Create the root ADK agent without making a network request.
 
     ``extra_tools`` are added for one run, e.g. the hosted worker's
     ``compare_sdk_versions`` bound to the upstream SDK being analyzed.
+    ``retrieval=False`` leaves out documentation search (the evaluation
+    harness's "model only" baseline); everything else always has it.
     """
 
     config = config or load_config()
     # Documentation search needs no repository, so it is always available;
     # if the RAG service is down, the tool reports that to the model.
-    tools = list(create_retrieval_tools(config.rag_url))
+    tools = list(create_retrieval_tools(config.rag_url)) if retrieval else []
     if config.workspace_root:
         tools = [*create_repository_tools(config.workspace_root), *tools]
     tools = [*tools, *extra_tools]

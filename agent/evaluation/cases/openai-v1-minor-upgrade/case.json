@@ -1,0 +1,14 @@
+{
+  "description": "openai 1.40 -> 1.50: the client.chat.completions API this app uses is unchanged.",
+  "package": {
+    "integration": "openai",
+    "ecosystem": "pypi",
+    "package": "openai",
+    "upstream": "openai/openai-python",
+    "from": "1.40.0",
+    "to": "1.50.0"
+  },
+  "expected": {
+    "decision": "not_affected"
+  }
+}

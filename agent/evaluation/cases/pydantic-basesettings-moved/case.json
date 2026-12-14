@@ -1,0 +1,43 @@
+{
+  "description": "pydantic 2 moved BaseSettings to the separate pydantic-settings package; importing it from pydantic fails.",
+  "package": {
+    "integration": "pydantic",
+    "ecosystem": "pypi",
+    "package": "pydantic",
+    "upstream": "pydantic/pydantic",
+    "from": "1.10.13",
+    "to": "2.9.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/settings.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/settings.py",
+        "absent": [
+          "from pydantic import BaseSettings"
+        ],
+        "present": [
+          "pydantic_settings"
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "pydantic==1.10.13"
+        ],
+        "present": [
+          "pydantic==2.9.0",
+          "pydantic-settings"
+        ]
+      }
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q"
+  }
+}

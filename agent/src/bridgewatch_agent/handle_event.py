@@ -52,7 +52,8 @@ def should_handle(envelope: ChangeEnvelope, *, allow_prerelease: bool = False) -
 
 
 async def run_agent(
-    task: str, workspace: Path | None = None, extra_tools: Sequence[Callable[..., Any]] = ()
+    task: str, workspace: Path | None = None, extra_tools: Sequence[Callable[..., Any]] = (), *,
+    retrieval: bool = True,
 ) -> tuple[str, Counter[str]]:
     """Run the agent on one task; return its final text and tool-call counts.
 
@@ -67,6 +68,8 @@ async def run_agent(
             ``BRIDGEWATCH_WORKSPACE_ROOT``; the hosted worker passes a fresh
             clone instead.
         extra_tools: Tools added for this run only (see ``create_agent``).
+        retrieval: Include documentation search (off only for the
+            evaluation harness's "model only" baseline).
     """
     from bridgewatch_agent.agent import is_transient_model_error
     from bridgewatch_agent.config import load_config
@@ -77,7 +80,7 @@ async def run_agent(
     models = [config.model, *config.fallback_models]
     for index, model in enumerate(models):
         try:
-            return await _run_once(task, dataclasses.replace(config, model=model), extra_tools)
+            return await _run_once(task, dataclasses.replace(config, model=model), extra_tools, retrieval)
         except Exception as error:
             if index == len(models) - 1 or not is_transient_model_error(error):
                 raise
@@ -86,7 +89,9 @@ async def run_agent(
     raise AssertionError("unreachable")  # the loop always returns or raises
 
 
-async def _run_once(task: str, config, extra_tools: Sequence[Callable[..., Any]] = ()) -> tuple[str, Counter[str]]:
+async def _run_once(
+    task: str, config, extra_tools: Sequence[Callable[..., Any]] = (), retrieval: bool = True
+) -> tuple[str, Counter[str]]:
     """One agent run with one model."""
     # Imported here so --print-prompt and the tests never load ADK or Gemini.
     from google.adk.runners import Runner
@@ -95,7 +100,7 @@ async def _run_once(task: str, config, extra_tools: Sequence[Callable[..., Any]]
 
     from bridgewatch_agent.agent import create_agent
 
-    agent = create_agent(config, extra_tools)
+    agent = create_agent(config, extra_tools, retrieval=retrieval)
     sessions = InMemorySessionService()
     session = await sessions.create_session(app_name="bridgewatch", user_id="handle-event")
     runner = Runner(agent=agent, app_name="bridgewatch", session_service=sessions)

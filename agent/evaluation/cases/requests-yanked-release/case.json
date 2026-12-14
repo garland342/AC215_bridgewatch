@@ -1,0 +1,14 @@
+{
+  "description": "requests 2.32.0 was yanked from PyPI (conflicts with the CVE-2024-35195 mitigation): do not upgrade to it.",
+  "package": {
+    "integration": "requests",
+    "ecosystem": "pypi",
+    "package": "requests",
+    "upstream": "psf/requests",
+    "from": "2.31.0",
+    "to": "2.32.0"
+  },
+  "expected": {
+    "decision": "blocked"
+  }
+}
