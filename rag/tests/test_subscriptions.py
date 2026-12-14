@@ -179,6 +179,19 @@ def test_review_state_follows_the_onboarding_message(tmp_path):
     assert review_state(outbox, "acme/app", now=1_002_000) == {"state": "ready"}
 
 
+def test_a_queued_added_package_review_shows_as_reviewing_without_a_cooldown(tmp_path):
+    from bridgewatch_rag.subscriptions import review_state
+
+    outbox = tmp_path / "outbox"
+    (outbox / "done").mkdir(parents=True)
+    (outbox / "onboarding.acme__app+stripe.json").write_text("{}")
+    assert review_state(outbox, "acme/app") == {"state": "reviewing"}
+    assert review_state(outbox, "acme/ap") == {"state": "ready"}  # another repository's prefix
+
+    (outbox / "onboarding.acme__app+stripe.json").rename(outbox / "done" / "onboarding.acme__app+stripe.json")
+    assert review_state(outbox, "acme/app") == {"state": "ready"}  # Review now stays available
+
+
 def test_subscriptions_say_which_repositories_the_app_covers(tmp_path):
     subscribers = tmp_path / "subscribers.json"
     subscribers.write_text(json.dumps({"subscribers": [
