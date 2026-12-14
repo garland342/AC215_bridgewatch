@@ -3,8 +3,14 @@
 name: CI
 
 on:
+  # Branches are tested through their pull request (which tests the branch
+  # merged with main); a push to a branch would only repeat that run. main
+  # still runs on every push: Deploy (deploy.yml) starts when CI passes there.
   push:
+    branches: [main]
   pull_request:
+  # Run it by hand on any branch (Actions -> CI -> Run workflow); that also
+  # forces the Kubernetes gate, e.g. to test an edit to the gate itself.
   workflow_dispatch:
 
 concurrency:
@@ -227,8 +233,10 @@ jobs:
         id: filter
         with:
           # Everything the gate builds or reads: its manifests and scripts, the
-          # three images it builds, the documents prepare.py pins, the uploaded
-          # example repository, and this workflow.
+          # three images it builds, the documents prepare.py pins and the
+          # uploaded example repository. Not this workflow file: most edits to
+          # it don't touch the gate. To test an edit to the gate itself, run CI
+          # by hand on the branch (see workflow_dispatch above).
           filters: |
             kubernetes:
               - 'deploy/k8s/**'
@@ -238,7 +246,6 @@ jobs:
               - 'data/rag-stress/**'
               - 'data/demo-docs/**'
               - 'examples/**'
-              - '.github/workflows/ci.yml'
 
   # The slowest job (~11 of CI's ~12 minutes), and Deploy waits for all of CI.
   # It runs on pull requests that change its inputs, and when CI is started by
