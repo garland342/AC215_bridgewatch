@@ -55,7 +55,9 @@ env:
 
 jobs:
   build:
-    name: Build images
+    # One box per image on the run page ("Build api", ...). Without a matrix
+    # value in the name, GitHub appends every value: "Build images (api, rag)".
+    name: Build ${{ matrix.image }}
     # A workflow_run fires when CI finishes either way: deploy only if it passed.
     # The later jobs need this one, so they are skipped along with it.
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
