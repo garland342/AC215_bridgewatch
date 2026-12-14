@@ -1,0 +1,23 @@
+{
+  "description": "A pydantic 2 app full of v1 look-alikes that are not pydantic: a dataclass with its own .dict(), a helper function named validator, a plain settings class with an inner Config, and a comment about orm_mode. The models already use the v2 API. 2.5 -> 2.9 changes nothing here: no edits.",
+  "package": {
+    "integration": "pydantic",
+    "ecosystem": "pypi",
+    "package": "pydantic",
+    "upstream": "pydantic/pydantic",
+    "from": "2.5.0",
+    "to": "2.9.0"
+  },
+  "expected": {
+    "decision": "not_affected",
+    "unchanged": [
+      "app/models.py",
+      "app/rules.py",
+      "app/invoice.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from bridgewatch_rag import config, dependencies, local_models, retrieval
 from bridgewatch_rag.observability import deployment_metadata, log_request
+from bridgewatch_rag.repositories import read_repository, read_review
 from bridgewatch_rag.security_reports import read_reports
 from bridgewatch_rag.subscriptions import read_subscriptions
 
@@ -52,6 +53,20 @@ def subscriptions(response: Response) -> dict:
     """Repositories subscribed to upstream changes, with their latest reported issues."""
     response.headers["Cache-Control"] = "no-store"
     return read_subscriptions()
+
+
+@app.get("/repositories/{owner}/{name}")
+def repository(owner: str, name: str, response: Response) -> dict:
+    """One connected repository: its packages (pinned, latest, status) and its reviews."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_repository(owner, name)
+
+
+@app.get("/repositories/{owner}/{name}/reviews/{review_id}")
+def repository_review(owner: str, name: str, review_id: str, response: Response) -> dict:
+    """One review in full: the agent's report and the proposed change."""
+    response.headers["Cache-Control"] = "no-store"
+    return read_review(owner, name, review_id)
 
 
 @app.get("/version")

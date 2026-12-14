@@ -1,10 +1,12 @@
 """Read which repositories are subscribed to upstream changes, for the dashboard.
 
-Two files, mounted read-only into the API's container, both written by other
+Files mounted read-only into the API's container, all written by other
 services: the monitor's ``subscribers.json`` (who is subscribed to which
 integrations, and how changes are delivered) and the hosted analysis
-worker's ``reports.jsonl`` (the GitHub issue that reported each change). No
-monitor or agent code is imported, and nothing is written or fetched.
+worker's review records (the issue or pull request that reported each
+change): one file per repository in ``outbox/reports/``, plus the older
+shared ``outbox/reports.jsonl``, which is still read so earlier reports keep
+showing. No monitor or agent code is imported, and nothing is written.
 
 Only what the page shows is returned. Internal routing fields of a
 subscriber entry stay in the file: ``delivery`` (how ``notify`` sends a
@@ -34,6 +36,7 @@ The response also includes:
   the list is informational, so it never fails the whole response.
 """
 
+import hashlib
 import json
 import re
 import time
@@ -126,7 +129,7 @@ def read_subscriptions(
     # Newest report per (repository, upstream change). Keyed by event_id, the
     # change's stable id; a line without one falls back to its description.
     newest: dict[tuple[str, str], dict] = {}
-    for record in _read_reports(reports_path):
+    for record in read_report_records(reports_path):
         key = (record["repository"], record.get("event_id") or record["change"])
         if key not in newest or record["reported_at"] > newest[key]["reported_at"]:
             newest[key] = record
@@ -151,13 +154,47 @@ def read_subscriptions(
                 name: version for name, version in (versions.items() if isinstance(versions, dict) else ())
                 if isinstance(name, str) and isinstance(version, str)
             },
-            "reports": latest[:REPORTS_PER_REPOSITORY],
+            "reports": [summary(record) for record in latest[:REPORTS_PER_REPOSITORY]],
             # Connected through the GitHub App (not added by hand): only those
             # can be reviewed on demand.
             "app_connected": isinstance(entry.get("installation_id"), int),
             "review": review_state(reports_path.parent, repository),
         })
     return {"configured": True, "install_url": link, "supported": supported, "subscriptions": subscriptions}
+
+
+# A review record's large fields: shown on the review's own page, left out of lists.
+DETAIL_FIELDS = ("report", "diff", "tool_calls", "commit")
+
+
+def summary(record: dict) -> dict:
+    """A review record without its large fields, plus whether a detail page has something to show."""
+    light = {key: value for key, value in record.items() if key not in DETAIL_FIELDS}
+    light["has_detail"] = isinstance(record.get("report"), str)
+    return light
+
+
+def review_id(record: dict) -> str:
+    """A stable id for one review record, used in the dashboard's review links.
+
+    Derived from what identifies the line (when, which change, which issue or
+    PR), so it stays the same across reads without storing anything.
+    """
+    key = "|".join(str(record.get(name, "")) for name in ("repository", "reported_at", "event_id", "issue_url"))
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def read_report_records(reports_path: Path) -> list[dict]:
+    """Every valid review record: the per-repository files and the older shared file.
+
+    ``reports_path`` is the shared ``outbox/reports.jsonl``; the per-repository
+    files are in ``outbox/reports/`` next to it. Each record gets an ``id``.
+    """
+    paths = [reports_path, *sorted((reports_path.parent / "reports").glob("*.jsonl"))]
+    records = [record for path in paths for record in _read_reports(path)]
+    for record in records:
+        record["id"] = review_id(record)
+    return records
 
 
 def _read_reports(path: Path) -> list[dict]:
@@ -175,7 +212,19 @@ def _read_reports(path: Path) -> list[dict]:
         except json.JSONDecodeError:
             continue
         if isinstance(record, dict) and all(
-            isinstance(record.get(key), str) for key in ("repository", "change", "issue_url", "reported_at")
-        ) and record["issue_url"].startswith("https://github.com/"):
+            isinstance(record.get(key), str) for key in ("repository", "change", "reported_at")
+        ) and _valid_link(record):
             records.append(record)
     return records
+
+
+def _valid_link(record: dict) -> bool:
+    """A GitHub issue or PR link, or none at all for a review that posted nothing.
+
+    The worker posts nothing when a review finds the repository not affected
+    (``kind: "none"``, ``issue_url: null``); every other record links to GitHub.
+    """
+    url = record.get("issue_url")
+    if record.get("kind") == "none":
+        return url is None
+    return isinstance(url, str) and url.startswith("https://github.com/")

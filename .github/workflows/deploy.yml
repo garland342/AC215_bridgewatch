@@ -1,0 +1,130 @@
+# Continuous deployment: after CI passes on main, build the images, push them
+# to Artifact Registry and roll the GKE cluster (bridgewatch.dev) forward.
+#
+# The same steps as a manual release (docs: the k8s/ manifests), automated:
+#   1. build api, agent, dashboard and monitor, tagged with the commit's short
+#      hash (the tag says exactly which code runs);
+#   2. push them to us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch;
+#   3. point k8s/*.yaml at that tag and `kubectl apply` them;
+#   4. wait for the Deployments to roll out, then check the live site.
+#
+# No key is stored anywhere: the run logs in to Google through Workload
+# Identity Federation (infra/__main__.py, section 10). Google trusts only this
+# file, on main, in this repository.
+#
+# The image tags written in k8s/*.yaml are what a manual `kubectl apply` uses;
+# a deploy replaces them, for that run only, with the commit being deployed.
+# Secrets (Cloud SQL password, GitHub App key, ...) are not in k8s/ and are
+# never touched here.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Run it by hand (Actions -> Deploy -> Run workflow), e.g. to redeploy main.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the run ask GitHub for the signed token Google checks
+
+# One deploy at a time, and never cancel one halfway through a rollout.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  PROJECT: bridgewatch-511901
+  REGISTRY: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch
+  CLUSTER: bridgewatch
+  LOCATION: us-east1
+  NAMESPACE: bridgewatch
+  # From `pulumi stack output` (identifiers, not secrets).
+  WORKLOAD_IDENTITY_PROVIDER: projects/730570661910/locations/global/workloadIdentityPools/github-actions/providers/github
+  DEPLOY_SERVICE_ACCOUNT: bridgewatch-deployer@bridgewatch-511901.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    name: Build, push and roll out
+    # A workflow_run fires when CI finishes either way: deploy only if it passed.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the commit CI tested
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Name the release
+        run: |
+          sha="${{ github.event.workflow_run.head_sha || github.sha }}"
+          echo "TAG=${sha::7}" >> "$GITHUB_ENV"
+
+      - name: Log in to Google (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Let Docker push to Artifact Registry
+        run: gcloud auth configure-docker "${REGISTRY%%/*}" --quiet
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push the images
+        run: |
+          set -euo pipefail
+          # image name in the registry -> folder with its Dockerfile
+          for pair in api:rag agent:agent dashboard:dashboard monitor:monitor; do
+            name="${pair%%:*}" folder="${pair#*:}"
+            echo "::group::$name ($folder) -> $REGISTRY/$name:$TAG"
+            docker buildx build --platform linux/amd64 \
+              --cache-from "type=gha,scope=$name" --cache-to "type=gha,mode=max,scope=$name" \
+              -t "$REGISTRY/$name:$TAG" --push "$folder"
+            echo "::endgroup::"
+          done
+
+      - name: Connect kubectl to the cluster
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.LOCATION }}
+          project_id: ${{ env.PROJECT }}
+
+      - name: Point the manifests at this release
+        run: |
+          sed -i -E "s#(${REGISTRY}/(api|agent|dashboard|monitor)):[A-Za-z0-9._-]+#\1:${TAG}#g" k8s/*.yaml
+          grep -h "image: ${REGISTRY}" k8s/*.yaml | sort | uniq -c
+
+      - name: Apply
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/
+
+      - name: Wait for the rollouts
+        run: |
+          for deployment in api dashboard webhook; do
+            kubectl -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=10m
+          done
+
+      - name: Check the live site
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-delay 10 https://bridgewatch.dev/api/health
+          curl -fsS https://bridgewatch.dev/ | grep -q '<div id="root"'
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy ${TAG}"
+            echo
+            echo "Images: \`${REGISTRY}/{api,agent,dashboard,monitor}:${TAG}\`"
+            echo
+            kubectl -n "$NAMESPACE" get deployments -o wide 2>/dev/null | sed 's/^/    /' || true
+          } >> "$GITHUB_STEP_SUMMARY"

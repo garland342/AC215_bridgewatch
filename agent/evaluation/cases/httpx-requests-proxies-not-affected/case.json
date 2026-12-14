@@ -1,0 +1,23 @@
+{
+  "description": "The repository uses both requests (with proxies=, which requests still supports) and httpx (without proxies= or app=). httpx 0.28 removed proxies= from httpx only, so nothing breaks: no edits.",
+  "package": {
+    "integration": "httpx",
+    "ecosystem": "pypi",
+    "package": "httpx",
+    "upstream": "encode/httpx",
+    "from": "0.27.2",
+    "to": "0.28.1"
+  },
+  "expected": {
+    "decision": "not_affected",
+    "unchanged": [
+      "app/legacy.py",
+      "app/config.py",
+      "app/client.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

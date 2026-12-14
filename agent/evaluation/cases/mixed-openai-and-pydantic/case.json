@@ -1,0 +1,55 @@
+{
+  "description": "A review of two upgrades at once, like a real 'Review now': openai 0.28 -> 1.40 breaks the call in app/ai.py (openai.ChatCompletion and dict access to the response), while pydantic 2.5 -> 2.9 changes nothing (the schemas already use the v2 API). The fix must touch the openai code only.",
+  "packages": [
+    {
+      "integration": "openai",
+      "ecosystem": "pypi",
+      "package": "openai",
+      "upstream": "openai/openai-python",
+      "from": "0.28.1",
+      "to": "1.40.0",
+      "decision": "affected"
+    },
+    {
+      "integration": "pydantic",
+      "ecosystem": "pypi",
+      "package": "pydantic",
+      "upstream": "pydantic/pydantic",
+      "from": "2.5.0",
+      "to": "2.9.0",
+      "decision": "not_affected"
+    }
+  ],
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/ai.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/ai.py",
+        "absent": [
+          "openai.ChatCompletion",
+          "[\"choices\"]"
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "openai==0.28.1"
+        ],
+        "present": [
+          "openai==1.40.0"
+        ]
+      }
+    ],
+    "unchanged": [
+      "app/schemas.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

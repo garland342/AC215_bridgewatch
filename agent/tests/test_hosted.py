@@ -209,9 +209,14 @@ def test_outbox_messages_are_reported_skipped_rejected_or_kept_for_retry(tmp_pat
     outcomes = {result.path.name: result.outcome for result in results}
     assert outcomes == {"a.json": "reported", "b.json": "skipped", "c.json": "invalid", "d.json": "invalid"}
     assert sorted(p.name for p in (outbox / "done").iterdir()) == ["a.json", "b.json"]
-    (report,) = [json.loads(line) for line in (outbox / "reports.jsonl").read_text().splitlines()]
+    (report,) = [json.loads(line) for line in next((outbox / "reports").glob("*.jsonl")).read_text().splitlines()]
     assert report["repository"] == REPO and report["change"] == "openai release v3.42.0"
     assert report["issue_url"] == f"https://github.com/{REPO}/issues/7" and report["opened"] is True
+    # One file per repository, with what the dashboard's review pages show.
+    assert (outbox / "reports" / f"{REPO.replace('/', '__')}.jsonl").exists()
+    assert report["upgrades"] == [{"integration": "openai", "to": "3.42.0"}]
+    assert report["report"] and report["diff"] == [] and report["kind"] == "issue"
+    assert "verdict" in report and report["commit"]
     assert sorted(p.name for p in (outbox / "failed").iterdir()) == ["c.json", "d.json"]
     assert list(outbox.glob("*.json")) == []
 
@@ -344,3 +349,26 @@ def test_repository_filter_and_limit(tmp_path):
     # only one is handled because of the limit.
     assert len(results) == 1 and results[0].path.name in {"2.json", "3.json"}
     assert len(asked) == 1 and asked[0].lower() == "me/app"
+
+
+def test_a_not_affected_review_posts_nothing_and_is_recorded_for_the_dashboard(tmp_path):
+    outbox = tmp_path / "outbox"
+    write_message(outbox, "a.json")
+    github = FakeGitHub()
+    results = process_outbox(outbox, lambda repository: TOKEN, issues_for=lambda token: github.client(),
+                             runner=fake_runner("Nothing in the repository uses it.\n\nVerdict: not affected"),
+                             cloner=fake_cloner({}))
+    assert [r.outcome for r in results] == ["recorded"]
+    assert github.calls == []  # no issue searched, opened or updated
+    assert (outbox / "done" / "a.json").exists()
+    (report,) = [json.loads(line) for line in next((outbox / "reports").glob("*.jsonl")).read_text().splitlines()]
+    assert report["kind"] == "none" and report["issue_url"] is None and report["verdict"] == "not_affected"
+    assert "Nothing in the repository uses it." in report["report"]
+
+
+def test_a_blocked_review_still_opens_an_issue(tmp_path):
+    outbox = tmp_path / "outbox"
+    write_message(outbox, "a.json")
+    results = process_outbox(outbox, lambda repository: TOKEN, issues_for=lambda token: FakeGitHub().client(),
+                             runner=fake_runner("Could not tell.\n\nVerdict: blocked"), cloner=fake_cloner({}))
+    assert [r.outcome for r in results] == ["reported"] and "issue" in results[0].detail

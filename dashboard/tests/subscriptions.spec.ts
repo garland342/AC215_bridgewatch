@@ -23,13 +23,18 @@ const SUBSCRIPTIONS = {
 
 test('lists subscribed repositories with links to their reports', async ({ page }) => {
   await page.route('**/api/subscriptions', (route) => route.fulfill({ json: SUBSCRIPTIONS }))
-  await page.goto('/#/subscriptions')
+  await page.goto('/#/repositories')
 
-  await expect(page.getByRole('heading', { name: 'Subscriptions', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Subscriptions' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Repositories', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Repositories', exact: true })).toHaveAttribute('aria-current', 'page')
+  // The old page name is gone from the navigation, but its links (and the App's Setup URL) still work.
+  await expect(page.getByRole('link', { name: 'Subscriptions' })).toHaveCount(0)
   const issue = page.getByRole('link', { name: 'openai release v3.60.0' })
   await expect(issue).toHaveAttribute('href', 'https://github.com/someone/demo-app/issues/1')
-  await expect(page.getByRole('link', { name: 'someone/demo-app' })).toHaveAttribute('href', 'https://github.com/someone/demo-app')
+  // The name opens the repository's page; GitHub is a separate link.
+  await expect(page.getByRole('link', { name: 'someone/demo-app' })).toHaveAttribute('href', '#/repositories/someone/demo-app')
+  await expect(page.getByRole('row', { name: /someone\/demo-app/ }).getByRole('link', { name: 'GitHub ↗' }))
+    .toHaveAttribute('href', 'https://github.com/someone/demo-app')
   await expect(page.getByRole('row', { name: /someone\/other/ }).getByText('None yet')).toBeVisible()
   // "since" is a UTC date and must not shift a day in the viewer's time zone.
   await expect(page.getByRole('row', { name: /someone\/demo-app/ })).toContainText('Nov 26, 2026')
@@ -71,7 +76,7 @@ test('welcomes people back from installing and reloads the list', async ({ page 
   await page.goto('/?installation_id=1&setup_action=install#/subscriptions')
 
   await expect(page.getByRole('status')).toContainText('Bridgewatch was installed')
-  await expect(page.getByRole('heading', { name: 'Subscriptions', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Repositories', level: 1 })).toBeVisible()
   // GitHub's query is removed so reloading doesn't repeat the welcome.
   await expect.poll(() => page.url()).not.toContain('setup_action')
   // The scheduled reload picks up the newly subscribed repository.

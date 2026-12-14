@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 test('a local upload retrieves indexed release notes through the dashboard', async ({ page }) => {
   test.skip(!process.env.BRIDGEWATCH_DEMO_URL, 'Requires the seeded local RAG stack')
   test.setTimeout(300_000)
-  await page.goto('/#/repositories')
+  await page.goto('/#/upload')
   await page.getByRole('radio', { name: 'Iterative', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles(resolve('../examples/ex-repo.zip'))
   await page.getByRole('button', { name: 'Upload', exact: true }).click()

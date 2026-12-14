@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from bridgewatch_agent.edits import EDIT_REPORT_LINE, edit_instructions
+from bridgewatch_agent.edits import BEHAVIOR_LINE, EDIT_REPORT_LINE, VERDICT_LINE, edit_instructions
 
 CONTRACT_VERSION = "1"
 # Formats the RAG service can chunk, so their content is searchable through
@@ -160,8 +160,13 @@ def build_task_message(envelope: ChangeEnvelope, *, can_propose_edits: bool = Fa
         " (requirements*.txt, pyproject.toml, setup.py).",
         *_change_steps(event),
         *(
-            ["   If compare_sdk_versions is available, use it with the pinned version to see the SDK's"
-             " exact code changes (list the files, then read the diffs of the parts the repository uses).",
+            ["   If read_changelog is available, call it first with the pinned version: it returns the"
+             " release notes of every version in the range and lists every breaking change. Check each"
+             " breaking change against the repository's code before calling the upgrade safe.",
+             "   If compare_sdk_versions is available, use it with the pinned version to see the SDK's"
+             " exact code changes (list the files, then read the diffs of the parts the repository uses)."
+             " If it says the list is not complete, a file missing from it may still have changed:"
+             " never treat that as evidence.",
              "   If check_package_versions is available, use it to check install-breaking changes between"
              " the two versions: minimum Python/Node, new or tightened dependencies, yanked releases."]
             if event.stream == "releases" and event.source_kind == "sdk_source" else []
@@ -179,7 +184,7 @@ def build_task_message(envelope: ChangeEnvelope, *, can_propose_edits: bool = Fa
         " is not a call site; report it with the pinned version above.",
         "- Evidence for each claim, citing source_uri.",
         "- The change you recommend; say so plainly if none is needed.",
-        *([EDIT_REPORT_LINE] if can_propose_edits else []),
+        *([EDIT_REPORT_LINE, VERDICT_LINE] if can_propose_edits else []),
     ]
     return "\n".join(lines)
 
@@ -222,5 +227,5 @@ def _change_steps(event: ChangeEvent) -> list[str]:
     return [
         lookup,
         "3. Then use search_code for the repository's imports of this SDK or API and for the"
-        " names that step 2 found to have changed; read the files around each match.",
+        " names that step 2 found to have changed; read the files around each match. " + BEHAVIOR_LINE,
     ]

@@ -438,6 +438,13 @@
                 "HISTORY.md"
               ],
               "format": "markdown"
+            },
+            {
+              "folder": "docs",
+              "files": [
+                "migration.md"
+              ],
+              "format": "markdown"
             }
           ]
         }

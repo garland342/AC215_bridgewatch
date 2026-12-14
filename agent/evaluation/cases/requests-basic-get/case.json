@@ -1,0 +1,14 @@
+{
+  "description": "requests 2.31 -> 2.32.3: plain get/raise_for_status/json usage is unchanged.",
+  "package": {
+    "integration": "requests",
+    "ecosystem": "pypi",
+    "package": "requests",
+    "upstream": "psf/requests",
+    "from": "2.31.0",
+    "to": "2.32.3"
+  },
+  "expected": {
+    "decision": "not_affected"
+  }
+}

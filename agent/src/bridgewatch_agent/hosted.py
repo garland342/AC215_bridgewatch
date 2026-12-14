@@ -30,7 +30,7 @@ can never be handled (malformed, or a refused event) moves to
 GitHub) stays where it is, so the next run retries it. A message for a
 repository the BridgeWatch GitHub App isn't installed on also stays, as
 "waiting": it is handled once the owner installs the App. Each issue posted
-is recorded in ``outbox/reports.jsonl`` for the dashboard. ``--no-issue``
+is recorded in ``outbox/reports/<owner>__<name>.jsonl`` for the dashboard. ``--no-issue``
 previews: it prints each report and leaves the messages queued.
 ``--repository`` and ``--limit`` handle a subset, e.g. one message while
 testing. In the cloud the folder becomes a queue carrying the same message.
@@ -69,7 +69,7 @@ from typing import Any
 import httpx
 
 from bridgewatch_agent import pull_request
-from bridgewatch_agent.edits import ProposedChanges, create_edit_tools
+from bridgewatch_agent.edits import ProposedChanges, create_edit_tools, parse_verdict
 from bridgewatch_agent.events import ChangeEnvelope, build_task_message, load_envelope
 from bridgewatch_agent.github_app import AppConfigError, AppNotInstalled, AppTokenError, GitHubAppTokens
 from bridgewatch_agent.handle_event import run_agent, should_handle
@@ -83,7 +83,7 @@ from bridgewatch_agent.onboarding import (
     onboarding_change,
     onboarding_title,
 )
-from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
+from bridgewatch_agent.tools import create_changelog_tools, create_package_registry_tools, create_sdk_diff_tools
 
 # GitHub names: the owner starts with a letter or digit (letters, digits, '-');
 # the repository may use '.', but is never '.' or '..' (a path segment).
@@ -91,6 +91,8 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9
 GITHUB_API = "https://api.github.com"
 # GitHub rejects issue bodies over 65,536 characters; leave room for the frame.
 MAX_REPORT_CHARS = 60_000
+# Folder in the outbox with one review-record file per repository (see report_file).
+REPORTS_FOLDER = "reports"
 # How many pages of the repository's issues to search for an earlier report.
 MAX_ISSUE_PAGES = 10
 # An onboarding message this new is being reviewed by its own Job (started by
@@ -98,7 +100,7 @@ MAX_ISSUE_PAGES = 10
 # and only picks it up if that Job never ran.
 ONBOARDING_GRACE_SECONDS = 1_800
 # Outcomes in which the agent ran (or was about to report), for --limit.
-AGENT_OUTCOMES = {"reported", "printed", "retry"}
+AGENT_OUTCOMES = {"reported", "recorded", "printed", "retry"}
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -171,7 +173,9 @@ def clone_repository(
 def upstream_tools(envelope: ChangeEnvelope) -> tuple[Callable[..., Any], ...]:
     """Tools bound to the change's upstream repository, for this one analysis.
 
-    An SDK release gets ``compare_sdk_versions``: the SDK's code diff between
+    An SDK release gets ``read_changelog``: every release note between the
+    repository's pinned version and the release, breaking changes first (read
+    from the file, so none depend on a search query); ``compare_sdk_versions``: the SDK's code diff between
     the repository's pinned version and the release, which shows exactly what
     the changelog only summarizes; and ``check_package_versions``: what PyPI or
     npm says about both versions (runtime, dependencies, yanked/deprecated). Commits (API specs) have no versions to
@@ -182,7 +186,11 @@ def upstream_tools(envelope: ChangeEnvelope) -> tuple[Callable[..., Any], ...]:
     if event.stream != "releases" or event.source_kind != "sdk_source":
         return ()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
-    return (*create_sdk_diff_tools(event.repository, event.ref, token=token), *create_package_registry_tools())
+    return (
+        *create_changelog_tools(event.repository, event.ref, token=token),
+        *create_sdk_diff_tools(event.repository, event.ref, token=token),
+        *create_package_registry_tools(),
+    )
 
 
 def analyze_repository(
@@ -264,7 +272,7 @@ def _pull_request_changes(changes: ProposedChanges) -> ProposedChanges | None:
 
 @dataclass(frozen=True)
 class Report:
-    """What to post for one handled message, and how to record it in reports.jsonl."""
+    """What to post for one handled message, and how to record it in the repository's report file."""
 
     title: str
     body: str
@@ -272,14 +280,20 @@ class Report:
     event_id: str
     change: str
     branch: str  # the pull request's branch, used when the analysis proposed edits
+    # Which packages the review covered, for the dashboard's per-package status:
+    # {"integration", "to"} plus "ecosystem", "package" and "from" when known.
+    upgrades: tuple[dict[str, str], ...] = ()
 
 
 def event_report(envelope: ChangeEnvelope, analysis: Analysis) -> Report:
     event = envelope.event
+    # A release names a version ("v3.68.0" -> "3.68.0"); a spec commit doesn't.
+    upgrades = ({"integration": event.integration, "to": event.ref.removeprefix("v")},) \
+        if event.stream == "releases" else ()
     return Report(issue_title(envelope), issue_body(envelope, analysis), issue_marker(envelope),
                   event.event_id, f"{event.integration} {event.version_label}",
                   # One branch per package: a newer release updates the open PR instead of adding one.
-                  pull_request.branch_name(event.integration))
+                  pull_request.branch_name(event.integration), upgrades)
 
 
 def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now: datetime | None = None) -> Report:
@@ -311,8 +325,12 @@ def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now:
         f"_Generated by Bridgewatch's hosted analysis. Tools used: {tools}. "
         "The repository was read, not executed, and the copy was deleted after the run._",
     ])
+    upgrades = tuple(
+        {"integration": p.integration, "ecosystem": p.ecosystem, "package": p.package, "from": p.version, "to": p.latest}
+        for p in packages
+    )
     return Report(onboarding_title(packages), body, ONBOARDING_MARKER, ONBOARDING_EVENT_ID,
-                  onboarding_change(packages), pull_request.ONBOARDING_BRANCH)
+                  onboarding_change(packages), pull_request.ONBOARDING_BRANCH, upgrades)
 
 
 def _changes_lines(analysis: Analysis) -> list[str]:
@@ -427,7 +445,7 @@ class GitHubIssues:
 @dataclass
 class OutboxResult:
     path: Path
-    outcome: str  # "reported", "printed", "skipped", "invalid", "retry", "waiting"
+    outcome: str  # "reported", "recorded" (not affected, nothing posted), "printed", "skipped", "invalid", "retry", "waiting"
     detail: str = ""
 
 
@@ -531,6 +549,14 @@ def process_outbox(
                                                     prepared.title, prepared.body)
                 pull_request.close_superseded_issue(github, target, prepared.marker, url)
                 kind = "pull_request"
+            elif analysis is not None and parse_verdict(analysis.report) == "not_affected":
+                # Nothing to change: no issue. An issue saying "nothing to do"
+                # for every release of a fast-moving package is noise to a
+                # maintainer; the review is recorded and shown on the
+                # repository's Bridgewatch page instead. "blocked" (the agent
+                # could not decide) and reports without a verdict still open
+                # an issue, so a person looks.
+                url, created, kind = None, False, "none"
             else:
                 url, created = github.report(target, prepared.title, prepared.body, prepared.marker)
                 kind = "issue"
@@ -540,22 +566,45 @@ def process_outbox(
         finally:
             github.close()
         _move(path, outbox / "done")
-        _record_report(outbox, prepared, target, url, created, kind)
+        _record_report(outbox, prepared, target, url, created, kind, analysis)
+        if kind == "none":
+            results.append(OutboxResult(path, "recorded", "not affected: nothing posted on GitHub"))
+            continue
         what = "pull request" if kind == "pull_request" else "issue"
         results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {what} {url}"))
     return results
 
 
-def _record_report(outbox: Path, prepared: Report, repository: str, url: str, created: bool,
-                   kind: str = "issue") -> None:
-    """Append one line to ``outbox/reports.jsonl``: which issue or pull request reports which change.
+def report_file(outbox: Path, repository: str) -> Path:
+    """``outbox/reports/<owner>__<name>.jsonl``: the review records of one repository.
 
-    The dashboard's Subscriptions panel reads this (through the RAG API) to
-    link each subscribed repository to its latest reports. ``issue_url`` keeps
-    its name for the readers that already validate it; ``kind`` says whether
-    it is an ``issue`` or a ``pull_request``.
+    One file per repository, not one shared file: on the state bucket (GCS
+    FUSE) an append rewrites the whole object, so two reviews finishing at
+    once could overwrite each other's line in a shared file. Only one review
+    per repository runs at a time (the review cooldown), so a file has one
+    writer. The older shared ``outbox/reports.jsonl`` is still read by the API.
     """
-    record = {
+    return outbox / REPORTS_FOLDER / f"{repository.replace('/', '__')}.jsonl"
+
+
+def _record_report(outbox: Path, prepared: Report, repository: str, url: str | None, created: bool,
+                   kind: str = "issue", analysis: Analysis | None = None) -> None:
+    """Append one line to the repository's report file: what was reviewed, the outcome, and why.
+
+    The dashboard (through the API) lists these as the repository's review
+    history and shows one as a review's detail page. ``issue_url`` keeps its
+    name for the readers that already validate it; ``kind`` says whether it
+    is an ``issue``, a ``pull_request`` or ``none`` (not affected: nothing
+    posted, ``issue_url`` is null). The detail fields:
+
+    - ``verdict``: ``affected``, ``not_affected`` or ``blocked``, from the
+      report's last "Verdict:" line (``None`` if the agent left it out);
+    - ``upgrades``: the packages covered (see ``Report.upgrades``);
+    - ``report``: the agent's markdown report (cut at ``MAX_REPORT_CHARS``);
+    - ``diff``: the proposed change per file, only when a PR was opened;
+    - ``commit`` and ``tool_calls``: what was reviewed and how.
+    """
+    record: dict[str, Any] = {
         "repository": repository,
         "event_id": prepared.event_id,
         "change": prepared.change,
@@ -563,8 +612,19 @@ def _record_report(outbox: Path, prepared: Report, repository: str, url: str, cr
         "kind": kind,
         "opened": created,
         "reported_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "upgrades": list(prepared.upgrades),
     }
-    with (outbox / "reports.jsonl").open("a", encoding="utf-8") as file:
+    if analysis is not None:
+        record.update({
+            "verdict": parse_verdict(analysis.report),
+            "report": analysis.report[:MAX_REPORT_CHARS],
+            "commit": analysis.commit,
+            "tool_calls": dict(analysis.tool_calls),
+            "diff": analysis.changes.diffs() if analysis.changes else [],
+        })
+    path = report_file(outbox, repository)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record) + "\n")
 
 

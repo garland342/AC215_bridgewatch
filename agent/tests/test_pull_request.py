@@ -291,8 +291,13 @@ def test_a_review_with_code_edits_becomes_a_pull_request_and_is_recorded(tmp_pat
     pr_body = next(body for method, path, body in github.calls if (method, path) == ("POST", f"/repos/{REPO}/pulls"))
     assert "**Proposed changes:** 2 edits in `requirements.txt`, `app/client.py`" in pr_body["body"]
     assert pr_body["head"] == "bridgewatch/openai"
-    record = json.loads((outbox / "reports.jsonl").read_text().splitlines()[-1])
+    record = json.loads(next((outbox / "reports").glob("*.jsonl")).read_text().splitlines()[-1])
     assert record["kind"] == "pull_request" and record["issue_url"].endswith("/pull/9")
+    # The proposed change is kept as a diff per file, for the dashboard's review page.
+    patches = {item["path"]: item["patch"] for item in record["diff"]}
+    assert set(patches) == {"requirements.txt", "app/client.py"}
+    assert patches["requirements.txt"].startswith("--- a/requirements.txt\n+++ b/requirements.txt\n")
+    assert "\n-openai==" in patches["requirements.txt"] and "\n+openai==" in patches["requirements.txt"]
     assert (outbox / "done" / "a.json").exists()
 
 
@@ -331,7 +336,7 @@ def test_a_review_without_code_edits_becomes_an_issue(tmp_path, edits):
                              issues_for=lambda token: GitHubIssues(token, transport=httpx.MockTransport(handler)),
                              runner=editing_runner(edits), cloner=git_cloner())
     assert "opened issue" in results[0].detail and ("POST", f"/repos/{REPO}/issues") in calls
-    assert json.loads((outbox / "reports.jsonl").read_text())["kind"] == "issue"
+    assert json.loads(next((outbox / "reports").glob("*.jsonl")).read_text())["kind"] == "issue"
 
 
 def test_a_pull_request_failure_keeps_the_message_for_a_retry(tmp_path):

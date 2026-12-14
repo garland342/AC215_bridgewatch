@@ -197,6 +197,11 @@ def test_tag_packages_reads_the_real_registry():
     import tag_packages
     from common import ROOT
 
-    assert tag_packages.declared_packages(ROOT / "monitor/sources.json") == {
-        "openai/openai-python": [{"ecosystem": "pypi", "name": "openai"}],
-    }
+    # The registry grows as sources are added; check a known entry and the shape, not the whole list.
+    declared = tag_packages.declared_packages(ROOT / "monitor/sources.json")
+    assert declared["openai/openai-python"] == [{"ecosystem": "pypi", "name": "openai"}]
+    assert declared["stripe/stripe-python"] == [{"ecosystem": "pypi", "name": "stripe"}]
+    assert all(
+        isinstance(packages, list) and all({"ecosystem", "name"} <= set(p) for p in packages)
+        for packages in declared.values()
+    )

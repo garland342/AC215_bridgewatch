@@ -74,6 +74,75 @@ def test_only_sdk_releases_get_the_tool():
     class Envelope:
         event = Event()
 
-    assert [t.__name__ for t in upstream_tools(Envelope())] == ["compare_sdk_versions", "check_package_versions"]
+    assert [t.__name__ for t in upstream_tools(Envelope())] == [
+        "read_changelog", "compare_sdk_versions", "check_package_versions"]
     Event.stream, Event.source_kind = "commits", "openapi_spec"
     assert upstream_tools(Envelope()) == ()
+
+
+# -- long ranges: GitHub lists at most 300 files per comparison --------------------
+
+
+def capped_tool(pieces, tags=("v1.0.0", "v1.1.0", "v1.2.0", "v1.3.0", "v1.4.0", "v1.3.0-alpha.1")):
+    """A tool whose GitHub answers ``pieces[(base, head)]`` file lists; records the calls."""
+    calls = []
+
+    def handler(request):
+        url = str(request.url)
+        calls.append(url)
+        if "/git/matching-refs/tags/v" in url:
+            return httpx.Response(200, json=[{"ref": f"refs/tags/{name}"} for name in tags])
+        base, head = url.rsplit("/compare/", 1)[1].split("...")
+        files = pieces.get((base, head))
+        if files is None:
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"total_commits": 3, "files": files})
+
+    (compare,) = create_sdk_diff_tools(
+        "openai/openai-python", "v1.4.0", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    return compare, calls
+
+
+def files(prefix, count):
+    return [{"filename": f"{prefix}/f{i}.py", "status": "modified", "additions": 1, "deletions": 0,
+             "changes": 1, "patch": f"+{prefix} {i}"} for i in range(count)]
+
+
+def test_a_capped_range_is_split_at_a_middle_release_until_every_part_fits():
+    # The whole range hits the cap and its list leaves out src/live entirely,
+    # as GitHub did for openai 3.36.0...3.68.0.
+    compare, calls = capped_tool({
+        ("v1.0.0", "v1.4.0"): files("src/other", 300),
+        ("v1.0.0", "v1.2.0"): files("src/live", 2) + files("src/other", 100),
+        ("v1.2.0", "v1.4.0"): files("src/other", 150),
+    })
+    listing = compare("1.0.0")
+    assert listing["complete"] is True
+    assert listing["compared_in_parts"] == ["v1.0.0...v1.2.0", "v1.2.0...v1.4.0"]
+    # src/other/f0..f99 appear in both halves and are merged, not double-listed.
+    assert listing["files_changed"] == 152
+    assert listing["commits"] == 6
+
+    diffs = compare("1.0.0", path="src/live")
+    assert [d["path"] for d in diffs["diffs"]] == ["src/live/f0.py", "src/live/f1.py"]
+    assert diffs["diffs"][0]["between"] == "v1.0.0...v1.2.0"
+    # The listing and the diffs shared one set of calls (the cache), and the
+    # pre-release tag was never used as a split point.
+    assert len([c for c in calls if "/compare/" in c]) == 3
+    assert not any("alpha" in c for c in calls)
+
+
+def test_a_list_that_stays_capped_never_claims_a_folder_unchanged():
+    # Adjacent releases with 300+ files cannot be split further.
+    compare, _ = capped_tool({("v1.3.0", "v1.4.0"): files("src/other", 300)})
+    result = compare("1.3.0", path="src/live")
+    assert result["complete"] is False
+    assert "does NOT show it is unchanged" in result["error"]
+    assert "changelog" in result["note"]
+
+
+def test_a_short_range_is_one_call_and_complete():
+    compare, calls = capped_tool({("v1.3.0", "v1.4.0"): files("src/live", 5)})
+    result = compare("1.3.0")
+    assert result["complete"] is True and "compared_in_parts" not in result
+    assert len(calls) == 1

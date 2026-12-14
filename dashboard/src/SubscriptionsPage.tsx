@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getJson, postJson } from './api'
+import { repositoryLink, reviewLink } from './reviews'
 
 // Connect a repository (install the BridgeWatch GitHub App) and see which
 // repositories BridgeWatch watches: the monitor's subscribers.json and the
@@ -8,12 +9,14 @@ import { getJson, postJson } from './api'
 // each repository a few seconds after the owner clicks Install on GitHub.
 
 type Report = {
+  id: string
   event_id: string
   change: string
-  issue_url: string
+  issue_url: string | null
   // 'pull_request' when the review proposed edits; 'issue' (or missing, for
-  // older records) when it only reported.
-  kind?: 'issue' | 'pull_request'
+  // older records) when it only reported; 'none' when it found the repository
+  // not affected and posted nothing (no issue_url: link the review page).
+  kind?: 'issue' | 'pull_request' | 'none'
   opened: boolean
   reported_at: string
 }
@@ -166,7 +169,7 @@ export default function SubscriptionsPage() {
       : []
     if (justInstalled) {
       // Drop GitHub's query so a reload or a shared link doesn't show the banner again.
-      window.history.replaceState(null, '', `${window.location.pathname}#/subscriptions`)
+      window.history.replaceState(null, '', `${window.location.pathname}#/repositories`)
     }
     return () => {
       window.clearTimeout(initial)
@@ -183,8 +186,8 @@ export default function SubscriptionsPage() {
   return (
     <main className="app">
       <header>
-        <h1>Subscriptions</h1>
-        <p>Repositories Bridgewatch tells about upstream changes, and what it reported to them.</p>
+        <h1>Repositories</h1>
+        <p>Repositories connected to Bridgewatch. Open one to see its packages, what is behind, and every review.</p>
       </header>
 
       {reviewing.length > 0 && (
@@ -303,8 +306,11 @@ export default function SubscriptionsPage() {
                 {data.subscriptions.map((subscription) => (
                   <tr key={subscription.repository}>
                     <td>
-                      <a href={subscription.url} target="_blank" rel="noreferrer">
+                      <a href={repositoryLink(subscription.repository)}>
                         <code>{subscription.repository}</code>
+                      </a>
+                      <a className="external" href={subscription.url} target="_blank" rel="noreferrer" title="Open on GitHub">
+                        GitHub ↗
                       </a>
                     </td>
                     <td>
@@ -335,9 +341,13 @@ export default function SubscriptionsPage() {
                               {report.kind === 'pull_request' && (
                                 <span className="tag accent" title="Pull request with the proposed changes">PR</span>
                               )}
-                              <a href={report.issue_url} target="_blank" rel="noreferrer">
-                                {report.change}
-                              </a>{' '}
+                              {report.issue_url ? (
+                                <a href={report.issue_url} target="_blank" rel="noreferrer">
+                                  {report.change}
+                                </a>
+                              ) : (
+                                <a href={reviewLink(subscription.repository, report.id)}>{report.change}</a>
+                              )}{' '}
                               <span className="hint">{formatDate(report.reported_at)}</span>
                             </li>
                           ))}

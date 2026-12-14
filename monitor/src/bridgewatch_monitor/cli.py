@@ -54,6 +54,7 @@ from bridgewatch_monitor.notify import (
     run_notify,
 )
 from bridgewatch_monitor.registry import RegistryError, load_sources
+from bridgewatch_monitor.review_backfill import backfill_reviews
 from bridgewatch_monitor.store import Store, StoreError
 from bridgewatch_monitor.subscribe import SubscribeError, discover, subscribe
 
@@ -254,6 +255,24 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_subscribers_option(app_sync)
     app_sync.set_defaults(handler=_run_app_sync_command)
+
+    backfill_reviews_command = commands.add_parser(
+        "backfill-reviews",
+        help="add the report and diff to review records made before they were saved (for the dashboard)",
+        description=(
+            "Read every review record in the outbox (reports.jsonl and reports/*.jsonl) that has no "
+            "report, fetch its GitHub issue or pull request as the GitHub App, and save the body as the "
+            "report (with its verdict) and a pull request's changed files as the diff. Records that "
+            "have a report are left alone, so it is safe to run again. Run it where the App's key is "
+            "(the webhook pod), between pipeline runs."
+        ),
+    )
+    backfill_reviews_command.add_argument(
+        "--data-dir", type=Path, default=None,
+        help="data folder whose outbox to read (default: $MONITOR_DATA_DIR, else monitor/data)",
+    )
+    backfill_reviews_command.add_argument("--dry-run", action="store_true", help="fetch and count; write nothing")
+    backfill_reviews_command.set_defaults(handler=_run_backfill_reviews_command)
 
     webhook = commands.add_parser(
         "webhook",
@@ -474,6 +493,23 @@ def _run_notify_command(args: argparse.Namespace) -> int:
 
 
 # -- report ------------------------------------------------------------------
+
+
+def _run_backfill_reviews_command(args: argparse.Namespace) -> int:
+    """Handle ``bridgewatch-monitor backfill-reviews`` (see ``review_backfill.py``)."""
+    outbox = Store(args.data_dir).outbox_dir
+    try:
+        with GitHubApp.from_env() as app:
+            result = backfill_reviews(outbox, app, dry_run=args.dry_run)
+    except GitHubAppConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    for line in result.skipped:
+        print(f"  skipped {line}")
+    verb = "would update" if args.dry_run else "updated"
+    print(f"{result.filled} review(s) filled; {len(result.skipped)} skipped; {verb} "
+          f"{len(result.files_changed)} file(s)")
+    return 0
 
 
 def _run_app_status_command(args: argparse.Namespace) -> int:

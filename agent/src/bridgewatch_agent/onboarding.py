@@ -32,9 +32,9 @@ from typing import Any
 
 import httpx
 
-from bridgewatch_agent.edits import EDIT_REPORT_LINE, edit_instructions
+from bridgewatch_agent.edits import BEHAVIOR_LINE, EDIT_REPORT_LINE, VERDICT_LINE, edit_instructions
 from bridgewatch_agent.events import _data
-from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
+from bridgewatch_agent.tools import create_changelog_tools, create_package_registry_tools, create_sdk_diff_tools
 
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+$")
 ECOSYSTEMS = ("pypi", "npm")
@@ -91,7 +91,11 @@ def load_onboarding(message: dict[str, Any]) -> list[BehindPackage]:
 def create_onboarding_tools(
     packages: list[BehindPackage], *, token: str = "", client: httpx.Client | None = None
 ) -> tuple[Callable[..., dict[str, Any]], ...]:
-    """The upstream tools for an onboarding run: a code diff per package, plus registry facts.
+    """The upstream tools for an onboarding run: changelog and code diff per package, plus registry facts.
+
+    ``read_package_changelog`` wraps ``read_changelog`` (``tools/changelog.py``)
+    the same way: every release note in the package's range, breaking changes
+    first.
 
     ``compare_package_versions`` wraps ``compare_sdk_versions`` (see
     ``tools/sdk_diff.py``) for several upstream SDKs at once. The model names
@@ -102,7 +106,45 @@ def create_onboarding_tools(
     no prefix, and remembers what worked.
     """
     by_integration = {package.integration: package for package in packages}
+    # The tag prefix that worked for each integration, shared by both tools.
+    prefixes_found: dict[str, str] = {}
     resolved: dict[str, Callable[..., dict[str, Any]]] = {}
+    changelogs: dict[str, Callable[..., dict[str, Any]]] = {}
+
+    def candidate_prefixes(package: BehindPackage) -> list[str]:
+        if package.integration in prefixes_found:
+            return [prefixes_found[package.integration]]
+        return [package.tag_prefix] if package.tag_prefix else ["v", ""]
+
+    def read_package_changelog(integration: str) -> dict[str, Any]:
+        """Read every upstream release note between the repository's version and the latest.
+
+        Call this first for each package: it returns the changelog sections of
+        every release in the range, oldest first, with all breaking changes
+        collected in ``breaking``. Check each breaking change against the code.
+
+        Args:
+            integration: One of the integrations listed in the onboarding data, e.g. "openai".
+
+        Returns:
+            ``source_url``, ``versions``, ``breaking`` (version and line) and
+            ``sections``; on failure an ``error`` (then use search_documentation).
+        """
+        package = by_integration.get(integration.strip())
+        if package is None:
+            return {"error": f"unknown integration {integration!r}; use one of {sorted(by_integration)}"}
+        if integration in changelogs:
+            return changelogs[integration](package.version)
+        result: dict[str, Any] = {}
+        for prefix in candidate_prefixes(package):
+            (read,) = create_changelog_tools(package.upstream, prefix + package.latest, token=token, client=client)
+            result = read(package.version)
+            # A wrong tag style reads no file at all; any other answer settles the prefix.
+            if "has no changelog file" not in result.get("error", ""):
+                changelogs[integration] = read
+                prefixes_found.setdefault(integration, prefix)
+                return result
+        return result
 
     def compare_package_versions(integration: str, path: str = "") -> dict[str, Any]:
         """Show what changed in a package's upstream code between the repository's version and the latest.
@@ -124,27 +166,33 @@ def create_onboarding_tools(
             return {"error": f"unknown integration {integration!r}; use one of {sorted(by_integration)}"}
         if integration in resolved:
             return resolved[integration](package.version, "", path)
-        prefixes = [package.tag_prefix] if package.tag_prefix else ["v", ""]
         result: dict[str, Any] = {}
-        for prefix in prefixes:
+        for prefix in candidate_prefixes(package):
             (compare,) = create_sdk_diff_tools(package.upstream, prefix + package.latest, token=token, client=client)
             result = compare(package.version, "", path)
             if "has no tag" not in result.get("error", ""):
                 resolved[integration] = compare
+                prefixes_found.setdefault(integration, prefix)
                 return result
         return result
 
-    return (compare_package_versions, *create_package_registry_tools(client=client))
+    return (read_package_changelog, compare_package_versions, *create_package_registry_tools(client=client))
 
 
 # -- task and report --------------------------------------------------------------
 
 
-def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can_propose_edits: bool = False) -> str:
+def build_onboarding_task(
+    repository: str, packages: list[BehindPackage], *, can_propose_edits: bool = False, upstream_tools: bool = True
+) -> str:
     """Write the agent's first message for an onboarding review.
 
     ``can_propose_edits``: the run has ``propose_edit``, so the agent proposes
     the upgrades' changes for one pull request instead of only describing them.
+    ``upstream_tools``: the run has ``check_package_versions``,
+    ``compare_package_versions`` and ``search_documentation``. The evaluation
+    harness turns them off for its "model only" baseline, where the agent
+    relies on what it already knows about the packages.
     """
     lines = [
         f"Bridgewatch is reviewing the repository you can inspect ({repository}).",
@@ -167,13 +215,24 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can
         "",
         "Steps, for each package:",
         "1. Confirm the version the repository uses from its dependency and lock files.",
-        "2. Call check_package_versions for the two versions: minimum Python/Node, dependencies"
-        " added, removed or tightened, yanked or deprecated releases.",
-        "3. Call compare_package_versions with the integration name to list the upstream code"
-        " changes, then read the diffs of the parts the repository uses.",
-        "4. Use search_documentation for the package's changelog and API documentation"
-        " (provider = the integration name) to find breaking changes and deprecations in the range.",
-        "5. Search the repository's code for every place it imports or calls the package.",
+        *([
+            "2. Call read_package_changelog with the integration name: it returns the release notes of"
+            " every version in the range and lists every breaking change. Each one is a lead to check"
+            " against the repository's code; do not call the upgrade safe until each is ruled out.",
+            "3. Call check_package_versions for the two versions: minimum Python/Node, dependencies"
+            " added, removed or tightened, yanked or deprecated releases.",
+            "4. Call compare_package_versions with the integration name to list the upstream code"
+            " changes, then read the diffs of the parts the repository uses. If it says the list is"
+            " not complete, a file missing from it may still have changed: never treat that as"
+            " evidence. Use search_documentation (provider = the integration name) for API"
+            " documentation and anything the changelog leaves unclear.",
+        ] if upstream_tools else [
+            "2. No upstream tools are available: use what you know about the package's changes between"
+            " the two versions (breaking changes, removals, renamed APIs, runtime requirements).",
+            "3. (No documentation search either.)",
+            "4. Say plainly where you are unsure.",
+        ]),
+        "5. Search the repository's code for every place it imports or calls the package. " + BEHAVIOR_LINE,
         *(edit_instructions("6.") if can_propose_edits
           else ["You have read-only tools: do not claim to have edited files or run tests."]),
         "",
@@ -186,6 +245,7 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can
         "- Evidence for each claim, citing compare_url or source_uri.",
         *([EDIT_REPORT_LINE] if can_propose_edits else []),
         "End with the recommended upgrade order and anything to test afterwards.",
+        *([VERDICT_LINE] if can_propose_edits else []),
     ]
     return "\n".join(lines)
 
@@ -207,5 +267,5 @@ def onboarding_title(packages: list[BehindPackage]) -> str:
 
 
 def onboarding_change(packages: list[BehindPackage]) -> str:
-    """One line for reports.jsonl and the dashboard: which upgrades were reviewed."""
+    """One line for the report record and the dashboard: which upgrades were reviewed."""
     return upgrades_label(packages)

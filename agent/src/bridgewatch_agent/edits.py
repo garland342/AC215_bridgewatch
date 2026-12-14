@@ -26,6 +26,7 @@ is easy to check and impossible to misapply.
 
 from __future__ import annotations
 
+import difflib
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -40,6 +41,8 @@ from bridgewatch_agent.tools.repository import _is_sensitive, _resolve_path
 MAX_EDITS = 100
 # One replacement's text, either side; keeps a single edit reviewable.
 MAX_EDIT_CHARS = 20_000
+# Longest diff per file kept in a review's record (see ProposedChanges.diffs).
+MAX_DIFF_CHARS = 20_000
 
 # Files that declare dependency versions. A PR for an upgrade normally changes
 # one of them (the pin); the worker warns in the PR when none was changed.
@@ -128,6 +131,21 @@ def stage_edits(repo: Path, edits: list[Edit]) -> None:
 # -- the hosted worker's tool -------------------------------------------------
 
 
+# Behavior changes, not only API changes. In the evaluation, every review of a
+# pydantic v1 -> v2 upgrade fixed the syntax (model_validate, validators,
+# config) and still broke at runtime: v2 no longer turns the database's
+# integer ids into the str field they are declared as. The agent had never
+# looked at the data the models receive.
+BEHAVIOR_LINE = (
+    "For each model, function or call the upgrade touches, open the code that produces its input"
+    " (the database or API layer, config loading, fixtures: read_file it, do not stop at the call) and"
+    " compare each value's actual type and presence with what the new version accepts: type coercion"
+    " (e.g. an int where a str is declared), default values, required or optional fields, validation and"
+    " serialization. A change that only fixes syntax but breaks on the data the repository actually"
+    " passes is not a fix."
+)
+
+
 def edit_instructions(heading: str) -> list[str]:
     """The task message's lines on proposing edits; shared by the release and the onboarding prompts.
 
@@ -153,6 +171,27 @@ def edit_instructions(heading: str) -> list[str]:
 
 EDIT_REPORT_LINE = "- The edits you proposed and why each is needed, or why you proposed none."
 
+# The report's last line, machine-readable: the evaluation harness scores it,
+# and it lets later features (e.g. no issue when not affected) read the verdict.
+VERDICT_LINE = (
+    "End the report with exactly one last line: \"Verdict: affected\", \"Verdict: not affected\" or"
+    " \"Verdict: blocked\" (blocked: the upgrade should not be made yet, or no correct fix could be determined)."
+)
+VERDICTS = {"affected": "affected", "not affected": "not_affected", "blocked": "blocked"}
+
+
+def parse_verdict(report: str) -> str | None:
+    """The verdict from a report's ``Verdict: ...`` line (``affected``, ``not_affected``, ``blocked``), or None.
+
+    The last such line wins; markdown emphasis around it is ignored.
+    """
+    verdict = None
+    for line in report.splitlines():
+        text = line.strip().strip("*_`> ").lower()
+        if text.startswith("verdict:"):
+            verdict = VERDICTS.get(text.removeprefix("verdict:").strip().strip("*_`. "), verdict)
+    return verdict
+
 
 @dataclass
 class ProposedChanges:
@@ -167,6 +206,27 @@ class ProposedChanges:
     files: dict[str, str] = field(default_factory=dict)
     modes: dict[str, str] = field(default_factory=dict)
     lock_files: list[str] = field(default_factory=list)  # lock files in the repository (not edited)
+    # Each changed file's text before the first edit, so the change can be
+    # shown as a diff after the clone is gone (the dashboard's review page).
+    originals: dict[str, str] = field(default_factory=dict)
+
+    def diffs(self, max_chars: int | None = None) -> list[dict[str, str]]:
+        """One unified diff per changed file (original -> proposed), as ``{"path", "patch"}``.
+
+        Each patch is cut at ``max_chars`` (default ``MAX_DIFF_CHARS``) so one
+        huge rewrite can't bloat the report record; the PR has the full change.
+        """
+        limit = MAX_DIFF_CHARS if max_chars is None else max_chars
+        result = []
+        for path, text in self.files.items():
+            patch = "".join(difflib.unified_diff(
+                self.originals.get(path, "").splitlines(keepends=True), text.splitlines(keepends=True),
+                f"a/{path}", f"b/{path}",
+            ))
+            if len(patch) > limit:
+                patch = patch[:limit] + "\n... (diff truncated; the pull request has the full change)\n"
+            result.append({"path": path, "patch": patch})
+        return result
 
     @property
     def changes_dependency_file(self) -> bool:
@@ -234,8 +294,11 @@ def create_edit_tools(repo: Path) -> tuple[Callable[..., Any], ProposedChanges]:
             resolved = _replace(root, trial, edit)
         except ValueError as error:  # also pydantic's ValidationError
             return {"error": str(error)}
-        contents.update(trial)
         relative = resolved.relative_to(root).as_posix()
+        if relative not in proposed.originals:
+            # First accepted edit to this file: the checkout still has the original text.
+            proposed.originals[relative] = resolved.read_text(encoding="utf-8")
+        contents.update(trial)
         proposed.edits.append(edit)
         proposed.files[relative] = contents[resolved]
         if relative not in proposed.modes:
