@@ -86,7 +86,7 @@ export default function ReviewPage({ repository, id }: { repository: string; id:
             </div>
             {data.issue_url && (
               <a className="button" href={data.issue_url} target="_blank" rel="noreferrer">
-                {data.kind === 'pull_request' ? 'Open the pull request' : 'Open the issue'}
+                {data.kind === 'pull_request' ? 'View pull request on GitHub ↗' : 'View issue on GitHub ↗'}
               </a>
             )}
           </header>

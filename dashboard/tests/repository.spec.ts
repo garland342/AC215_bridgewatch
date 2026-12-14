@@ -90,7 +90,7 @@ test('a review shows its report safely and the proposed fix as a diff', async ({
   await page.goto('/#/repositories/someone/demo-app/reviews/aaaaaaaaaaaaaaaa')
 
   await expect(page.getByRole('heading', { name: 'openai 3.36.0 → 3.68.0', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open the pull request' })).toHaveAttribute('href', 'https://github.com/someone/demo-app/pull/13')
+  await expect(page.getByRole('link', { name: 'View pull request on GitHub ↗' })).toHaveAttribute('href', 'https://github.com/someone/demo-app/pull/13')
   await expect(page.getByText('1234567')).toBeVisible()
   // The markdown is rendered (heading, code), but raw HTML and unsafe links are not.
   await expect(page.locator('.markdown h2')).toHaveText('Summary')
@@ -141,5 +141,5 @@ test('a not-affected review posted nothing: no GitHub link, and its review page 
 
   await first.getByRole('link', { name: 'openai 3.36.0 → 3.68.0' }).click()
   await expect(page.getByText('Nothing breaks.')).toBeVisible()
-  await expect(page.getByRole('link', { name: /Open the (issue|pull request)/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /View (issue|pull request) on GitHub/ })).toHaveCount(0)
 })
