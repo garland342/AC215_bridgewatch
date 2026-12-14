@@ -12,6 +12,6 @@ evaluation:
 # how many runs of each case. Every run is one agent review (paid model calls,
 # about a minute), so 18 cases x 2 configurations x 1 repeat = 36 reviews.
 agent_eval:
-  cases: all  # or a comma-separated list of case ids, e.g. pydantic-v2-layered-app
+  cases: stripe-positional-only-buried # or a comma-separated list of case ids, e.g. pydantic-v2-layered-app
   configs: full,model-only
-  repeats: 1
+  repeats: 3

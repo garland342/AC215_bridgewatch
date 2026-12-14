@@ -66,10 +66,34 @@ metrics before they go into the report.
   - The failed run missed adding `= None` to `Optional` fields.
   - The takeaway: the agent is limited by its evidence, and adding the right document
     measurably fixed a class of misses.
-- **Baseline with 3 repeats over all cases (108 runs):** running; add its numbers and
-  variance here.
-  - Note: CD deploys replaced the api pod a few times during the run. Check for odd
-    runs before reporting.
+- **Baseline: 18 cases × 2 configurations × 3 repeats = 108 runs** (DVC `agent-eval`,
+  finished 2026-12-14 06:56; `agent/evaluation/dvc/metrics.json`).
+
+  | | full | model-only |
+  |---|---|---|
+  | Decision accuracy | 54/54 (100%) | 51/54 (94%) |
+  | Correct fixes (affected) | 29/30 (97%) | 24/30 (80%) |
+  | Unnecessary / missed PRs | 0/24, 0/30 | 0/24, 0/30 |
+  | Collateral edits | 0/54 | 0/54 |
+  | Static checks | 72/72 (100%) | 69/72 (96%) |
+  | Tests passed | 38/39 (97%) | 33/39 (85%) |
+  | Mean time / tool calls | 72 s / 18.2 | 44 s / 9.5 |
+
+  Where they differ (each failure is consistent across repeats, not random):
+  - `requests-yanked-release`: model-only said `not_affected` in 3/3 runs; full said
+    `blocked` in 3/3. The model can't know a release was yanked; the registry tool can.
+  - `httpx-indirect-options`: model-only failed the test in 3/3 runs (2/3 checks). It
+    missed the `proxies` key hidden in a settings dict that is unpacked with `**`.
+    Full passed 3/3.
+  - `pydantic-v2-layered-app`: model-only failed 3/3 and full failed 1/3. These are the
+    runtime-only Pydantic changes (required `Optional` fields, a `str` field fed
+    ints), which the migration-guide source improved.
+  - The upstream tools cost about 1.6× the time and 1.9× the tool calls, for +6 points
+    of decision accuracy, +17 points of correct fixes and +12 points of tests passed.
+  - Note: CD deploys replaced the api pod a few times during the run. No failure lines
+    up with them (every failure repeats in all its runs), but say so in the report.
+  - These numbers cover 18 cases. Case 19 (`stripe-positional-only-buried`) was added
+    afterwards and needs its own run.
 
 ### Failures found in production, and what each changed
 
