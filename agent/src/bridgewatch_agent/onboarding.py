@@ -32,6 +32,7 @@ from typing import Any
 
 import httpx
 
+from bridgewatch_agent.edits import EDIT_REPORT_LINE, edit_instructions
 from bridgewatch_agent.events import _data
 from bridgewatch_agent.tools import create_package_registry_tools, create_sdk_diff_tools
 
@@ -139,8 +140,12 @@ def create_onboarding_tools(
 # -- task and report --------------------------------------------------------------
 
 
-def build_onboarding_task(repository: str, packages: list[BehindPackage]) -> str:
-    """Write the agent's first message for an onboarding review."""
+def build_onboarding_task(repository: str, packages: list[BehindPackage], *, can_propose_edits: bool = False) -> str:
+    """Write the agent's first message for an onboarding review.
+
+    ``can_propose_edits``: the run has ``propose_edit``, so the agent proposes
+    the upgrades' changes for one pull request instead of only describing them.
+    """
     lines = [
         f"Bridgewatch is reviewing the repository you can inspect ({repository}).",
         "It is behind the latest release of the packages below. Review each upgrade:",
@@ -169,7 +174,8 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage]) -> str
         "4. Use search_documentation for the package's changelog and API documentation"
         " (provider = the integration name) to find breaking changes and deprecations in the range.",
         "5. Search the repository's code for every place it imports or calls the package.",
-        "You have read-only tools: do not claim to have edited files or run tests.",
+        *(edit_instructions("6.") if can_propose_edits
+          else ["You have read-only tools: do not claim to have edited files or run tests."]),
         "",
         "Report, starting with a summary table (package | from -> to | affected? | effort),",
         "then one section per package with:",
@@ -178,6 +184,7 @@ def build_onboarding_task(repository: str, packages: list[BehindPackage]) -> str
         "- The exact code change you recommend at each site (as a small diff when possible),"
         " or say plainly that the upgrade needs no code change.",
         "- Evidence for each claim, citing compare_url or source_uri.",
+        *([EDIT_REPORT_LINE] if can_propose_edits else []),
         "End with the recommended upgrade order and anything to test afterwards.",
     ]
     return "\n".join(lines)

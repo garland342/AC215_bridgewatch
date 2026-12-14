@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Literal
@@ -15,17 +14,12 @@ from urllib.request import urlopen
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# The edit model and its checks are shared with the hosted worker's pull
+# requests (edits.py); re-exported here so this module's API is unchanged.
+from bridgewatch_agent.edits import Edit, git, stage_edits  # noqa: F401
 from bridgewatch_agent.handle_event import run_agent
-from bridgewatch_agent.tools.repository import _is_sensitive, _resolve_path
 
 STATE = ".bridgewatch-reviewed.json"
-
-
-class Edit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    path: str
-    before: str = Field(min_length=1)
-    after: str
 
 
 class Review(BaseModel):
@@ -33,32 +27,6 @@ class Review(BaseModel):
     decision: Literal["edit", "keep", "blocked"]
     reason: str = Field(min_length=1)
     edits: list[Edit] = Field(max_length=100)
-
-
-def git(repo, *args):
-    return subprocess.check_output(["git", "-C", str(repo), *args])
-
-
-def stage_edits(repo, edits):
-    """Resolve each exact replacement against tracked text before staging any file."""
-    files = {}
-    for edit in edits:
-        path = _resolve_path(repo, edit.path, must_be_file=True)
-        relative = path.relative_to(repo)
-        if any(part.startswith(".") for part in relative.parts) or _is_sensitive(path, repo):
-            raise ValueError(f"Restricted edit path: {relative}")
-        git(repo, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", str(relative))
-        if path not in files:
-            files[path] = path.read_bytes().decode("utf-8")
-        if edit.before == edit.after or files[path].count(edit.before) != 1:
-            raise ValueError(f"Expected a unique, changed text replacement in {relative}")
-        files[path] = files[path].replace(edit.before, edit.after, 1)
-    for path, content in files.items():
-        path.write_bytes(content.encode())
-    if files:
-        git(repo, "--literal-pathspecs", "add", "--", *(str(p.relative_to(repo)) for p in files))
-        if not git(repo, "diff", "--cached", "--name-only"):
-            raise ValueError("Proposed edits produced no diff")
 
 
 def document_delta(entry, prior, current_text):

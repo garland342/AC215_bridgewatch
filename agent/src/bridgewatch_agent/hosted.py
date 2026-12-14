@@ -8,9 +8,18 @@ the worker:
 
 1. shallow-clones the repository's default branch into a temporary folder;
 2. runs the agent (``handle_event``'s trigger rules, task message and
-   ``run_agent``) with that clone as its workspace;
-3. reports the verdict on the repository as a GitHub issue, updating the
-   issue it opened earlier for the same event rather than opening another;
+   ``run_agent``) with that clone as its workspace. The agent can propose
+   exact edits with ``propose_edit`` (``edits.py``): the version pin and
+   the code an upgrade needs; each is checked against the clone as it is
+   proposed, and nothing is written to the clone;
+3. reports the verdict on the repository. With edits, as a pull request
+   (``pull_request.py``): the edits committed on ``bridgewatch/<package>``
+   through GitHub's API, the report as its body, and the issue an earlier
+   review opened for the same change closed in favor of it. Only edits that
+   change code count: a version bump alone is reported as an issue, like a
+   review with no edits (not affected, or no safe fix). A later review of
+   the same package updates the open PR, and a later review of the same
+   change updates its issue, instead of posting again;
 4. deletes the clone.
 
 Messages arrive through the monitor's outbox (``monitor/data/outbox/``), one
@@ -34,7 +43,8 @@ token is used. The token reaches git through environment variables, never
 the command line or the clone's ``.git/config``.
 
 Code handling rules: the clone is read, never executed, and deleted after the
-run; only the verdict and its citations are kept, in the issue.
+run; only the verdict, its citations and the proposed edits are kept, in the
+issue or pull request. Bridgewatch never merges.
 """
 
 from __future__ import annotations
@@ -58,6 +68,8 @@ from typing import Any
 
 import httpx
 
+from bridgewatch_agent import pull_request
+from bridgewatch_agent.edits import ProposedChanges, create_edit_tools
 from bridgewatch_agent.events import ChangeEnvelope, build_task_message, load_envelope
 from bridgewatch_agent.github_app import AppConfigError, AppNotInstalled, AppTokenError, GitHubAppTokens
 from bridgewatch_agent.handle_event import run_agent, should_handle
@@ -110,6 +122,8 @@ class Analysis:
     commit: str
     report: str
     tool_calls: Counter[str] = field(default_factory=Counter)
+    # The edits the agent proposed (None when it proposed none): a pull request.
+    changes: ProposedChanges | None = None
 
 
 # -- clone --------------------------------------------------------------------
@@ -192,17 +206,19 @@ def analyze_repository(
     handle, reason = should_handle(envelope)
     if not handle:
         return None, reason
-    task = build_task_message(envelope)
+    task = build_task_message(envelope, can_propose_edits=True)
     with tempfile.TemporaryDirectory(prefix="bridgewatch-") as temporary:
         workspace = Path(temporary) / "repository"
         commit = cloner(repository, token, workspace)
+        # Bound to this clone: edits are checked against it while it exists.
+        propose_edit, changes = create_edit_tools(workspace)
         try:
-            report, tool_calls = asyncio.run(runner(task, workspace, upstream_tools(envelope)))
+            report, tool_calls = asyncio.run(runner(task, workspace, (*upstream_tools(envelope), propose_edit)))
         except Exception as error:  # Vertex AI, network, credentials
             raise WorkerError(f"agent run failed: {type(error).__name__}: {error}") from error
     if not report.strip():
         raise WorkerError("the agent returned an empty report")
-    return Analysis(repository, commit, report, tool_calls), ""
+    return Analysis(repository, commit, report, tool_calls, _pull_request_changes(changes)), ""
 
 
 def analyze_onboarding(
@@ -218,18 +234,29 @@ def analyze_onboarding(
     Raises:
         WorkerError: Cloning or the agent run failed; worth retrying.
     """
-    task = build_onboarding_task(repository, packages)
+    task = build_onboarding_task(repository, packages, can_propose_edits=True)
     tools = create_onboarding_tools(packages, token=os.environ.get("GITHUB_TOKEN", "").strip())
     with tempfile.TemporaryDirectory(prefix="bridgewatch-") as temporary:
         workspace = Path(temporary) / "repository"
         commit = cloner(repository, token, workspace)
+        propose_edit, changes = create_edit_tools(workspace)
         try:
-            report, tool_calls = asyncio.run(runner(task, workspace, tools))
+            report, tool_calls = asyncio.run(runner(task, workspace, (*tools, propose_edit)))
         except Exception as error:  # Vertex AI, network, credentials
             raise WorkerError(f"agent run failed: {type(error).__name__}: {error}") from error
     if not report.strip():
         raise WorkerError("the agent returned an empty report")
-    return Analysis(repository, commit, report, tool_calls)
+    return Analysis(repository, commit, report, tool_calls, _pull_request_changes(changes))
+
+
+def _pull_request_changes(changes: ProposedChanges) -> ProposedChanges | None:
+    """The edits worth a pull request, or None to report in an issue.
+
+    Only edits that change code: a version bump on its own (the agent is told
+    not to propose one, and this enforces it) would duplicate Dependabot and
+    pile up a PR per release, so the review is reported as an issue instead.
+    """
+    return changes if changes.edits and changes.changes_code else None
 
 
 # -- reporting ----------------------------------------------------------------
@@ -244,12 +271,15 @@ class Report:
     marker: str  # hidden line that finds the same issue on a later run
     event_id: str
     change: str
+    branch: str  # the pull request's branch, used when the analysis proposed edits
 
 
 def event_report(envelope: ChangeEnvelope, analysis: Analysis) -> Report:
     event = envelope.event
     return Report(issue_title(envelope), issue_body(envelope, analysis), issue_marker(envelope),
-                  event.event_id, f"{event.integration} {event.version_label}")
+                  event.event_id, f"{event.integration} {event.version_label}",
+                  # One branch per package: a newer release updates the open PR instead of adding one.
+                  pull_request.branch_name(event.integration))
 
 
 def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now: datetime | None = None) -> Report:
@@ -275,13 +305,19 @@ def onboarding_report(packages: list[BehindPackage], analysis: Analysis, *, now:
         f"**Analyzed:** `{analysis.repository}` at `{analysis.commit[:12]}` on {when}",
         "",
         report,
+        *_changes_lines(analysis),
         "",
         "---",
         f"_Generated by Bridgewatch's hosted analysis. Tools used: {tools}. "
         "The repository was read, not executed, and the copy was deleted after the run._",
     ])
     return Report(onboarding_title(packages), body, ONBOARDING_MARKER, ONBOARDING_EVENT_ID,
-                  onboarding_change(packages))
+                  onboarding_change(packages), pull_request.ONBOARDING_BRANCH)
+
+
+def _changes_lines(analysis: Analysis) -> list[str]:
+    """The pull request's section about the proposed edits; nothing for an issue."""
+    return ["", *pull_request.changes_section(analysis.changes)] if analysis.changes else []
 
 
 
@@ -308,6 +344,7 @@ def issue_body(envelope: ChangeEnvelope, analysis: Analysis, *, now: datetime | 
         f"**Analyzed:** `{analysis.repository}` at `{analysis.commit[:12]}` on {when}",
         "",
         report,
+        *_changes_lines(analysis),
         "",
         "---",
         f"_Generated by Bridgewatch's hosted analysis. Tools used: {tools}. "
@@ -316,7 +353,8 @@ def issue_body(envelope: ChangeEnvelope, analysis: Analysis, *, now: datetime | 
 
 
 class GitHubIssues:
-    """Create or update BridgeWatch's report issue on a repository."""
+    """BridgeWatch's GitHub client for one repository token: report issues, and the
+    API calls ``pull_request.py`` uses to commit edits and open pull requests."""
 
     def __init__(self, token: str, *, transport: httpx.BaseTransport | None = None) -> None:
         self._http = httpx.Client(
@@ -340,34 +378,45 @@ class GitHubIssues:
         Raises:
             WorkerError: GitHub refused or could not be reached.
         """
-        existing = self._find(repository, marker)
+        existing = self.find_issue(repository, marker)
         if existing is not None:
-            response = self._request("PATCH", f"/repos/{repository}/issues/{existing}", {"title": title, "body": body})
+            number = existing["number"]
+            response = self.request("PATCH", f"/repos/{repository}/issues/{number}", {"title": title, "body": body})
             return response["html_url"], False
-        response = self._request("POST", f"/repos/{repository}/issues", {"title": title, "body": body})
+        response = self.request("POST", f"/repos/{repository}/issues", {"title": title, "body": body})
         return response["html_url"], True
 
-    def _find(self, repository: str, marker: str) -> int | None:
+    def find_issue(self, repository: str, marker: str) -> dict | None:
+        """The issue (open or closed) whose body carries ``marker``, or None."""
         for page in range(1, MAX_ISSUE_PAGES + 1):
-            items = self._request(
+            items = self.request(
                 "GET", f"/repos/{repository}/issues", params={"state": "all", "per_page": 100, "page": page}
             )
             for item in items:
                 # The issues endpoint also lists pull requests; skip them.
                 if "pull_request" not in item and marker in (item.get("body") or ""):
-                    return item["number"]
+                    return item
             if len(items) < 100:
                 return None
         return None
 
-    def _request(self, method: str, url: str, json_body: dict | None = None, params: dict | None = None) -> Any:
+    def request(self, method: str, url: str, json_body: dict | None = None, params: dict | None = None,
+                *, missing_ok: bool = False) -> Any:
+        """One API call; returns the JSON body, or None for a 404 when ``missing_ok``.
+
+        Raises:
+            WorkerError: GitHub refused or could not be reached.
+        """
         try:
             response = self._http.request(method, url, json=json_body, params=params)
         except httpx.TransportError as error:
             raise WorkerError(f"{method} {url}: network error: {error!r}") from None
+        if missing_ok and response.status_code == 404:
+            return None
         if response.status_code >= 400:
-            hint = {401: " (invalid or expired token)", 403: " (the App lacks Issues permission here)",
-                    404: " (no such repository, or the App can't see it)", 410: " (issues are disabled)"}
+            hint = {401: " (invalid or expired token)", 403: " (the App lacks permission for this here)",
+                    404: " (no such repository, or the App can't see it)", 410: " (issues are disabled)",
+                    422: " (GitHub refused the change)"}
             raise WorkerError(f"{method} {url} returned {response.status_code}{hint.get(response.status_code, '')}")
         return response.json()
 
@@ -428,6 +477,7 @@ def process_outbox(
             continue
         if is_onboarding and not onboarding_only and now() - path.stat().st_mtime < ONBOARDING_GRACE_SECONDS:
             continue
+        changes: ProposedChanges | None = None
         try:
             message = json.loads(path.read_text(encoding="utf-8"))
             target = message["repository"]
@@ -439,6 +489,7 @@ def process_outbox(
                 token = tokens(target)
                 analysis = analyze_onboarding(target, packages, token, runner=runner, cloner=cloner)
                 prepared = onboarding_report(packages, analysis)
+                changes = analysis.changes
             else:
                 envelope = load_envelope(json.dumps(message["envelope"]))
                 # Trigger rules first: a skipped event (e.g. a prerelease) needs no token.
@@ -450,6 +501,7 @@ def process_outbox(
                 token = tokens(target)
                 analysis, reason = analyze_repository(envelope, target, token, runner=runner, cloner=cloner)
                 prepared = event_report(envelope, analysis) if analysis is not None else None
+                changes = analysis.changes if analysis is not None else None
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
             # EnvelopeError is a ValueError: malformed or refused, so never retried.
             _move(path, outbox / "failed")
@@ -471,31 +523,44 @@ def process_outbox(
             print(prepared.body, file=out)
             results.append(OutboxResult(path, "printed", "left in the outbox"))
             continue
-        issues = issues_for(token)
+        github = issues_for(token)
         try:
-            url, created = issues.report(target, prepared.title, prepared.body, prepared.marker)
+            if changes is not None:
+                # Edits: commit them on the change's branch and open (or update) its PR.
+                url, created = pull_request.publish(github, target, analysis.commit, prepared.branch, changes,
+                                                    prepared.title, prepared.body)
+                pull_request.close_superseded_issue(github, target, prepared.marker, url)
+                kind = "pull_request"
+            else:
+                url, created = github.report(target, prepared.title, prepared.body, prepared.marker)
+                kind = "issue"
         except WorkerError as error:
             results.append(OutboxResult(path, "retry", str(error)))
             continue
         finally:
-            issues.close()
+            github.close()
         _move(path, outbox / "done")
-        _record_report(outbox, prepared, target, url, created)
-        results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {url}"))
+        _record_report(outbox, prepared, target, url, created, kind)
+        what = "pull request" if kind == "pull_request" else "issue"
+        results.append(OutboxResult(path, "reported", f"{'opened' if created else 'updated'} {what} {url}"))
     return results
 
 
-def _record_report(outbox: Path, prepared: Report, repository: str, url: str, created: bool) -> None:
-    """Append one line to ``outbox/reports.jsonl``: which issue reports which change.
+def _record_report(outbox: Path, prepared: Report, repository: str, url: str, created: bool,
+                   kind: str = "issue") -> None:
+    """Append one line to ``outbox/reports.jsonl``: which issue or pull request reports which change.
 
     The dashboard's Subscriptions panel reads this (through the RAG API) to
-    link each subscribed repository to its latest reports.
+    link each subscribed repository to its latest reports. ``issue_url`` keeps
+    its name for the readers that already validate it; ``kind`` says whether
+    it is an ``issue`` or a ``pull_request``.
     """
     record = {
         "repository": repository,
         "event_id": prepared.event_id,
         "change": prepared.change,
         "issue_url": url,
+        "kind": kind,
         "opened": created,
         "reported_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
@@ -516,13 +581,15 @@ def main(argv: list[str] | None = None) -> int:
         prog="bridgewatch-agent-analyze",
         description=(
             "BridgeWatch's hosted analysis: clone each repository a change was delivered to, run the agent "
-            "on it, and report the verdict as a GitHub issue. Reads the monitor's outbox."
+            "on it, and report the verdict: a pull request when it proposes edits, otherwise a GitHub issue. "
+            "Reads the monitor's outbox."
         ),
     )
     parser.add_argument("--outbox", type=Path, required=True, metavar="DIR",
                         help="the monitor's outbox folder, e.g. monitor/data/outbox")
     parser.add_argument("--no-issue", action="store_true",
-                        help="preview: print each report instead of opening an issue, and leave the messages queued")
+                        help="preview: print each report instead of opening an issue or pull request, "
+                             "and leave the messages queued")
     parser.add_argument("--repository", metavar="OWNER/NAME",
                         help="only handle messages for this repository")
     parser.add_argument("--limit", type=int, metavar="N",
