@@ -197,8 +197,8 @@ def test_the_summary_has_a_row_per_configuration_and_per_case():
     scores = [score(case("pydantic-field-regex"), "full", 1, good),
               score(case("pydantic-field-regex"), "model-only", 1, bad)]
     text = summarize(scores)
-    assert "| full | 1/1 (100%) | 1/1 (100%) | n/a | 0/1 (0%) |" in text
-    assert "| model-only | 0/1 (0%) | 0/1 (0%) | n/a | 1/1 (100%) |" in text
+    assert "| full | 1/1 (100%) | 1/1 (100%) | n/a | 0/1 (0%) | 0/1 (0%) |" in text
+    assert "| model-only | 0/1 (0%) | 0/1 (0%) | n/a | 1/1 (100%) | 0/1 (0%) |" in text
     assert "(none) ✗" in text
 
 
@@ -219,3 +219,51 @@ def test_check_cases_with_docker_compares_before_and_after(monkeypatch):
     outcomes = iter(["passed", "passed"])  # the original already passes: the test proves nothing
     assert check_cases([case("pydantic-field-regex")], run_tests=True) == [
         "pydantic-field-regex: test on the original is passed, expected failed"]
+
+
+# -- several packages, and files that must stay unchanged ------------------------------
+
+
+def test_a_case_can_review_several_packages_with_their_own_labels():
+    mixed = case("mixed-openai-and-pydantic")
+    assert [p.package for p in mixed.packages] == ["openai", "pydantic"]
+    assert mixed.package_decisions == ("affected", "not_affected") and mixed.decision == "affected"
+    assert mixed.unchanged == ("app/schemas.py",)
+
+    seen = {}
+    review(mixed, CONFIGURATIONS["full"], runner=fake_agent([], "affected", seen))
+    assert "openai" in seen["task"] and "pydantic" in seen["task"]  # one review covers both
+
+
+def test_package_labels_must_agree_with_the_overall_decision(tmp_path):
+    folder = tmp_path / "bad"
+    (folder / "repo").mkdir(parents=True)
+    package = {"integration": "a", "package": "a", "from": "1", "to": "2", "upstream": "o/a"}
+    (folder / "case.json").write_text(json.dumps({
+        "description": "x",
+        "packages": [{**package, "decision": "not_affected"}, {**package, "decision": "blocked"}],
+        "expected": {"decision": "not_affected"},  # blocked wins over not_affected
+    }))
+    with pytest.raises(ValueError, match="make the review blocked"):
+        load_case(folder)
+
+
+def test_editing_a_file_that_must_stay_unchanged_is_a_collateral_edit():
+    mixed = case("mixed-openai-and-pydantic")
+    fix = [("app/ai.py", "import openai\n", "from openai import OpenAI\n"),
+           ("app/schemas.py", "text: str\n    tokens: int", "text: str\n    tokens: int = 0")]
+    scored = score(mixed, "full", 1, review(mixed, CONFIGURATIONS["full"], runner=fake_agent(fix, "affected", {})))
+    assert scored.collateral == ["app/schemas.py"] and scored.fix_correct is False
+    assert "app/schemas.py ✗" in summarize([scored])
+
+
+def test_the_docker_test_installs_every_package_under_review():
+    seen = {}
+
+    def run(command, **kwargs):
+        if command[1] == "build":
+            seen["dockerfile"] = (Path(command[-1]) / "Dockerfile").read_text()
+        return SimpleNamespace(returncode=0)
+
+    assert run_case_test(case("mixed-openai-and-pydantic"), {}, run=run) == "passed"
+    assert "openai==1.40.0 pydantic==2.9.0" in seen["dockerfile"]

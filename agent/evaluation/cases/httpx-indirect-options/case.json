@@ -1,0 +1,52 @@
+{
+  "description": "httpx 0.28 removed Client(proxies=...) and Client(app=...). Here neither appears at a call site: proxies is a key in a settings dict that a factory unpacks with **options, and app= is in a test helper module under app/. Both must change (proxy= or dropping the key; transport=WSGITransport).",
+  "package": {
+    "integration": "httpx",
+    "ecosystem": "pypi",
+    "package": "httpx",
+    "upstream": "encode/httpx",
+    "from": "0.27.2",
+    "to": "0.28.1"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/settings.py",
+      "app/testing.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/settings.py",
+        "absent": [
+          "\"proxies\""
+        ]
+      },
+      {
+        "file": "app/testing.py",
+        "absent": [
+          "Client(app="
+        ],
+        "present": [
+          "WSGITransport"
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "httpx==0.27.2"
+        ],
+        "present": [
+          "httpx==0.28.1"
+        ]
+      }
+    ],
+    "unchanged": [
+      "app/status.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

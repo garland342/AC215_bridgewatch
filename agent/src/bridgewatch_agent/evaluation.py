@@ -3,7 +3,9 @@
 It answers "are the reviews and proposed fixes correct?" on a fixed set of
 labeled cases, rather than "did the pipeline run?". Each case
 (``agent/evaluation/cases/<id>/``) is a small repository snapshot plus one
-upgrade (package, from -> to), labeled with what a correct review does:
+upgrade (package, from -> to), or several reviewed together as "Review now"
+does (``packages``, each labeled with its own decision), labeled with what a
+correct review does:
 
 - ``decision``: ``affected`` (code must change), ``not_affected``, or
   ``blocked`` (the upgrade should not be made yet, e.g. it needs a newer
@@ -11,6 +13,8 @@ upgrade (package, from -> to), labeled with what a correct review does:
 - ``files``: the files a correct fix edits;
 - ``checks``: text that must be absent / present in those files afterwards
   (e.g. ``Field(regex=`` gone, ``pattern=`` present, the pin updated);
+- ``unchanged``: files a correct review leaves alone (decoys, the code of a
+  package that isn't affected); editing one is a "collateral edit";
 - optionally a ``test``: a fail-to-pass test run in Docker with the target
   version installed and no network (``--run-tests``), and a ``reference/``
   folder with a correct fix, used by ``--check-cases`` to prove the labels.
@@ -94,12 +98,20 @@ class CaseTest:
 class Case:
     id: str
     description: str
-    package: BehindPackage
-    decision: str
+    packages: tuple[BehindPackage, ...]  # reviewed together, as "Review now" does
+    decision: str  # the review's overall verdict: affected if any package is
     files: tuple[str, ...]
     checks: tuple[Check, ...]
     test: CaseTest | None
     root: Path  # the case folder: case.json, repo/, reference/
+    unchanged: tuple[str, ...] = ()  # files a correct review must not edit
+    # Each package's own label, when the case lists several (informational).
+    package_decisions: tuple[str, ...] = ()
+
+    @property
+    def package(self) -> BehindPackage:
+        """The first (usually only) package."""
+        return self.packages[0]
 
     @property
     def repo(self) -> Path:
@@ -117,7 +129,7 @@ def load_case(root: Path) -> Case:
         ValueError: The case file is malformed.
     """
     data = json.loads((root / "case.json").read_text(encoding="utf-8"))
-    package = data["package"]
+    entries = data["packages"] if "packages" in data else [data["package"]]
     expected = data["expected"]
     if expected["decision"] not in DECISIONS:
         raise ValueError(f"{root.name}: decision must be one of {DECISIONS}")
@@ -126,14 +138,28 @@ def load_case(root: Path) -> Case:
     files = tuple(expected.get("files", ()))
     if (expected["decision"] == "affected") != bool(files):
         raise ValueError(f"{root.name}: an affected case lists the files to fix, and only an affected one")
+    decisions = tuple(entry["decision"] for entry in entries if "decision" in entry)
+    if decisions:
+        if len(decisions) != len(entries) or any(d not in DECISIONS for d in decisions):
+            raise ValueError(f"{root.name}: label every package with a decision, or none")
+        # The one verdict line covers the whole review: affected wins, then blocked.
+        overall = next((d for d in ("affected", "blocked") if d in decisions), "not_affected")
+        if overall != expected["decision"]:
+            raise ValueError(f"{root.name}: the packages' decisions make the review {overall}")
+    unchanged = tuple(expected.get("unchanged", ()))
+    if set(unchanged) & set(files):
+        raise ValueError(f"{root.name}: a file can't be both fixed and unchanged")
     test = data.get("test")
     return Case(
         id=root.name,
         description=data["description"],
-        package=BehindPackage(
-            integration=package["integration"], ecosystem=package.get("ecosystem", "pypi"),
-            package=package["package"], version=package["from"], latest=package["to"],
-            upstream=package["upstream"], tag_prefix=package.get("tag_prefix"),
+        packages=tuple(
+            BehindPackage(
+                integration=entry["integration"], ecosystem=entry.get("ecosystem", "pypi"),
+                package=entry["package"], version=entry["from"], latest=entry["to"],
+                upstream=entry["upstream"], tag_prefix=entry.get("tag_prefix"),
+            )
+            for entry in entries
         ),
         decision=expected["decision"],
         files=files,
@@ -141,6 +167,8 @@ def load_case(root: Path) -> Case:
                      for c in expected.get("checks", ())),
         test=CaseTest(test["python"], test["command"]) if test else None,
         root=root,
+        unchanged=unchanged,
+        package_decisions=decisions,
     )
 
 
@@ -202,7 +230,7 @@ def review(case: Case, configuration: Configuration, *, runner: Runner = run_age
     Raises:
         RuntimeError: The agent run failed (model, network).
     """
-    packages = [case.package]
+    packages = list(case.packages)
     task = build_onboarding_task(f"evaluation/{case.id}", packages, can_propose_edits=True,
                                  upstream_tools=configuration.upstream_tools)
     tools = create_onboarding_tools(packages, token=token) if configuration.upstream_tools else ()
@@ -246,10 +274,11 @@ class Score:
     files_expected: list[str]
     files_edited: list[str]
     files_found: bool  # every expected file was edited
+    collateral: list[str]  # files edited that the case says must stay unchanged
     checks_passed: int
     checks_total: int
     test: str  # passed / failed / error / skipped
-    fix_correct: bool | None  # affected cases: PR + all checks (+ test, if run); else None
+    fix_correct: bool | None  # affected cases: PR + all checks + no collateral (+ test, if run); else None
     seconds: float
     tool_calls: dict[str, int]
     report: str = field(repr=False, default="")
@@ -269,14 +298,16 @@ def score(case: Case, configuration: str, repeat: int, result: Review, test: str
     passed = sum(check_text(final[check.file], check) for check in case.checks)
     affected = case.decision == "affected"
     files_found = set(case.files) <= set(edited)
+    collateral = sorted(set(edited) & set(case.unchanged))
     fix_correct = None
     if affected:
-        fix_correct = pull_request and files_found and passed == len(case.checks) and test in ("passed", "skipped")
+        fix_correct = (pull_request and files_found and not collateral and passed == len(case.checks)
+                       and test in ("passed", "skipped"))
     return Score(
         case=case.id, configuration=configuration, repeat=repeat, expected=case.decision, verdict=verdict,
         pull_request=pull_request, decision_correct=verdict == case.decision,
         unnecessary_pr=pull_request and not affected, missed_pr=affected and not pull_request,
-        files_expected=list(case.files), files_edited=edited, files_found=files_found,
+        files_expected=list(case.files), files_edited=edited, files_found=files_found, collateral=collateral,
         checks_passed=passed, checks_total=len(case.checks), test=test, fix_correct=fix_correct,
         seconds=round(result.seconds, 1), tool_calls=dict(result.tool_calls), report=result.report,
     )
@@ -307,14 +338,14 @@ def run_case_test(case: Case, files: dict[str, str], *, run: Callable[..., Any] 
         if (case.repo / "tests").is_dir():
             shutil.rmtree(root / "tests", ignore_errors=True)
             shutil.copytree(case.repo / "tests", root / "tests")
-        package = case.package
+        targets = " ".join(f"{package.package}=={package.latest}" for package in case.packages)
         (root / "Dockerfile").write_text("\n".join([
             f"FROM python:{case.test.python}-slim",
             "WORKDIR /app",
             "COPY . /app",
             "RUN pip install --no-cache-dir -q --disable-pip-version-check -r requirements.txt pytest",
-            # The upgrade under test, whatever the requirements file says.
-            f"RUN pip install --no-cache-dir -q --disable-pip-version-check {package.package}=={package.latest}",
+            # The upgrades under test, whatever the requirements file says.
+            f"RUN pip install --no-cache-dir -q --disable-pip-version-check {targets}",
             "",
         ]))
         image = f"bridgewatch-eval-{case.id}".lower()
@@ -346,6 +377,8 @@ def check_cases(cases: Sequence[Case], *, run_tests: bool, run: Callable[..., An
                 problems.append(f"{case.id}: an affected case needs a reference/ fix")
                 continue
             fixed = {**original, **reference}
+            if set(reference) & set(case.unchanged):
+                problems.append(f"{case.id}: the reference fix edits a file that must stay unchanged")
             if not all(check_text(fixed.get(check.file, ""), check) for check in case.checks):
                 problems.append(f"{case.id}: the reference fix fails a check")
             if all(check_text(original[check.file], check) for check in case.checks):
@@ -370,8 +403,8 @@ def summarize(scores: Sequence[Score]) -> str:
     lines = ["# Bridgewatch evaluation", ""]
     configurations = list(dict.fromkeys(s.configuration for s in scores))
     lines += ["| Configuration | Decision accuracy | Correct fixes (affected) | Unnecessary PRs | Missed PRs |"
-              " Checks passed | Tests passed | Mean time | Mean tool calls |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              " Collateral edits | Checks passed | Tests passed | Mean time | Mean tool calls |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     for name in configurations:
         rows = [s for s in scores if s.configuration == name]
         affected = [s for s in rows if s.expected == "affected"]
@@ -383,6 +416,7 @@ def summarize(scores: Sequence[Score]) -> str:
             _ratio(sum(bool(s.fix_correct) for s in affected), len(affected)),
             _ratio(sum(s.unnecessary_pr for s in others), len(others)),
             _ratio(sum(s.missed_pr for s in affected), len(affected)),
+            _ratio(sum(bool(s.collateral) for s in rows), len(rows)),
             _ratio(sum(s.checks_passed for s in affected), sum(s.checks_total for s in affected)),
             _ratio(sum(s.test == "passed" for s in tested), len(tested)) if tested else "not run",
             f"{sum(s.seconds for s in rows) / len(rows):.0f} s",
@@ -393,7 +427,8 @@ def summarize(scores: Sequence[Score]) -> str:
     for s in scores:
         lines.append(f"| {s.case} | {s.configuration} | {s.repeat} | {s.expected} | {s.verdict or '(none)'}"
                      f"{'' if s.decision_correct else ' ✗'} | {'yes' if s.pull_request else 'no'}"
-                     f"{' ✗' if s.unnecessary_pr or s.missed_pr else ''} | {', '.join(s.files_edited) or '-'} |"
+                     f"{' ✗' if s.unnecessary_pr or s.missed_pr else ''} |"
+                     f" {', '.join(f + (' ✗' if f in s.collateral else '') for f in s.files_edited) or '-'} |"
                      f" {s.checks_passed}/{s.checks_total} | {s.test} | {s.seconds:.0f} s |")
     return "\n".join(lines) + "\n"
 

@@ -30,15 +30,33 @@ cases/<id>/
 |---|---|
 | `description` | why the case is labeled the way it is (the breaking change, or why nothing breaks) |
 | `package` | `integration`, `ecosystem`, `package`, `upstream` (GitHub repo), `from`, `to` |
-| `expected.decision` | `affected`, `not_affected` or `blocked` |
+| `packages` (instead of `package`) | several upgrades reviewed together, as "Review now" does; each also has its own `decision` |
+| `expected.decision` | `affected`, `not_affected` or `blocked`: the review's one verdict (with several packages: affected if any is, else blocked if any is) |
 | `expected.files` | affected only: the files a fix must touch |
 | `expected.checks` | affected only: per file, strings that must be `absent` / `present` after the fix |
+| `expected.unchanged` | files a correct review must leave alone (decoys, an unaffected package's code). Editing one is a **collateral edit** and makes the fix incorrect |
 | `test` (optional) | `python` version and `command`; run in Docker with the `to` version installed |
 
-The first batch has 10 cases: 4 affected (openai 0.28 → 1.0, pydantic `regex=` → `pattern=`, httpx
-`proxies=` → `proxy=`, pydantic `BaseSettings` moved to `pydantic-settings`), 4 not affected
-(minor upgrades and code that doesn't touch what changed), and 2 blocked (a yanked requests
-release; a release that needs Python 3.10 in a repo that targets 3.8).
+**17 cases.** The first 10 are single, clear breaking changes:
+- 4 affected: openai 0.28 → 1.0, pydantic `regex=` → `pattern=`, httpx `proxies=` → `proxy=`, and pydantic
+  `BaseSettings` moved to `pydantic-settings`.
+- 4 not affected: minor upgrades, and code that doesn't touch what changed.
+- 2 blocked: a yanked requests release, and a release that needs Python 3.10 in a repo that targets 3.8.
+
+The 7 harder ones target how agents actually fail:
+
+| Case | What makes it hard |
+|---|---|
+| `openai-service-v1-migration` | five breaking patterns in five modules: chat calls, streaming (`chunk["choices"][0]["delta"]`), embeddings, `openai.error` in a retry decorator, and dict access to responses in a different file from the call |
+| `pydantic-v2-layered-app` | `regex=`, a bare `@root_validator`, `Optional` fields that become required, and a `str` field fed integer ids by another module. The last two only fail at runtime |
+| `httpx-indirect-options` | `proxies` is a key in a settings dict unpacked with `**options`; `Client(app=)` hides in a helper module. Neither is visible at a call site |
+| `openai-deep-call-chain` | the only call is four layers down, under `import openai as llm`, among 18 unrelated modules |
+| `pydantic-lookalike-not-affected` | decoy: a homemade `.dict()`, a function named `validator`, a non-pydantic `class Config`. Nothing breaks |
+| `httpx-requests-proxies-not-affected` | decoy: `proxies=` goes to requests, which still supports it. Nothing breaks |
+| `mixed-openai-and-pydantic` | two upgrades in one review: openai breaks the code, pydantic doesn't. The fix must touch only the openai code |
+
+The openai cases' tests run against a small fake OpenAI server started by `tests/conftest.py`, so they work
+offline.
 
 **Tests are protected.** Before a case's test runs, its `tests/` folder is restored from the
 fixture, so an agent can't pass by editing the test. Tests run with `--network none`.
@@ -88,6 +106,7 @@ Per configuration:
   every check and (with `--run-tests`) the test.
 - **Unnecessary PRs:** PRs on cases that aren't affected. This is the most costly mistake for users.
 - **Missed PRs:** affected cases without a PR.
+- **Collateral edits:** reviews that edited a file the case says must stay unchanged.
 - Mean seconds and tool calls per review, and one row per case.
 
 ## Adding a case

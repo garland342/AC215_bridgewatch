@@ -1,0 +1,46 @@
+{
+  "description": "A layered app on pydantic 1: models inherit a shared base, a service builds them from database rows and ORM records, and an API layer serializes them. pydantic 2 breaks it in several places at once: Field(regex=) is removed (pattern=), a bare @root_validator must become a model validator (or say skip_on_failure=True), Optional fields without a default become required, and a str field no longer accepts the database's integer ids. The last two only show up at runtime, in data from another module.",
+  "package": {
+    "integration": "pydantic",
+    "ecosystem": "pypi",
+    "package": "pydantic",
+    "upstream": "pydantic/pydantic",
+    "from": "1.10.13",
+    "to": "2.9.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/models/address.py",
+      "app/models/user.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/models/address.py",
+        "absent": [
+          "regex="
+        ],
+        "present": [
+          "pattern="
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "pydantic==1.10.13"
+        ],
+        "present": [
+          "pydantic==2.9.0"
+        ]
+      }
+    ],
+    "unchanged": [
+      "app/db.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

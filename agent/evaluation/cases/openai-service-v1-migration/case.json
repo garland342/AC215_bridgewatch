@@ -1,0 +1,74 @@
+{
+  "description": "A support service built on openai 0.28: completions in a client wrapper, streaming that reads chunk[\"choices\"][0][\"delta\"], embeddings, retries that catch openai.error.RateLimitError, and a service that reads the response as a dict in a different file from the call. openai 1.x removed the module-level resources (openai.ChatCompletion, openai.Embedding) and openai.error, and responses are objects, not dicts: every one of the five modules must change.",
+  "package": {
+    "integration": "openai",
+    "ecosystem": "pypi",
+    "package": "openai",
+    "upstream": "openai/openai-python",
+    "from": "0.28.1",
+    "to": "1.40.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/llm/client.py",
+      "app/llm/stream.py",
+      "app/llm/embed.py",
+      "app/llm/retry.py",
+      "app/services/summarize.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/llm/client.py",
+        "absent": [
+          "openai.ChatCompletion"
+        ]
+      },
+      {
+        "file": "app/llm/stream.py",
+        "absent": [
+          "openai.ChatCompletion",
+          "[\"delta\"]"
+        ]
+      },
+      {
+        "file": "app/llm/embed.py",
+        "absent": [
+          "openai.Embedding",
+          "[\"data\"]"
+        ]
+      },
+      {
+        "file": "app/llm/retry.py",
+        "absent": [
+          "openai.error"
+        ]
+      },
+      {
+        "file": "app/services/summarize.py",
+        "absent": [
+          "[\"choices\"]",
+          "[\"usage\"]"
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "openai==0.28.1"
+        ],
+        "present": [
+          "openai==1.40.0"
+        ]
+      }
+    ],
+    "unchanged": [
+      "app/services/search.py",
+      "app/text.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}

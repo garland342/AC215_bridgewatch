@@ -1,0 +1,45 @@
+{
+  "description": "The only openai call is four layers below the route (route -> service -> repository -> vendor wrapper), under an aliased import (import openai as llm), in a repository padded with 18 unrelated modules (one of them about 'autocomplete'). openai 1.x removed llm.Completion; the vendor wrapper must use a client. Nothing else changes.",
+  "package": {
+    "integration": "openai",
+    "ecosystem": "pypi",
+    "package": "openai",
+    "upstream": "openai/openai-python",
+    "from": "0.28.1",
+    "to": "1.40.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/vendors/llm.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/vendors/llm.py",
+        "absent": [
+          "llm.Completion"
+        ]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": [
+          "openai==0.28.1"
+        ],
+        "present": [
+          "openai==1.40.0"
+        ]
+      }
+    ],
+    "unchanged": [
+      "app/routes/tickets.py",
+      "app/services/triage.py",
+      "app/repositories/classifier.py",
+      "app/features/autocomplete.py"
+    ]
+  },
+  "test": {
+    "python": "3.11",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}
