@@ -269,12 +269,21 @@ def build_onboarding_task(
             "4. Say plainly where you are unsure.",
         ]),
         "5. Search the repository's code for every place it imports or calls the package. " + BEHAVIOR_LINE,
+        # Support Desk, 2026-12-14: a four-package review fixed the changes near the top of each list
+        # and missed Stripe 16's positional-only parameters and Pydantic 2's refusal to turn a number
+        # from the database into a str field. Two habits close both gaps.
+        "   Go through every item of the changelog's breaking list, library changes first, and decide"
+        " for each: the path:line it affects, or not used. Do not stop after the first changes you fix.",
+        "   Check the values that reach a changed API, not only the call sites: database rows, fixtures"
+        " and tests show the real types (e.g. a number passed where a model now requires a string).",
         *(edit_instructions("6.") if can_propose_edits
           else ["You have read-only tools: do not claim to have edited files or run tests."]),
         "",
         "Report, starting with a summary table (package | from -> to | affected? | effort),",
         "then one section per package with:",
         "- Whether the repository is affected, and why.",
+        "- A checklist of the package's breaking changes: each change, then the path:line it affects or"
+        " \"not used\". Every affected item needs a fix below.",
         "- Each affected call site as path:line, with what changed for it.",
         "- The exact code change you recommend at each site (as a small diff when possible),"
         " or say plainly that the upgrade needs no code change.",

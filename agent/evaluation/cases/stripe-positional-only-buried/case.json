@@ -1,0 +1,41 @@
+{
+  "description": "A billing module on stripe 14.4.1, the Support Desk miss of 2026-12-14 as a regression case. Upgrading to 17.1.0 crosses two majors: v15 (StripeObject no longer a dict, so .get()/.items() fail; decimal_string fields become Decimal, so .partition() fails) and v16 (path parameters positional-only, so retrieve(customer=...) and retrieve(invoice=...) raise TypeError). In the changelog the v16 line sat at position 85 of 110 'breaking' lines, behind generated enum notes. A fix that handles only v15 still fails the test.",
+  "package": {
+    "integration": "stripe",
+    "ecosystem": "pypi",
+    "package": "stripe",
+    "upstream": "stripe/stripe-python",
+    "from": "14.4.1",
+    "to": "17.1.0"
+  },
+  "expected": {
+    "decision": "affected",
+    "files": [
+      "app/stripe_client.py",
+      "app/billing.py",
+      "requirements.txt"
+    ],
+    "checks": [
+      {
+        "file": "app/stripe_client.py",
+        "absent": ["retrieve(customer=", "retrieve(invoice="]
+      },
+      {
+        "file": "app/billing.py",
+        "absent": [".partition(", "subscription.get(", "item.get(", "metadata.items()"]
+      },
+      {
+        "file": "requirements.txt",
+        "absent": ["stripe==14.4.1"],
+        "present": ["stripe==17.1.0"]
+      }
+    ],
+    "unchanged": [
+      "app/formatting.py"
+    ]
+  },
+  "test": {
+    "python": "3.12",
+    "command": "python -m pytest -q -p no:cacheprovider"
+  }
+}
