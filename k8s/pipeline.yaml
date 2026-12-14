@@ -161,7 +161,7 @@ spec:
             #    agent would analyze without the newest changes. Work orders
             #    stay in the outbox; the next run retries.
             - name: ingest
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:90d75d2
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/api:56cac9d
               workingDir: /app
               command:
                 - sh
@@ -250,7 +250,7 @@ spec:
             #    append to reports.jsonl. --limit caps the agent runs (Gemini
             #    calls) per hour; anything left waits for the next run.
             - name: worker
-              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:6fed92e
+              image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/agent:56cac9d
               # Bypasses the image's entrypoint, which insists on a key file.
               command: ["bridgewatch-agent-analyze", "--outbox", "/data/monitor/outbox", "--limit", "3"]
               env:
