@@ -14,4 +14,4 @@ evaluation:
 agent_eval:
   cases: all  # or a comma-separated list of case ids, e.g. pydantic-v2-layered-app
   configs: full,model-only
-  repeats: 1
+  repeats: 3

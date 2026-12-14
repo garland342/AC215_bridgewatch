@@ -1,0 +1,26 @@
+{
+  "full": {
+    "runs": 54,
+    "decision_accuracy": 1.0,
+    "correct_fixes": 0.9667,
+    "unnecessary_prs": 0.0,
+    "missed_prs": 0.0,
+    "collateral_edits": 0.0,
+    "checks_passed": 1.0,
+    "tests_passed": 0.9744,
+    "mean_seconds": 72.4,
+    "mean_tool_calls": 18.2
+  },
+  "model-only": {
+    "runs": 54,
+    "decision_accuracy": 0.9444,
+    "correct_fixes": 0.8,
+    "unnecessary_prs": 0.0,
+    "missed_prs": 0.0,
+    "collateral_edits": 0.0,
+    "checks_passed": 0.9583,
+    "tests_passed": 0.8462,
+    "mean_seconds": 44.5,
+    "mean_tool_calls": 9.5
+  }
+}

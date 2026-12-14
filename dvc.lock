@@ -70,3 +70,70 @@ stages:
       md5: a3c6d457355affab74204131217350bd.dir
       size: 1442898
       nfiles: 23
+  agent-eval:
+    cmd: uv run --project agent --locked bridgewatch-agent-eval --cases-only all
+      --configs full,model-only --repeats 3 --run-tests --run-dir 
+      agent/evaluation/dvc/run --metrics agent/evaluation/dvc/metrics.json
+    deps:
+    - path: agent/evaluation/cases
+      hash: md5
+      md5: e35590eff6a54e0920b3ee50372f3a9d.dir
+      size: 60322
+      nfiles: 185
+    - path: agent/pyproject.toml
+      hash: md5
+      md5: 93e167321312d4c57f6bfb379eed533f
+      size: 1457
+    - path: agent/src/bridgewatch_agent/agent.py
+      hash: md5
+      md5: 7455b05b618a8e6c37203b8710539cc7
+      size: 3450
+    - path: agent/src/bridgewatch_agent/config.py
+      hash: md5
+      md5: 5f7ed595d365dcf6fbe395e9e03bbb2d
+      size: 3727
+    - path: agent/src/bridgewatch_agent/edits.py
+      hash: md5
+      md5: 6d0f9305d84231ef5eca097dfec77955
+      size: 14900
+    - path: agent/src/bridgewatch_agent/evaluation.py
+      hash: md5
+      md5: 3ade1682521bfd6706a3471d1f7a0342
+      size: 28331
+    - path: agent/src/bridgewatch_agent/events.py
+      hash: md5
+      md5: 1643de1829367ea25f3f1fe5148ef84d
+      size: 10160
+    - path: agent/src/bridgewatch_agent/handle_event.py
+      hash: md5
+      md5: 5157f4351c3e4aa4fb6ab010a0028d72
+      size: 7588
+    - path: agent/src/bridgewatch_agent/onboarding.py
+      hash: md5
+      md5: 8e52af0afaee59b1a69629d976d9dc25
+      size: 13407
+    - path: agent/src/bridgewatch_agent/tools
+      hash: md5
+      md5: d502bdc779d0c3d2fd03cf2b1425c1f0.dir
+      size: 48618
+      nfiles: 6
+    - path: agent/uv.lock
+      hash: md5
+      md5: 8e0cd53bc47cdb1ab5c1323840c260ae
+      size: 251063
+    params:
+      params.yaml:
+        agent_eval:
+          cases: all
+          configs: full,model-only
+          repeats: 3
+    outs:
+    - path: agent/evaluation/dvc/metrics.json
+      hash: md5
+      md5: 4e6971e20eaaaf0cff52371ab71e518c
+      size: 571
+    - path: agent/evaluation/dvc/run
+      hash: md5
+      md5: 8b98ef000a63e9eccf0dac241febde51.dir
+      size: 605560
+      nfiles: 2
