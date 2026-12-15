@@ -1,6 +1,8 @@
 # GKE release and verification
 
-CI tests every pull request against the HTTP API through the dashboard proxy, including upload, dependency extraction, and a browser search against a disposable pgvector database. The Python matrix runs the RAG, monitor and agent unit suites with a 70% line coverage floor per package. The dashboard runs Node unit and Playwright tests. The Kubernetes job deploys the service images to a disposable kind cluster and retains replica logs. Both the API tests and the model acceptance gate must pass before a main-branch push can release to GKE.
+> **Not the production deployment.** This directory is the original single-backend design (in-cluster pgvector and Ollama). Today it is used only by CI's Kubernetes gate, which deploys it to a throwaway kind cluster on pull requests that change its inputs; the GKE release path it once had (a `deploy-gke` job in `ci.yml` and `gke.yml`) has been removed, so the release steps below are kept for reference only. the live system at https://bridgewatch.dev is the GitHub App on GKE Autopilot, defined in [k8s/](../../k8s/), [infra/](../../infra/__main__.py) and deployed by [CD](../../.github/workflows/deploy.yml).
+
+CI tests every pull request against the HTTP API through the dashboard proxy, including upload, dependency extraction, and a browser search against a disposable pgvector database. The Python matrix runs the RAG, monitor and agent unit suites with a 70% line coverage floor per package. The dashboard runs Node unit and Playwright tests. The Kubernetes job deploys the service images to a disposable kind cluster and retains replica logs.
 
 For a teammate hosting the demo in a new billing project, follow the [project handoff](HANDOFF.md).
 

@@ -39,7 +39,7 @@ consumer's job.
 | --- | --- |
 | `event_id` | SHA-256 of the stream and ref (64 hex characters). The same change always has the same id. |
 | `source_id` | The watched source in `monitor/sources.json`, e.g. `openai-python`. |
-| `integration` | The upstream product: `openai`, `stripe`, `github`, `twilio`. Equals each document's `provider`. |
+| `integration` | The upstream product, as named in `monitor/sources.json` (e.g. `openai`, `anthropic`, `stripe`, `pydantic`, `httpx`; 21 names in all). Equals each document's `provider`. |
 | `source_kind` | What the repository holds: `openapi_spec`, `sdk_source`. |
 | `repository` | The **upstream** GitHub repository that changed, as `owner/name` (e.g. `openai/openai-python`), from `monitor/sources.json`. Not the repository the agent investigates; that one is the agent's workspace. |
 | `stream` | `commits` (a commit touched the watched path) or `releases` (a release was published). |
@@ -63,8 +63,8 @@ URL pinned to `commit_sha`, the thing to cite), `commit_sha`, `committed_at`,
 for now). The list can be empty, e.g. for a watch-only stream.
 
 Only formats the RAG service can chunk are searchable through
-`search_documentation`; today that is `markdown`. An `openapi_json` document is
-still valid evidence to cite, but its content is not in the search index.
+`search_documentation`: `markdown`, `openapi_json` and `openapi_yaml`
+([documents.py](../rag/src/bridgewatch_rag/documents.py)).
 
 ### Guarantees
 
@@ -93,16 +93,19 @@ still valid evidence to cite, but its content is not in the search index.
 The envelope is the payload in every delivery mechanism; consumers never read
 the monitor's files directly.
 
-- **GitHub `repository_dispatch`** (automatic): `bridgewatch-monitor notify`
+- **An outbox message** (hosted analysis, what production uses): for
+  subscribers with `"delivery": "hosted"` (every GitHub App subscription),
+  `notify` writes `{"repository": "owner/name", "envelope": ...}` to
+  `monitor/data/outbox/` (the state bucket in the cluster), which BridgeWatch's
+  worker (`bridgewatch-agent-analyze`) consumes. The outbox also carries review
+  requests without an envelope, `{"repository": ..., "onboarding": {"packages":
+  [...]}}`, written by the webhook; they are outside this contract.
+- **GitHub `repository_dispatch`** (the earlier design): `bridgewatch-monitor notify`
   sends each new live change to the repositories in the monitor's subscriber list (`monitor/data/subscribers.json`)
   with event type `bridgewatch-upstream-change` and the envelope as
   `client_payload`. A workflow reads it as `github.event.client_payload` (see
   [`.github/workflows/bridgewatch.yml`](../.github/workflows/bridgewatch.yml)).
   The envelope's three top-level properties fit GitHub's limit of ten.
-- **An outbox message** (hosted analysis): for subscribers with
-  `"delivery": "hosted"`, `notify` writes `{"repository": "owner/name",
-  "envelope": ...}` to `monitor/data/outbox/`, which BridgeWatch's worker
-  (`bridgewatch-agent-analyze`) consumes.
 - **A pipe** (by hand):
 
   ```bash
@@ -113,10 +116,10 @@ Later, a queue (e.g. Pub/Sub) can carry the same payload. Whatever the
 transport, a consumer may receive an envelope twice and should recognise the
 repeat by `event_id`.
 
-### Not part of this contract (yet)
+### Not part of this contract
 
-Which repositories an event affects. That needs each repository's
-dependencies (`requirements.txt`, `pyproject.toml`) and a mapping from
-integration to Python package (`openai` → `openai`; a Twilio *specification*
-release is not a `twilio` package release). Until then, whoever runs the agent
-chooses the repository workspace.
+Which repositories an event affects. The monitor decides that before
+delivery: each source's `packages` in `monitor/sources.json` maps registry
+packages to an integration, subscriptions record which integrations each
+repository uses (from its dependency files), and `notify` writes one message
+per affected repository. The envelope itself stays repository-independent.

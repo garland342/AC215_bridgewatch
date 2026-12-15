@@ -74,7 +74,7 @@ uv run bridgewatch-agent-eval --check-cases --run-tests  # + tests fail before t
 
 | Name | Tools |
 |---|---|
-| `full` | production: SDK diff (`compare_package_versions`), PyPI/npm facts (`check_package_versions`), `search_documentation`, file tools, `propose_edit` |
+| `full` | production: release notes (`read_package_changelog`), SDK diff (`compare_package_versions`), PyPI/npm facts (`check_package_versions`), `search_documentation`, file tools, `propose_edit` |
 | `model-only` | file tools and `propose_edit` only: the model's own knowledge. The baseline the tools must beat. |
 
 ## Running it
@@ -97,7 +97,7 @@ uv run bridgewatch-agent-eval --case httpx-proxies-removed --config full   # one
   60 calls an hour, not enough for one full run. Any token that can read public repositories works
   (a fine-grained token with no repository access).
 - **Cost:** each case is one agent run per configuration (a minute or two and some Gemini calls). The
-  full batch is 18 cases × 2 configurations = 36 runs; `--repeats 3` triples it.
+  full batch is 19 cases × 2 configurations = 38 runs; `--repeats 3` triples it.
 
 Each run writes `results/<UTC time>/results.json` and `summary.md` (the tables below), or straight
 into `--run-dir DIR`. Every result keeps the report, the **diff of the proposed edits** and the **end
@@ -118,13 +118,18 @@ uvx --from 'dvc[gs]' dvc exp run agent-eval -S agent_eval.cases=pydantic-v2-laye
 
 - **Dependencies** (`deps`): the cases, the harness, the prompts (`onboarding.py`, `events.py`,
   `edits.py`), the agent, its tools and the locked dependencies. DVC hashes them; the stage reruns
-  only when one changes, because a run costs 36 agent reviews. (The retrieval stage `evaluate` is
+  only when one changes, because a run costs 114 agent reviews (19 cases × 2 configurations × 3 repeats). (The retrieval stage `evaluate` is
   `always_changed`; this one deliberately isn't.)
 - **Parameters** (`params.yaml`, `agent_eval`): which cases (`all` or a comma list), which
   configurations, how many repeats. Changing one reruns the stage.
 - **Outputs**: `agent/evaluation/dvc/run/` (results and summary, stored in the DVC remote) and
   `agent/evaluation/dvc/metrics.json` (committed to git: the numbers per configuration as fractions).
   `dvc.lock` records which file versions produced them; commit it with the metrics.
+- **After an experiment** (`dvc exp run -S ...`): `-S` writes the changed parameter into
+  `params.yaml`, and the run overwrites `metrics.json` and `dvc.lock` with that experiment's
+  numbers. Unless the experiment should become the new baseline, put them back before
+  committing: `git restore params.yaml dvc.lock agent/evaluation/dvc/metrics.json`.
+  The experiment stays listed in `dvc exp show`.
 
 ## What the summary reports
 
@@ -137,6 +142,78 @@ Per configuration:
 - **Missed PRs:** affected cases without a PR.
 - **Collateral edits:** reviews that edited a file the case says must stay unchanged.
 - Mean seconds and tool calls per review, and one row per case.
+
+## Results
+
+### Baseline: 18 cases × 2 configurations × 3 repeats
+
+108 runs through the DVC stage `agent-eval` (2026-12-14; metrics in
+[dvc/metrics.json](dvc/metrics.json)). Case 19 (`stripe-positional-only-buried`)
+was added afterwards and is run on its own.
+
+| | full | model-only |
+|---|---|---|
+| Decision accuracy | 54/54 (100%) | 51/54 (94%) |
+| Correct fixes (affected cases) | 29/30 (97%) | 24/30 (80%) |
+| Unnecessary / missed pull requests | 0/24, 0/30 | 0/24, 0/30 |
+| Collateral edits | 0/54 | 0/54 |
+| Static checks passed | 72/72 (100%) | 69/72 (96%) |
+| Case tests passed | 38/39 (97%) | 33/39 (85%) |
+| Mean time / tool calls per review | 72 s / 18.2 | 44 s / 9.5 |
+
+Where the configurations differ, each failure repeats in all of its runs, so
+these are consistent gaps, not noise:
+
+- **`requests-yanked-release`.** model-only said `not_affected` in 3/3 runs;
+  full said `blocked` in 3/3. A model can't know a release was yanked; the
+  registry tool can.
+- **`httpx-indirect-options`.** model-only failed the test in 3/3 runs: it
+  missed the `proxies` key hidden in a settings dict unpacked with `**`. Full
+  passed 3/3.
+- **`pydantic-v2-layered-app`.** model-only failed 3/3, full 1/3. These are
+  runtime-only Pydantic changes (`Optional` fields that become required, a
+  `str` field fed integers).
+
+The upstream tools cost about 1.6× the time and 1.9× the tool calls, for +6
+points of decision accuracy, +17 points of correct fixes and +12 points of
+tests passed.
+
+### Experiment: the Pydantic migration guide as a source
+
+A DVC experiment (3 repeats, the pydantic case) ingested Pydantic's official
+migration guide into the documentation index. Tests passed went from 0/3 to
+2/3; all three runs applied the guide's `coerce_numbers_to_str` advice and cited
+it. The agent is limited by its evidence: adding the right document measurably
+fixed a class of misses.
+
+### Cases that came from production misses
+
+| Miss | Cause | What changed |
+| --- | --- | --- |
+| openai 3.36 → 3.68 called safe | GitHub's compare API lists at most 300 files; the folder with the 3.37.0 break was cut off | The compare tool reports truncation; the changelog tool reads every release note in the range; case `openai-long-range-structured-instructions` |
+| Same "Review now", different answer | Search results depended on the queries the model wrote | The changelog tool returns the same sections for the same versions every time |
+| Support Desk, four packages in one review: 7 test failures | Stripe 16's positional-only change was 85th of 110 "breaking" lines, behind generated notes; a Pydantic `str` field was fed integers | The changelog tool ranks library changes first (Stripe 14 → 17: 110 lines became 45, the break moved from 85th to 12th); the prompt asks the agent to check the values that reach a changed API; case `stripe-positional-only-buried`. A re-review went from 7 failures to 3 |
+
+Single-package reviews in production passed their repositories' own CI (an
+added `anthropic` 0.125 → 2.20, a live `openai` 3.69.0 release, and the
+meeting-notes demo's httpx and Pydantic upgrade). The four-package review still
+misses one change.
+
+### Limitations
+
+- The cases are small and written by us; real repositories are larger and
+  messier.
+- The agent isn't deterministic. Single runs can mislead; the 3-repeat baseline
+  measures the variance.
+- Static checks are string checks and can be fooled; tests are stronger, and
+  every affected case but `openai-chat-completion-v1` has one.
+- The agent reads code but never runs it, so a fix can look right and fail at
+  runtime. Running the repository's tests in a sandbox before opening a pull
+  request is the main next step.
+- Runs use the deployed documentation search (Cloud SQL), so results can shift
+  as the corpus grows.
+- Only one case covers several packages at once, and that is where production
+  reviews struggled most.
 
 ## Adding a case
 

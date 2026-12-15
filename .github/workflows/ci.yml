@@ -1,5 +1,6 @@
 # Continuous integration: lint, test (with coverage), and build every service
-# on every push and pull request. Main promotes the validated release to GKE.
+# on pull requests and pushes to main. Deployment to GKE is a separate workflow,
+# deploy.yml (CD), which starts when this workflow passes on main.
 name: CI
 
 on:
@@ -315,71 +316,4 @@ jobs:
         if: always()
         with:
           name: kubernetes-evidence
-          path: release-evidence/
-      - name: Export the tested images for main deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker save "$IMAGE_PREFIX/rag:$REVISION" "$IMAGE_PREFIX/agent:$REVISION" "$IMAGE_PREFIX/dashboard:$REVISION" | gzip -1 > /tmp/release.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          name: tested-images
-          path: /tmp/release.tar.gz
-          retention-days: 1
-          compression-level: 0
-
-  deploy-gke:
-    name: Deploy validated main revision to GKE
-    # Runs only once GKE is configured (see docs/kubernetes.md); until then it
-    # is skipped rather than failing at the authentication step.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GKE_CLUSTER != ''
-    needs: [python, dashboard, containers, search-database, local-rag-browser, kubernetes]
-    runs-on: ubuntu-latest
-    environment: production
-    permissions:
-      contents: read
-      id-token: write
-    concurrency:
-      group: bridgewatch-production
-      cancel-in-progress: false
-    env:
-      REVISION: ${{ github.sha }}
-      RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-      NAMESPACE: ${{ vars.K8S_NAMESPACE || 'bridgewatch' }}
-      IMAGE_PREFIX: ${{ vars.ARTIFACT_REGISTRY }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v3
-      - uses: google-github-actions/get-gke-credentials@v3
-        with:
-          cluster_name: ${{ vars.GKE_CLUSTER }}
-          location: ${{ vars.GKE_LOCATION }}
-          project_id: ${{ vars.GCP_PROJECT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: tested-images
-          path: /tmp/release
-      - uses: actions/download-artifact@v4
-        with:
-          name: kubernetes-evidence
-          path: /tmp/validated
-      - name: Publish exact tested images and deploy verified model
-        env:
-          VALIDATED_MODEL: /tmp/validated/model.json
-        run: |
-          : "${IMAGE_PREFIX:?Set ARTIFACT_REGISTRY to the registry repository path}"
-          gcloud auth configure-docker "${IMAGE_PREFIX%%/*}" --quiet
-          docker load -i /tmp/release/release.tar.gz
-          for service in rag agent dashboard; do
-            docker tag "bridgewatch/$service:$REVISION" "$IMAGE_PREFIX/$service:$REVISION"
-            docker push "$IMAGE_PREFIX/$service:$REVISION"
-          done
-          deploy/k8s/release.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gke-release-evidence
           path: release-evidence/

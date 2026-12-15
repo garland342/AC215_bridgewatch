@@ -141,3 +141,86 @@ uv run --project rag --all-groups --locked dvc pull
 
 Applying an experiment changes tracked workspace files. Git stores experiment
 references and pointers; the configured GCS DVC remote stores snapshot/run bytes.
+
+## Changes since Milestone 2
+
+Since Milestone 2, the project added DVC/DVCLive tracking, labeled vector/hybrid
+retrieval evaluation, a three-stage Vertex pipeline, authenticated Cloud Run
+serving, structured production logging, and independent vulnerability monitoring.
+RAG indexing and evaluation are the project's proposed training equivalent;
+no model weights are trained or fine-tuned. Acceptance of that substitution
+should be confirmed with the TF. See the [evidence](#recorded-system-checks-november-9)
+for actual execution results and limitations, and the
+[runbook](../../RUNBOOK.md) for reproduction and tests.
+
+## Reproduce Milestone 3
+
+### Reproduce tracked evaluation
+
+Install `uv`, copy `.env.example` to `.env`, and configure the existing GCP/SQL
+resources. Sign in with both `gcloud auth login` and
+`gcloud auth application-default login`. In a separate terminal, keep the SQL
+proxy running (match `PGHOST`/`PGPORT` in `.env`):
+
+```bash
+cloud-sql-proxy --address 127.0.0.1 --port 5433 \
+  bridgewatch-511901:us-east1:bridgewatch-pg
+```
+
+Then, from the repository root:
+
+```bash
+uv sync --project rag --all-groups --locked
+uv run --project rag --all-groups --locked dvc pull data/rag-eval/corpus.dvc
+uv run --project rag --all-groups --locked python rag/scripts/run_evaluation.py --dry-run
+uv run --project rag --all-groups --locked --env-file .env \
+  dvc exp run -n m3-review-hybrid -S retrieval.mode=hybrid
+uv run --project rag --all-groups --locked dvc exp show --no-pager
+```
+
+Use a unique experiment name on repeat runs. DVC/DVCLive is the W&B equivalent:
+parameters, code/corpus hashes, retrieval metrics, per-query results, exact
+vectors, and an HTML tracker report are preserved under
+`rag/artifacts/evaluation/current/`. The frozen benchmark has four documents,
+22 scored test questions, and four out-of-corpus diagnostics. Use the development
+split for tuning; the commands above reproduce the selected test configuration.
+See [evaluation setup and experiment restoration](../../RUNBOOK.md#evaluate-and-track-runs).
+
+### Run Vertex AI and redeploy Cloud Run
+
+Follow the [managed pipeline commands](../../RUNBOOK.md#run-the-managed-pipeline)
+in order: set project/region variables, provision identities and secrets,
+build and resolve the immutable evaluation/API images, package the frozen data,
+then submit and inspect the Vertex run. The three stages materialize the
+hash-checked dataset, ingest an isolated collection, and evaluate retrieval.
+Each uses 1 CPU / 2 GiB with caching disabled. This workflow does not fine-tune
+the embedding model.
+
+The [Cloud Run commands](../../RUNBOOK.md#deploy-and-call-the-api) deploy the
+selected evaluated collection with `python -m deploy.manage deploy`; rerun
+with a new immutable image digest to redeploy. The service uses 1 CPU / 512 MiB,
+0–2 instances, Secret Manager credentials, and a SELECT-only database identity.
+Exact recorded values are in [deploy/milestone3.json](../../../deploy/milestone3.json).
+These commands require access to the team's billed cloud resources; the runbook
+also documents setup for another project.
+
+### Call the deployed API
+
+Your Google account must first be granted Cloud Run invoker access by a team
+administrator, using the runbook's `deploy.manage invokers` command.
+
+```bash
+export SERVICE_URL=https://bridgewatch-rag-730570661910.us-east1.run.app
+curl --fail-with-body -i -X POST "$SERVICE_URL/search" \
+  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"What parameters can I provide when creating a Stripe customer?","provider":"stripe","limit":3}'
+```
+
+The JSON response contains `query` and ranked `results` with passage `content`,
+`source_uri`, and citation/ranking metadata. `/health` checks the process;
+`/version` identifies the deployed code, model, corpus, and retrieval settings.
+See the [complete endpoint and error reference](../../internal/backend-api.md).
+Cloud uploads are disabled; the repository analysis dashboard runs locally.
+[Monitoring instructions](../../RUNBOOK.md#monitor-production) explain how to
+find structured requests and errors in Cloud Logging using `X-Request-ID`.

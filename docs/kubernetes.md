@@ -1,14 +1,16 @@
 # Kubernetes deployment and model promotion
 
+> **This is CI's Kubernetes gate, not the production cluster.** It describes the `deploy/k8s` design that CI deploys to a throwaway kind cluster on pull requests that change its inputs (or on a manual run). The live system at https://bridgewatch.dev runs on GKE Autopilot from [k8s/](../k8s/) and [infra/](../infra/__main__.py), deployed by [CD](../.github/workflows/deploy.yml); its scaling evidence is in [docs/scaling](scaling/README.md). The "Connecting a persistent GKE target" section below is kept for reference; the CI job it described has been removed.
+
 BridgeWatch deploys the repository analysis flow into a private Kubernetes namespace. A dashboard Service proxies to the RAG and agent APIs. They share a single backend pod so the agent can read uploaded repositories from a read-only mount. PostgreSQL with pgvector and Ollama each use their own persistent volume. The dashboard is stateless and scales independently. The repository's upstream monitor remains a separately operated collector. The validation and deployment inputs are the reviewed snapshots and catalog revisions committed to Git.
 
 ## What CI exercises
 
-Every pull request and push runs unit tests for RAG, agent, monitor and dashboard, including unit tests in the first-party container environments. Browser tests exercise upload, extraction, retrieval and streamed analysis. The Kubernetes job creates a kind cluster, builds the candidate index, fits and checks the retrieval cutoff, deploys the services, changes the dashboard replica count and calls the exposed APIs through nginx. It publishes the training log, per-query metrics and scaling log as the **kubernetes-evidence** artifact. PostgreSQL and Ollama use upstream images and are exercised by integration tests.
+Every pull request and push to `main` runs unit tests for RAG, agent, monitor and dashboard, including unit tests in the first-party container environments. The Kubernetes job below runs only on pull requests that change its inputs, or on a manual run. Browser tests exercise upload, extraction, retrieval and streamed analysis. The Kubernetes job creates a kind cluster, builds the candidate index, fits and checks the retrieval cutoff, deploys the services, changes the dashboard replica count and calls the exposed APIs through nginx. It publishes the training log, per-query metrics and scaling log as the **kubernetes-evidence** artifact. PostgreSQL and Ollama use upstream images and are exercised by integration tests.
 
 Each Python service independently requires at least 70% of executable lines in its application package. Branch coverage is also measured. Each **reports-rag**, **reports-agent** and **reports-monitor** artifact includes a per-function list of uncovered lines in **coverage-gaps.txt**, plus machine-readable coverage and JUnit results. The suite excludes external scripts and notebooks from this line denominator. Some gaps are exercised by separate integration jobs whose coverage is recorded independently.
 
-| Package | Measured line coverage in the first Kubernetes push | Examples of functions with uncovered lines |
+| Package | Measured line coverage in the first Kubernetes push (historical; current numbers in [TESTING.md](TESTING.md#coverage)) | Examples of functions with uncovered lines |
 | --- | --- | --- |
 | RAG | 831/903 (92.03%) | Database connection failures, Vertex embedding, model loading, snapshot input validation |
 | Agent | 610/836 (72.97%) | Live Gemini inspection and CLI entry points, repository read error paths |
@@ -24,7 +26,7 @@ Each Python service independently requires at least 70% of executable lines in i
 4. Evaluate the selected cutoff once on the held-out split for this release. Require at least 13 answerable and three unanswerable cases, Hit@1 and complete evidence@5 of at least 60%, positive result coverage of at least 90%, and zero false accepts. These floors preserve the recorded 12-package baseline. Complete evidence requires every labeled passage to be present. With the original labels, the first Kubernetes run scored 8/13 at rank one, 8/13 complete at five, 13/13 with some result and 0/3 false accepts, at a learned cutoff of 0.70. The small question set limits what those numbers establish.
 5. Passing validation enables rollout of that collection and cutoff. Under the hybrid API's default gate, a package-scoped query of four or more words can also match its literal phrase in a candidate passage. An explicitly supplied similarity bound is strict. Separate API regressions exercise exact release text and an unsupported question.
 
-New commits to the catalogs, snapshots, labels or application code automatically run this process. To add a source, commit its URI, immutable revision and hash, plus reviewed evidence labels where appropriate. A new dataset must keep previous labels valid or update them in review. Uploaded user repositories trigger analysis only. Upstream publication enters the release pipeline when its revised catalog or snapshot is committed. Quality scores apply to retrieval; agent output quality needs its own labeled evaluation.
+Pull requests that change the catalogs, snapshots, labels or application code run this process. To add a source, commit its URI, immutable revision and hash, plus reviewed evidence labels where appropriate. A new dataset must keep previous labels valid or update them in review. Uploaded user repositories trigger analysis only. Upstream publication enters the release pipeline when its revised catalog or snapshot is committed. Quality scores apply to retrieval; agent output quality needs its own labeled evaluation.
 
 ## Scaling evidence
 
@@ -42,6 +44,8 @@ kubectl -n bridgewatch get deployment/dashboard
 ```
 
 ## Connecting a persistent GKE target
+
+> **Kept for reference.** The CI job these settings fed (`deploy-gke`) has been removed. Production is deployed by [CD](../.github/workflows/deploy.yml) to the cluster defined in [infra/](../infra/__main__.py); see the [README](../README.md#production-deployment-gke).
 
 A team cloud administrator supplies a GKE cluster with a reachable control plane, linux/amd64 nodes, a default storage class for ReadWriteOnce volumes, capacity for CPU inference, and an Artifact Registry Docker repository. The existing Cloud Run deployment is a separate target. With kubectl authenticated to the chosen GKE context, create the namespace and its database password once.
 

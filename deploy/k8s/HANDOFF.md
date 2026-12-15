@@ -1,5 +1,7 @@
 # Host the BridgeWatch demo in your GCP project
 
+> **Not the production deployment.** This handoff targets the original `deploy/k8s` design and a CI `deploy-gke` job that has since been removed, so these steps no longer deploy anything; kept for reference. the live system at https://bridgewatch.dev is the GitHub App on GKE Autopilot, defined in [k8s/](../../k8s/), [infra/](../../infra/__main__.py) and deployed by [CD](../../.github/workflows/deploy.yml); to recreate that in another project, run the Pulumi program in `infra/` and apply `k8s/`.
+
 You can run the demo with your Google account and billing project. You need admin access to the GitHub repository's Actions environments (or a teammate who can set the variables for you), and permission to enable services, manage IAM and create GKE resources in your project. The app rebuilds its index from the repository's seed documents. Existing uploaded repositories, Cloud SQL records and historical experiment artifacts are outside this redeployment.
 
 1. In Google Cloud Console, create a dedicated demo project and link it to **your active billing account**. Open Cloud Shell as yourself. These commands create billable resources. Choose a region where your project has GKE quota and Vertex AI access. [GKE setup](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/creating-an-autopilot-cluster)

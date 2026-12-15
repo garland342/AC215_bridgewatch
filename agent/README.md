@@ -1,15 +1,60 @@
 # BridgeWatch AI Agent Harness
 
-This directory will contain BridgeWatch's autonomous software-maintenance agent.
-The agent receives upstream API or SDK change events, investigates their impact on
-a designated Python repository, proposes focused changes, and validates those
-changes in an isolated execution environment.
+The agent reviews a repository against an upstream SDK upgrade, decides whether
+the repository's code is affected, and proposes the fix. In production it runs
+inside the review worker (`bridgewatch-agent-analyze`), which turns its result
+into a pull request, an issue or nothing. This README starts with how a review
+works today. [Hosted analysis](#hosted-analysis), [Docker integration](#docker-integration)
+and the model notes after it are also current; the [Original design](#original-design)
+sections describe the first prototype and remain for reference.
 
-The agent is intentionally separate from the existing `monitor/`, `rag/`, and
-`dashboard/` components. Integration points should be explicit and small so that
-each component can evolve independently.
+## How a review works
 
-## Current architecture
+**Input.** One upgrade or several: package, ecosystem, the version the
+repository uses and the version to review (the latest release, or a specific
+release event). The worker clones the repository's default branch into a
+temporary workspace.
+
+**Model.** Gemini on Vertex AI (`BRIDGEWATCH_AGENT_MODEL`, with
+`BRIDGEWATCH_AGENT_FALLBACK_MODELS` tried in turn when a call is rate-limited).
+One Google ADK agent with ordinary, separately tested Python tools.
+
+**Tools.**
+
+| Tool | What it gives the agent | Code |
+| --- | --- | --- |
+| `read_changelog` / `read_package_changelog` | Every release-note section in the version range, breaking changes first: library changes, then API field changes; generated "Add support for…" notes are only counted | [tools/changelog.py](src/bridgewatch_agent/tools/changelog.py), [onboarding.py](src/bridgewatch_agent/onboarding.py) |
+| `compare_sdk_versions` / `compare_package_versions` | The SDK's source diff between the two tags (and says when GitHub truncated the list) | [tools/sdk_diff.py](src/bridgewatch_agent/tools/sdk_diff.py), [onboarding.py](src/bridgewatch_agent/onboarding.py) |
+| `check_package_versions` | Registry facts from PyPI/npm: yanked releases, required Python | [tools/package_registry.py](src/bridgewatch_agent/tools/package_registry.py) |
+| `search_documentation` | Hybrid search over the ingested changelogs, API specs and migration guides | [tools/retrieval.py](src/bridgewatch_agent/tools/retrieval.py) |
+| `list_files`, `read_file`, `search_code` | The repository, read-only, inside the workspace | [tools/repository.py](src/bridgewatch_agent/tools/repository.py) |
+| `propose_edit` | Records an edit (`path`, exact `before`, `after`); rejects it at once if `before` isn't found exactly once, so the agent can correct it | [edits.py](src/bridgewatch_agent/edits.py) |
+
+Upstream targets come from the message, never from the model, and upstream text
+is passed in delimited data blocks as a prompt-injection guard.
+
+**Output.** A markdown report with a verdict (`affected`, `not_affected` or
+`blocked`), the affected `path:line` sites with cited evidence, and the
+proposed edits, including the version pin. The worker then:
+
+| Result | What appears on GitHub |
+| --- | --- |
+| Edits that change code | A pull request on `bridgewatch/<package>` (or `bridgewatch/upgrades` for a full review) with the report as its body; an earlier issue for the same review is closed |
+| `not_affected` | Nothing; the review is recorded on the dashboard |
+| `blocked`, no verdict, or `affected` without a code edit (a version bump alone isn't worth a PR) | An issue, so a person looks |
+
+Every review is also recorded in the repository's report file, which the
+dashboard's repository and review pages read.
+
+**Quality.** Measured on labeled cases with tests run in Docker; see
+[evaluation/README.md](evaluation/README.md#results). In the 108-run baseline
+(18 cases, 3 repeats), the agent with its tools made the correct decision in
+100% of runs and a correct fix in 97% of affected runs, against 94% and 80% for
+the same model without upstream tools.
+
+## Original design
+
+*(The first prototype's plan, kept for reference. Some of it was built differently or not at all: there is no web search or test execution tool, the report now ends with a `Verdict:` line, the GitHub App decides which repositories a change affects, and the worker opens pull requests itself.)*
 
 The intended flow is:
 
@@ -152,9 +197,11 @@ key. For each message the monitor's `notify` wrote to the outbox
 2. runs the same trigger rules, task message and agent as
    `bridgewatch-agent-handle-event`, with the clone as the workspace and
    `BRIDGEWATCH_RAG_URL` as the search service;
-3. opens an issue titled "BridgeWatch: <integration> <version>" with the
-   report, or updates the one it opened for the same event (found by a hidden
-   `<!-- bridgewatch-event: ... -->` marker);
+3. reports the result: a pull request with the agent's edits when the
+   repository is affected, an issue when the agent can't decide, nothing when
+   it isn't affected (see [How a review works](#how-a-review-works)). A review
+   updates the pull request or issue it opened before for the same change
+   (found by a hidden `<!-- bridgewatch-event: ... -->` marker);
 4. deletes the clone, and moves the message to `outbox/done/`.
 
 Malformed or refused messages (e.g. backfilled events) move to
@@ -172,12 +219,12 @@ It works as the BridgeWatch GitHub App (`BRIDGEWATCH_APP_ID` plus
 `BRIDGEWATCH_APP_PRIVATE_KEY_PATH`, an absolute path, or
 `BRIDGEWATCH_APP_PRIVATE_KEY`). For each message it looks up the installation
 covering the repository and mints a token for that repository alone, valid
-for an hour, just before cloning; the same token opens the issue, so issues
+for an hour, just before cloning; the same token opens the pull request or issue, so both
 come from `bridgewatch-ac-215[bot]`. No personal token is used. The token
 reaches git through `GIT_CONFIG_*` environment variables as an HTTP header,
 never on the command line or in the clone's `.git/config`. The clone
-is read, never executed, and deleted after each run; only the verdict and its
-citations are kept, in the issue. Search and the model are whatever the
+is read, never executed, and deleted after each run; only the report and the
+proposed edits are kept. Search and the model are whatever the
 environment points at: locally, the search stack
 (`docker compose -f compose.yaml -f compose.search.yaml up -d rag`, which
 reads the `upstream-monitor` collection) and Gemini on Vertex AI through

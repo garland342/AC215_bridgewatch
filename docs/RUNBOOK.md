@@ -6,14 +6,47 @@ Use the [architecture](internal/architecture.md),
 [API reference](internal/backend-api.md), and
 [recorded evidence](evidence/milestone3/README.md) for design, contracts, and results.
 
-[Local app](#run-locally) · [Ingestion](#ingest-documentation) ·
+[Production](#operate-production-gke) · [Local app](#run-locally) · [Ingestion](#ingest-documentation) ·
 [Evaluation](#evaluate-and-track-runs) · [Vertex](#run-the-managed-pipeline) ·
 [Deployment](#deploy-and-call-the-api) · [Logs](#monitor-production) ·
 [Tests](#test-and-review-evidence)
 
-## Run automatic repository maintenance
+## Operate production (GKE)
 
-Install the GitHub workflow once in the target repository and configure its Gemini key, test image and test command. The default-branch workflow monitors mapped dependencies, reviews changed documentation against the checkout, runs the repository tests for proposed edits, and pushes successful migrations. Use the Actions run history for status and the coverage artifact for unmapped packages. [Installation and retry behavior](../integrations/github/README.md)
+The live system at https://bridgewatch.dev runs on the GKE Autopilot cluster
+`bridgewatch` (project `bridgewatch-511901`, region `us-east1`, namespace
+`bridgewatch`). Repositories connect by installing the BridgeWatch GitHub App;
+there is nothing to install in a repository. What runs where is in the
+[README](../README.md#production-deployment-gke).
+
+```bash
+gcloud container clusters get-credentials bridgewatch --location us-east1 --project bridgewatch-511901
+
+kubectl -n bridgewatch get deployments,cronjobs,jobs,pods      # what is running
+kubectl -n bridgewatch logs deploy/webhook -c webhook --since=1h   # GitHub App events, review Jobs started
+kubectl -n bridgewatch logs deploy/api -c api --since=1h           # backend API requests
+kubectl -n bridgewatch logs job/<review-job> -c worker             # one review (names: kubectl get jobs)
+kubectl -n bridgewatch create job --from=cronjob/pipeline pipeline-manual-$(date +%s)   # run the hourly pipeline now
+```
+
+- **Deploy:** merge to `main`. After CI passes, the
+  [CD workflow](../.github/workflows/deploy.yml) builds the four images (tagged
+  with the commit), rolls them out with `kubectl apply -f k8s/`, and checks the
+  live site. A manual run works only on `main`: Google trusts no other branch.
+- **Infrastructure:** `cd infra && pulumi preview && pulumi up` (cluster,
+  registry, identities, state bucket, budget alert, CD trust). Pulumi's state
+  is in `gs://bridgewatch-511901-pulumi-state`, encrypted with Cloud KMS.
+- **Shared state:** subscriptions, the outbox and review records are files in
+  `gs://bridgewatch-511901-state`, mounted at `/data/monitor` in the pods.
+- **Cloud SQL:** `bridgewatch-pg` runs continuously because production depends
+  on it; check it with `./deploy/cloud-sql status`, and see
+  [AGENTS.md](../AGENTS.md) before running anything against it.
+- **Scaling:** [docs/scaling](scaling/README.md) and `deploy/scaling-demo.sh`.
+
+The sections below on the managed Vertex pipeline, Cloud Run deployment and
+Cloud Run logs describe the Milestone 3 deployment and are kept for
+reproducing that milestone. The earlier GitHub Action is documented in
+[integrations/github](../integrations/github/README.md).
 
 ## Configure
 
@@ -32,7 +65,8 @@ uv sync --project rag --all-groups --locked
 ```
 
 These sign-ins serve different clients: `gcloud` and Python's Application
-Default Credentials. Containers in Cloud Run and Vertex use runtime identities.
+Default Credentials. Pods on GKE use Workload Identity (and Milestone 3's Cloud
+Run and Vertex jobs used runtime identities).
 
 ## Run locally
 
@@ -42,7 +76,9 @@ Start the upload/inspection app without cloud dependencies:
 docker compose up --build -d rag dashboard
 ```
 
-Open http://localhost:8080. To upload from a terminal:
+Open http://localhost:8080. The page opens on Repositories (connected GitHub
+repositories); the upload page is at http://localhost:8080/#/upload. To upload
+from a terminal:
 
 ```bash
 curl -F 'file=@myrepo.zip' http://localhost:8080/api/repos
@@ -152,6 +188,9 @@ for the small benchmark's limits and restoring shared experiment records.
 
 ## Run the managed pipeline
 
+*Milestone 3: the managed Vertex AI workflow. Production's hourly pipeline is
+the GKE CronJob ([k8s/pipeline.yaml](../k8s/pipeline.yaml)).*
+
 The Vertex workflow runs three independent containers: materialize the pinned
 dataset, ingest into an isolated collection, then evaluate. Typed artifacts
 connect the stages; no laptop filesystem or local proxy is shared with workers.
@@ -254,6 +293,10 @@ build identity can be selected with `--service-account EMAIL` on build commands.
 
 ## Deploy and call the API
 
+*Milestone 3: the Cloud Run deployment of the retrieval API. Production is
+deployed by CD to GKE ([Operate production](#operate-production-gke)); its API
+is https://bridgewatch.dev/api/, unauthenticated through the dashboard.*
+
 Deploy the immutable image and the collection that passed evaluation:
 
 ```bash
@@ -297,6 +340,11 @@ preserves allowlisted response headers and never saves the identity token.
 The [API reference](internal/backend-api.md) lists endpoints and error formats.
 
 ## Monitor production
+
+*Milestone 3: logs and metrics for the Cloud Run service. For the GKE cluster,
+use `kubectl logs` ([Operate production](#operate-production-gke)) or Cloud
+Logging with `resource.type="k8s_container"` and
+`resource.labels.namespace_name="bridgewatch"`.*
 
 Cloud Run collects request logs and container stdout/stderr. Structured request
 records add route, status, elapsed time, request ID, model/ranking settings, and
@@ -344,4 +392,4 @@ for actual results, screenshots, known limits, and experiment restoration.
 Generated working outputs stay in ignored `artifacts/` and `rag/artifacts/`;
 only selected review artifacts are kept in `docs/evidence/`.
 
-[GKE deployment, scaling evidence and ML acceptance criteria](../deploy/k8s/README.md)
+[CI's Kubernetes gate and ML acceptance criteria](../deploy/k8s/README.md) (production scaling: [docs/scaling](scaling/README.md))
