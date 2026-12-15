@@ -27,8 +27,8 @@ when openai 3.69.0 arrives while the 3.68.0 PR is still open, the review
 force-updates the same branch and edits that PR (title included) instead of
 opening a second one. Bridgewatch never merges.
 
-A PR is opened only for edits that change code (``hosted._pull_request_changes``);
-a version bump alone is reported as an issue.
+Ordinary upgrade PRs require edits that change code (``hosted._pull_request_changes``);
+security drafts may include validated pin-only changes on a new branch.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def changes_section(changes: ProposedChanges) -> list[str]:
 
 
 def publish(github: GitHubClient, repository: str, base_commit: str, branch: str, changes: ProposedChanges,
-            title: str, body: str) -> tuple[str, bool]:
+            title: str, body: str, *, draft: bool = False) -> tuple[str, bool]:
     """Commit ``changes`` on top of ``base_commit`` as ``branch`` and open or update its PR.
 
     Returns:
@@ -111,6 +111,10 @@ def publish(github: GitHubClient, repository: str, base_commit: str, branch: str
         raise ValueError("no changes to publish")
     api = f"/repos/{repository}"
     default_branch = github.request("GET", api)["default_branch"]
+    if draft:
+        head = github.request("GET", f"{api}/git/ref/heads/{default_branch}")["object"]["sha"]
+        if head != base_commit:
+            raise ValueError("Default branch changed during validation")
     base_tree = github.request("GET", f"{api}/git/commits/{base_commit}")["tree"]["sha"]
     tree = github.request("POST", f"{api}/git/trees", {
         "base_tree": base_tree,
@@ -125,18 +129,22 @@ def publish(github: GitHubClient, repository: str, base_commit: str, branch: str
 
     if github.request("GET", f"{api}/git/ref/heads/{branch}", missing_ok=True) is None:
         github.request("POST", f"{api}/git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
+    elif draft:
+        raise ValueError("Security branch already exists")
     else:
         # Forced: the branch is Bridgewatch's; a re-review replaces its commit.
         github.request("PATCH", f"{api}/git/refs/heads/{branch}", {"sha": commit, "force": True})
 
     owner = repository.split("/", 1)[0]
     open_prs = github.request("GET", f"{api}/pulls", params={"head": f"{owner}:{branch}", "state": "open"})
+    if open_prs and draft:
+        raise ValueError("Security branch already has a PR")
     if open_prs:
         number = open_prs[0]["number"]
         updated = github.request("PATCH", f"{api}/pulls/{number}", {"title": title, "body": body})
         return updated["html_url"], False
     created = github.request("POST", f"{api}/pulls",
-                             {"title": title, "head": branch, "base": default_branch, "body": body})
+                             {"title": title, "head": branch, "base": default_branch, "body": body, **({"draft": True} if draft else {})})
     return created["html_url"], True
 
 

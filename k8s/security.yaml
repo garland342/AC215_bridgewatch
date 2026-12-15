@@ -39,6 +39,7 @@ spec:
           image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:release-tag
           command: ["bridgewatch-monitor", "security-watch"]
           args:
+            - --security-drafts
             - --state-bucket
             - bridgewatch-511901-state
             - --interval

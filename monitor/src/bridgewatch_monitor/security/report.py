@@ -139,7 +139,6 @@ def repository_report(scan: dict) -> dict:
         "errors": scan.get("errors", []),
         "inventory": {"package_versions": len({(d["ecosystem"], d["name"], d["version"]) for d in inventory}),
                       "version_counts": coverage(inventory, details, file_kinds),
-                      "github_sbom": details.get("sbom_status", ""),
                       "commit": details.get("commit", ""),
                       "sboms": sum(f["kind"] == "sbom" for f in details.get("files", [])),
                       "lockfiles": sum(f["kind"] == "lockfile" for f in details["files"]) if details else len({d["lockfile"] for d in inventory}),
@@ -188,6 +187,7 @@ def present_report(snapshot: dict, *, now: str, max_age: int = 900, repo_id: str
                            "expires_at": (checked + timedelta(seconds=max_age)).isoformat() if checked else None}
     if repo_id is not None:
         report["repositories"] = [r for r in report["repositories"] if r["repo_id"] == repo_id]
+    shared_failure = bool(report["errors"]) or any(f["status"] == "error" for f in report["feeds"])
     active = set(report.pop("active_repo_ids", []))
     for repo in report["repositories"]:
         date = _date(repo.get("checked_at"))
@@ -196,7 +196,7 @@ def present_report(snapshot: dict, *, now: str, max_age: int = 900, repo_id: str
             "inactive" if repo["repo_id"] not in active else
             "not_scanned" if date is None else
             "stale" if age is None or not 0 <= age <= max_age or not fresh else
-            "incomplete" if not repo["scan_complete"] or not report["scan_complete"] else "complete"
+            "incomplete" if not repo["scan_complete"] or shared_failure else "complete"
         )
     return report
 

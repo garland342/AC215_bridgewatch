@@ -13,35 +13,10 @@ import httpx
 from bridgewatch_monitor.github import GitHubError
 from bridgewatch_monitor.security.inventory import Dependency
 from bridgewatch_monitor.security.locks import valid_package
-from bridgewatch_monitor.security.sbom import cyclonedx, parse_bom, supplement
+from bridgewatch_monitor.security.sbom import cyclonedx
 from bridgewatch_monitor.security.store import digest
 
 FETCH_ERRORS = (GitHubError, httpx.HTTPError, OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError)
-
-
-def github_bom(client, repository, result, store, inputs):
-    key = "github-sbom:" + repository
-    record = store.get(key, {})
-    now = time.time()
-    if record.get("inputs") != inputs or now >= record.get("expires", 0):
-        record = {"inputs": inputs}
-    try:
-        if "expires" not in record:
-            record.update(job=client.request_sbom(repository), expires=now + 1800)
-        if "job" in record:
-            document = client.fetch_sbom(repository, record["job"])
-            if document is None:
-                store.put(key, record)
-                return "pending"
-            items = parse_bom(document, repository, "GitHub dependency graph")
-            record = {"inputs": inputs, "components": [asdict(item) for item in items], "expires": now + 86400}
-            store.put(key, record)
-        if "components" in record:
-            supplement(result, [Dependency(**item) for item in record["components"]])
-            return "available"
-    except FETCH_ERRORS:
-        store.put(key, {"inputs": inputs, "expires": now + 3600})
-    return "unavailable"
 
 
 def run_resolver(requests):
@@ -57,7 +32,6 @@ def run_resolver(requests):
 
 def enrich(client, repository, result, store, inputs=None):
     inputs = inputs or digest(asdict(result))
-    result.sbom_status = github_bom(client, repository, result, store, inputs)
     requests = []
     for dep in result.declarations:
         if dep.basis not in {"range", "unpinned"}:

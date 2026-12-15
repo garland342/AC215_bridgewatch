@@ -25,6 +25,11 @@ export interface SecurityFinding {
   locations: string[]
   occurrence_count: number
   reported_fixed_versions: string[]
+  remediation?: {
+    status: 'monitoring' | 'queued' | 'analyzing' | 'review' | 'pr'
+    target?: string
+    url?: string
+  }
   action: {
     code: 'confirm_applicability' | 'validate_patch' | 'investigate_mitigation'
     label: string
@@ -45,7 +50,6 @@ export interface SecurityRepositoryReport {
   inventory: {
     package_versions: number
     version_counts?: Record<'resolved' | 'declared' | 'sbom' | 'estimated' | 'unresolved', number>
-    github_sbom?: 'pending' | 'available' | 'unavailable' | ''
     commit?: string
     sboms?: number
     lockfiles: number
@@ -63,6 +67,7 @@ export interface SecurityRepositoryReport {
     known_exploited: number
   }
   findings: SecurityFinding[]
+  resolved_remediations?: { package: string; target: string; url: string; advisories: string[] }[]
 }
 
 export interface SecurityReport {

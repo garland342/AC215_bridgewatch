@@ -257,7 +257,7 @@ def merge_findings(observations: list[dict], kev: dict) -> list[dict]:
 
 def run_security_check(
     repos: dict[str, Path | InventoryResult], config: dict, store: SecurityStore, feeds: Feeds, now: str,
-    *, on_partial: Callable[[], None] | None = None,
+    *, on_partial: Callable[[], None] | None = None, evidence: dict | None = None,
 ) -> dict:
     inventories, inventory_errors = {}, {}
     inventory_details = {}
@@ -268,7 +268,6 @@ def run_security_check(
             inventory_details[repo_id] = {
                 "files": result.files, "issues": result.issues, "commit": result.commit,
                 "declarations": [asdict(d) for d in result.declarations], "public": result.public,
-                "sbom_status": result.sbom_status,
             }
             if result.issues:
                 first = result.issues[0]
@@ -311,6 +310,8 @@ def run_security_check(
             previous = store.get("feed:" + source, {})
             store.put("feed:" + source, {**previous, "last_attempt": now, "error": errors[source]})
     result = _save_scans(inventories, inventory_errors, config, store, now, operations, data, errors, inventory_details)
+    if evidence is not None and not errors:
+        evidence.update(data)
     result["events"] = initial_events + result["events"]
     store.put("last_run", result)
     return result

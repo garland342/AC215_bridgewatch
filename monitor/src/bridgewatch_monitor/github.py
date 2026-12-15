@@ -37,7 +37,6 @@ made, including retries. That is the "bytes transferred" the ML evaluation
 compares between polling schedules.
 """
 
-import json
 import logging
 import os
 import re
@@ -266,7 +265,6 @@ class GitHubClient:
             headers["Authorization"] = f"Bearer {token}"
         self._http = httpx.Client(base_url=API_URL, headers=headers, timeout=TIMEOUT, transport=transport)
         self._sleep = sleep
-        self._download_transport = transport
 
     @classmethod
     def from_env(cls, **kwargs: Any) -> "GitHubClient":
@@ -464,38 +462,6 @@ class GitHubClient:
         info = self._get(f"/repos/{repository}", {}, None, _Tally()).json()
         return (info.get("private") is False and info.get("visibility") == "public"
                 and info.get("full_name", "").casefold() == repository.casefold())
-
-    def request_sbom(self, repository: str) -> str:
-        base = f"/repos/{repository}/dependency-graph/sbom"
-        response = self._http.get(f"{base}/generate-report")
-        if response.status_code != 201:
-            raise GitHubError("GitHub SBOM unavailable", response.status_code)
-        job = response.json()["sbom_url"].rsplit("/", 1)[-1]
-        if not re.fullmatch("[a-fA-F0-9-]{36}", job):
-            raise GitHubError("Unexpected SBOM identifier")
-        return job
-
-    def fetch_sbom(self, repository: str, job: str) -> dict | None:
-        response = self._http.get(f"/repos/{repository}/dependency-graph/sbom/fetch-report/{job}")
-        if response.status_code == 202:
-            return None
-        if response.status_code != 302:
-            raise GitHubError("GitHub SBOM fetch failed", response.status_code)
-        url = httpx.URL(response.headers["location"])
-        if (url.scheme != "https" or url.userinfo or url.port not in (None, 443)
-                or not url.host.endswith((".githubusercontent.com", ".blob.core.windows.net", ".amazonaws.com"))):
-            raise GitHubError("Unexpected SBOM download destination")
-        # The signed URL needs no installation credentials. Never follow a second redirect.
-        with httpx.Client(timeout=TIMEOUT, transport=self._download_transport, trust_env=False) as client:
-            with client.stream("GET", url) as download:
-                if download.status_code != 200:
-                    raise GitHubError("SBOM download failed", download.status_code)
-                data = bytearray()
-                for chunk in download.iter_bytes():
-                    if len(data) + len(chunk) > 20 * 1024 * 1024:
-                        raise GitHubError("SBOM exceeds size limit")
-                    data.extend(chunk)
-                return json.loads(data)
 
     def commit_files(self, repository: str, commit: str) -> list[dict]:
         """Get blob identities, modes and sizes for one immutable revision."""

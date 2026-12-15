@@ -101,6 +101,7 @@ def read_reports(repo_id: str | None = None, *, now: datetime | None = None) -> 
             report["repositories"] = [r for r in report["repositories"] if r["repo_id"] == repo_id]
             if not report["repositories"]:
                 raise HTTPException(404, "No security scan recorded for this repository")
+        shared_failure = bool(report["errors"]) or any(f["status"] == "error" for f in report["feeds"])
         active = set(report.pop("active_repo_ids", []))
         for repo in report["repositories"]:
             date = _date(repo.get("checked_at"))
@@ -109,7 +110,7 @@ def read_reports(repo_id: str | None = None, *, now: datetime | None = None) -> 
                 "inactive" if repo["repo_id"] not in active else
                 "not_scanned" if date is None else
                 "stale" if age is None or not 0 <= age <= max_age or not fresh else
-                "incomplete" if not repo["scan_complete"] or not report["scan_complete"] else "complete"
+                "incomplete" if not repo["scan_complete"] or shared_failure else "complete"
             )
         return report
     except (KeyError, TypeError, ValueError, AttributeError) as error:

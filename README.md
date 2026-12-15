@@ -182,11 +182,12 @@ DVC pointers, and frozen evaluation inputs are part of the reproducible system.
 On the hosted demo, **Security findings** follows the same repository list as
 **Repositories**. The independent worker reads dependency files through the
 GitHub App every five minutes. Findings are public for every listed repository,
-including private repositories. GitHub and committed SBOMs supplement lockfiles
-and pins. Only GitHub-confirmed public repositories get estimated versions.
+including private repositories. The worker checks lockfiles and manifest pins, including
+`requirements.txt`, and supplements them with any committed SBOMs. Only GitHub-confirmed public repositories get estimated versions.
 The dashboard shows aggregate coverage and findings. Full SBOMs stay in the
-worker. Security checks never trigger agent reviews,
-issues or pull requests. See [GitHub App setup](monitor/SECURITY.md#github-app-repositories).
+worker. The hosted PR agent can open draft fixes for supported direct package
+pins after validation. It never merges. See [security drafts](monitor/SECURITY.md#security-drafts)
+and [GitHub App setup](monitor/SECURITY.md#github-app-repositories).
 
 For the local ZIP upload workflow, start the independent worker with
 

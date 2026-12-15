@@ -1,4 +1,4 @@
-"""Synthetic inventories, advisory ranges, optional GitHub graph and registry metadata."""
+"""Synthetic inventories, advisory ranges, connected repositories and registry metadata."""
 
 import json
 
@@ -96,39 +96,39 @@ def test_repository_boms_and_lock_precedence(tmp_path):
     assert {(d.name, d.basis) for d in result.dependencies} == {("demo", ""), ("@scope/lib", "sbom")}
 
 
-def test_github_async_and_private_snapshot(tmp_path, db):
-    requests = []
-    job = "4bab1a7e-da63-4828-9488-44e0e01a7c1b"
+def test_connected_requirements_without_dependency_graph(tmp_path, db):
+    content = b"demo-pkg==1.2.0\nextra==2.0.0\nunknown\nlib>=1,<3\n"
 
     def handler(request):
-        requests.append(request.url.path)
-        if request.url.host != "api.github.com":
-            assert "authorization" not in request.headers
-            return httpx.Response(200, json={"sbom": {"spdxVersion": "SPDX-2.3", "packages": [
-                {"externalRefs": [{"referenceType": "purl", "referenceLocator": "pkg:pypi/extra@1.2.0"}]}]}})
-        if request.url.path.endswith("generate-report"):
-            return httpx.Response(201, json={"sbom_url": "https://api.github.com/example/" + job})
-        if request.url.path.endswith(job):
-            if requests.count(request.url.path) == 1:
-                return httpx.Response(202)
-            return httpx.Response(302, headers={"Location": "https://example.blob.core.windows.net/file"})
-        if request.url.path.endswith("HEAD"):
+        path = request.url.path.removeprefix("/repos/org/demo")
+        if path == "/commits/HEAD":
             return httpx.Response(200, text="a" * 40)
-        return httpx.Response(200, json={"tree": []})
+        if path.startswith("/git/trees/"):
+            return httpx.Response(200, json={"tree": [
+                {"path": "requirements.txt", "type": "blob", "mode": "100644", "sha": "b" * 40, "size": len(content)}
+            ]})
+        if path.startswith("/git/blobs/"):
+            return httpx.Response(200, content=content)
+        assert path == ""
+        return httpx.Response(200, json={"private": True, "visibility": "private", "full_name": "org/demo"})
 
     with GitHubClient("test", transport=httpx.MockTransport(handler)) as client:
-        assert _inventory(client, "org/demo", db).sbom_status == "pending"
         result = _inventory(client, "org/demo", db)
-        assert result.sbom_status == "available"
         assert _inventory(client, "org/demo", db).dependencies == result.dependencies
-    assert sum(p.endswith("generate-report") for p in requests) == 1
-    bom = db.get("cyclonedx:org/demo")
-    assert parse_bom(bom, "org/demo", "example")[0].name == "extra"
+    assert {d.name for d in result.dependencies} == {"demo-pkg", "extra"}
+    assert {d.basis for d in result.declarations} == {"range", "unpinned"}
+    assert parse_bom(db.get("cyclonedx:org/demo"), "org/demo", "example")
     feeds = FakeFeeds()
-    feeds.record = None
+    record = feeds.record
+    feeds.osv = lambda deps: {("PyPI", "demo-pkg", "1.2.0"): [record]}
     run_security_check({"org/demo": result}, {}, db, feeds, NOW)
     publish_snapshot(db, tmp_path / "view.json")
-    assert "extra" not in (tmp_path / "view.json").read_text()
+    row, = json.loads((tmp_path / "view.json").read_text())["repositories"]
+    assert "github_sbom" not in row["inventory"]
+    assert row["inventory"]["version_counts"]["declared"] == 2
+    assert row["inventory"]["version_counts"]["unresolved"] == 2
+    assert row["findings"][0]["package"]["version_basis"] == "declared"
+    assert "extra" not in json.dumps(row)
 
 
 @pytest.mark.parametrize("visibility", ["private", "internal", "missing", "public"])
@@ -142,7 +142,7 @@ def test_estimates_require_fresh_public_confirmation(tmp_path, db, monkeypatch, 
     monkeypatch.setattr(enrich, "run_resolver", resolver)
 
     def handler(request):
-        if "sbom" in request.url.path or visibility == "missing":
+        if visibility == "missing":
             return httpx.Response(404, json={})
         return httpx.Response(200, json={"private": visibility != "public", "visibility": visibility, "full_name": "org/demo"})
 

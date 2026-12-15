@@ -55,8 +55,10 @@ class InventoryResult:
     declarations: list[Dependency] = field(default_factory=list)
     public: bool = False
     commit: str = ""
-    sbom_status: str = ""
     incompatible_python: list[str] = field(default_factory=list)
+    # Private worker evidence. Never included in the public snapshot.
+    direct: list[dict] = field(default_factory=list)
+    integrations: list[str] = field(default_factory=list)
 
 
 def inventory(root: Path, repo_id: str) -> list[Dependency]:

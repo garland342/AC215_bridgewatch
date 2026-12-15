@@ -1,7 +1,12 @@
 # syntax=docker/dockerfile:1
 # On-demand BridgeWatch agent image. Credentials and the target repository are
 # provided at runtime; neither is copied into the image.
+FROM node:22-bookworm-slim AS node
 FROM python:3.12-slim
+# Security drafts resolve only registry dependencies in a private scratch directory.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 # git: the hosted worker (bridgewatch-agent-analyze) shallow-clones each
 # subscribed repository before analyzing it. The slim base image has no git.

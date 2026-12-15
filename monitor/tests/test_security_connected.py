@@ -9,7 +9,7 @@ import pytest
 from test_security import FakeFeeds, write_uv
 
 from bridgewatch_monitor import cli
-from bridgewatch_monitor.github import GitHubClient
+from bridgewatch_monitor.github import GitHubClient, GitHubError
 from bridgewatch_monitor.github_app import GitHubApp
 from bridgewatch_monitor.security import cli as security_cli
 
@@ -33,8 +33,6 @@ class App:
         self.calls.append(path)
         if self.denied:
             return httpx.Response(403, json={"message": "sensitive detail"})
-        if path == "dependency-graph/sbom/generate-report":
-            return httpx.Response(404)
         if path == "commits/HEAD":
             return httpx.Response(200, text=self.commit)
         if path == f"git/trees/{self.commit}":
@@ -74,7 +72,7 @@ def test_github_inventory_cache_and_lifecycle(worker):
     row, = run(3)
     assert row["repo_id"] == "org/demo"
     assert row["findings"][0]["locations"] == ["app/uv.lock"]
-    assert len(github.calls) == 4
+    assert len(github.calls) == 3
     github.calls.clear()
     # The inventory stays cached while advisory matches change.
     record, feeds.record = feeds.record, None
@@ -97,6 +95,39 @@ def test_unavailable_github_inventory_keeps_evidence(worker):
     assert not row["scan_complete"]
     assert row["findings"] == original["findings"]
     assert "sensitive detail" not in json.dumps(row)
+    assert "Contents read permission" in row["inventory"]["issues"][0]["reason"]
+
+
+def test_reinstalled_app_recovers_without_changing_roster(worker, monkeypatch):
+    github, _, roster, run = worker
+    original = roster.read_bytes()
+    client_for = github.client_for
+
+    def client(installation, repository):
+        if installation == 123:
+            raise GitHubError("removed installation", 404)
+        assert installation == 456
+        return client_for(123, repository)
+
+    monkeypatch.setattr(github, "client_for", client)
+    monkeypatch.setattr(github, "installation_for", lambda name: 456, raising=False)
+    assert run(3)[0]["findings"]
+    assert original == roster.read_bytes()
+
+
+def test_missing_installation_gives_specific_next_step(worker, monkeypatch):
+    github, _, roster, run = worker
+    data = json.loads(roster.read_text())
+    del data["subscribers"][0]["installation_id"]
+    roster.write_text(json.dumps(data))
+
+    def missing(name):
+        raise GitHubError("sensitive detail", 404)
+
+    monkeypatch.setattr(github, "installation_for", missing, raising=False)
+    row, = run(1)
+    assert "App installation" in row["inventory"]["issues"][0]["reason"]
+    assert not row["scan_complete"] and "sensitive detail" not in json.dumps(row)
 
 
 def test_github_requirements_include_and_bounds(worker):
