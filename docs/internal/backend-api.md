@@ -33,6 +33,11 @@ qualifying chunks retain distinct ranks, citation URIs and positions. With
 returns a separate `rerank_score`. This option requires the RAG local extra.
 
 ```bash
+# Production (GKE), through the dashboard's proxy:
+curl -X POST https://bridgewatch.dev/api/search -H 'Content-Type: application/json' \
+  -d '{"query":"What changed in the openai Python SDK chat completions?","provider":"openai","limit":5}'
+
+# Milestone 3's Cloud Run service required an identity token:
 curl -X POST "$SERVICE_URL/search" -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
   -d '{"query":"What parameters can I provide when creating a Stripe customer?","provider":"stripe","limit":5}'
@@ -44,10 +49,12 @@ with a generic error. Every response includes `X-Request-ID` and
 request ID and deployment/corpus metadata; authorization and query text are
 excluded from these request records.
 
-Repository endpoints below return 503 when `UPLOADS_ENABLED=false`, the setting
-used for the Cloud Run search deployment. Local Compose retains repository
-uploads. Durable repository storage is required before enabling that workflow
-across Cloud Run instances.
+The upload endpoints below (`/repos`) serve the dashboard's ZIP-upload page,
+the Milestone 4 flow; connected GitHub repositories use `/subscriptions` and
+`/repositories/...` instead. They return 503 when `UPLOADS_ENABLED=false`, the
+setting Milestone 3's Cloud Run deployment used. Local Compose keeps uploads in
+the `repo-data` volume; the GKE deployment mounts no upload volume, so uploads
+there are not durable.
 
 ## POST /repos
 
@@ -82,25 +89,71 @@ is true when more exist. Unknown or malformed IDs return 404.
 
 ## GET /subscriptions
 
-The repositories subscribed to upstream changes, for the dashboard's
-Subscriptions page (`/api/subscriptions` through the proxy). Read-only: it reads
-the monitor's `subscribers.json` (`BRIDGEWATCH_SUBSCRIBERS_PATH`, default
-`/data/subscriptions/subscribers.json`) and the hosted analysis worker's
-`reports.jsonl` (`BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH`, default
-`/data/subscriptions/outbox/reports.jsonl`). Compose mounts the monitor's data
-folder (`monitor/data`, where both live) read-only at `/data/subscriptions`.
+The repositories connected to Bridgewatch, for the dashboard's **Repositories**
+page (`/api/subscriptions` through the proxy). Read-only: it reads the
+monitor's `subscribers.json` (`BRIDGEWATCH_SUBSCRIBERS_PATH`), the review
+worker's records (one file per repository in `outbox/reports/`, plus the older
+shared `outbox/reports.jsonl`, `BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH`) and the
+monitor's `sources.json`. On GKE these files are in the state bucket, mounted
+read-only at `/data/monitor`; Compose mounts `monitor/data` at
+`/data/subscriptions`.
 
 ```json
-{"configured": true, "subscriptions": [{"repository": "owner/name", "url": "https://github.com/owner/name",
-  "integrations": ["openai"], "delivery": "hosted", "since": "2026-11-26T00:00:00Z", "notes": "...",
-  "reports": [{"event_id": "...", "change": "openai release v3.60.0", "opened": true,
-               "issue_url": "https://github.com/owner/name/issues/1", "reported_at": "2026-11-30T20:40:00Z"}]}]}
+{"configured": true,
+ "install_url": "https://github.com/apps/bridgewatch-ac-215/installations/new",
+ "supported": [{"integration": "openai", "ecosystem": "pypi", "name": "openai", "repository": "openai/openai-python"}],
+ "subscriptions": [{"repository": "owner/name", "url": "https://github.com/owner/name",
+   "integrations": ["openai"], "versions": {"openai": "3.36.0"}, "since": "2026-12-14T00:00:00Z", "notes": "...",
+   "app_connected": true, "review": {"state": "ready"},
+   "reports": [{"id": "1f2b51d0a9c4e7b3", "event_id": "...", "change": "openai 3.36.0 → 3.68.0",
+                "kind": "pull_request", "verdict": "affected", "opened": true,
+                "issue_url": "https://github.com/owner/name/pull/1", "reported_at": "2026-12-14T16:55:00Z",
+                "has_detail": true}]}]}
 ```
 
-`configured` is false when no subscriber list is mounted (an empty state). Each
-subscription carries its five latest reports, newest first; report lines that
-are malformed or don't link to `https://github.com/` are skipped. An unreadable
-subscriber list returns 503 rather than an empty list.
+- `configured` is false when no subscriber list is mounted (an empty state);
+  an unreadable list returns 503 rather than an empty list.
+- `supported` lists the packages Bridgewatch watches; `install_url` is the
+  GitHub App's install link (null when `BRIDGEWATCH_APP_SLUG` isn't set).
+- `review.state` drives the **Review now** button: `ready`, `reviewing` (a
+  review is queued or running) or `cooldown` (with `available_at`; at most one
+  review per repository per 30 minutes). The button itself posts to
+  `POST /api/review`, which the GitHub App **webhook** service serves, not
+  this API.
+- Each subscription carries its latest reports, one per upstream change,
+  newest first. `kind` is `pull_request`, `issue` or `none` (not affected:
+  nothing posted, so `issue_url` is null). Internal routing fields
+  (`delivery`, `installation_id`) are not returned.
+
+## GET /repositories/{owner}/{name}
+
+One connected repository, for its dashboard page: each watched package with
+the version the repository pins, the latest release and a status, plus the
+review history. 404 if the repository isn't connected; 400 for an invalid
+name.
+
+```json
+{"repository": "owner/name", "url": "https://github.com/owner/name", "since": "...",
+ "app_connected": true, "review": {"state": "ready"},
+ "packages": [{"integration": "httpx", "ecosystem": "pypi", "package": "httpx", "upstream": "encode/httpx",
+               "pinned": "0.27.2", "assumed": false, "latest": "0.29.0", "status": "affected",
+               "review": {"id": "...", "kind": "pull_request", "issue_url": "...", "reported_at": "...", "verdict": "affected"}}],
+ "reviews": [{"id": "...", "change": "httpx 0.27.2 → 0.29.0, pydantic 1.10.13 → 2.14.4", "kind": "pull_request", "has_detail": true}]}
+```
+
+`status` is one of `reviewing`, `affected`, `up_to_date`, `blocked`,
+`not_affected`, `reported`, `update_available` or `unknown`; the rules are in
+`rag/src/bridgewatch_rag/repositories.py`. `assumed` marks a package the
+repository doesn't pin, taken as the latest version when it connected. Latest
+versions come from PyPI and npm.
+
+## GET /repositories/{owner}/{name}/reviews/{review_id}
+
+One review in full, for its dashboard page: the fields of a report line plus
+`report` (the agent's markdown report), `diff` (the proposed change, one item
+per file), `commit` (the repository commit reviewed) and `tool_calls` (how
+often the agent used each tool). `review_id` is the 16-character `id` from the
+lists above; an unknown id returns 404.
 
 ## GET /security/reports
 

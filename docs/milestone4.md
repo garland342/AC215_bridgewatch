@@ -1,5 +1,7 @@
 # Milestone 4 application design and handoff
 
+> **Milestone 4 snapshot (2026-11-30).** Kept as the design record for that milestone. Since then: repositories connect through the GitHub App instead of ZIP upload or `subscribe`; reviews open pull requests (issues only when the agent can't decide); the dashboard's main page is Repositories, with repository and review pages; the system runs on GKE Autopilot (`k8s/`, Pulumi in `infra/`, CD in `.github/workflows/deploy.yml`) rather than Cloud Run; coverage is gated at 70%; and agent quality is measured in [agent/evaluation](../agent/evaluation/README.md). See the [README](../README.md) for the current system.
+
 ## User flow
 
 A maintainer uploads a ZIP and runs the investigation automatically or one step at a time. The dashboard shows each package's declared version, newest indexed version, generated query and cited passages. The credentialed agent can inspect call sites and stream a recommendation. An evidence gap can produce an insufficient-evidence verdict. The separate security view displays monitor reports. Package extraction, search and agent analysis have independent progress and error states.

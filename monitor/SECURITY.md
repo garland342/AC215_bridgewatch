@@ -8,6 +8,10 @@ stabilization period; they never bypass candidate validation.
 
 ## Start the worker
 
+The security worker runs in the local Compose stack. It is not part of the GKE
+deployment: no manifest in [k8s/](../k8s/) runs it, so production's Security
+findings page shows only what a scan has published.
+
 From the repository root:
 
 ```bash
@@ -211,7 +215,8 @@ Through the dashboard proxy, use `/api/security/reports`. Build/recreate the
 RAG service to expose the new endpoints (`docker compose up --build -d rag`).
 The frontend contract and rendering guidance are in
 [the backend API documentation](../docs/internal/backend-api.md), with TypeScript
-types in `dashboard/src/types/security.ts`. No monitoring page is wired yet.
+types in `dashboard/src/types/security.ts`. The dashboard's **Security findings**
+page (`dashboard/src/SecurityPage.tsx`) renders them.
 
 The outbox returns at most 1,000 events with a `next_after` cursor. The future
 scheduler should persist that cursor **after** accepting the jobs, deduplicate

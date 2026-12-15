@@ -1,24 +1,43 @@
 # Bridgewatch
 
 Bridgewatch investigates API and SDK upgrades using upstream change detection,
-versioned documentation retrieval, and a Gemini agent. The local dashboard
-supports repository upload, dependency extraction, documentation search,
-and streamed upgrade recommendations. The deployed service exposes
-retrieval through an authenticated API.
+versioned documentation retrieval, and a Gemini agent.
 
-For continuous maintenance, install the GitHub workflow in the repository you want BridgeWatch to edit. It detects changes to mapped upstream documentation and pushes tested migrations directly to the default branch. [Set up automatic edits](integrations/github/README.md)
+**In production** ([bridgewatch.dev](https://bridgewatch.dev)), Bridgewatch is a
+GitHub App. Installing it on a repository subscribes the repository to the
+packages it uses. When a watched SDK releases, or when the repository connects
+or adds a package, a Gemini agent reviews the repository and opens a pull
+request with the fix when the code is affected (an issue when it can't decide;
+nothing when it is not affected). It runs on GKE Autopilot, built with Pulumi
+and deployed by GitHub Actions; see [Hosted analysis](#hosted-analysis-from-an-upstream-release-to-a-pull-request)
+and [Production deployment](#production-deployment-gke).
+
+The local dashboard demo below (repository upload, dependency extraction,
+documentation search and streamed recommendations) is the Milestone 4 flow and
+still runs without any cloud account. An earlier GitHub Actions integration is
+documented in [integrations/github](integrations/github/README.md).
 
 ## Start here
 
 | Task | Documentation |
 | --- | --- |
 | Configure, run locally, evaluate, deploy, or inspect logs | [Runbook](docs/RUNBOOK.md) |
-| Deploy to Kubernetes, reproduce scaling, or configure GKE promotion | [Kubernetes runbook](docs/kubernetes.md) |
+| Operate the production cluster (deploy, logs, run the pipeline, Pulumi) | [Runbook: operate production](docs/RUNBOOK.md#operate-production-gke) |
+| Understand CI's Kubernetes gate (kind) and its ML acceptance criteria | [Kubernetes gate](docs/kubernetes.md) |
 | Understand the application design, data flow and code organization | [Milestone 4 design](docs/milestone4.md) |
 | Understand the services and storage | [Architecture](docs/internal/architecture.md) |
 | Call the backend | [API reference](docs/internal/backend-api.md) |
 | Understand or run the tests, CI and coverage | [Testing](docs/TESTING.md) |
-| Review measured results, screenshots, and submission evidence | [Milestone 3 evidence](docs/evidence/milestone3/README.md) |
+| Review measured results, screenshots, and submission evidence | [Milestone 3 evidence](docs/evidence/milestone3/README.md), [Milestone 4 evidence](docs/evidence/milestone4/README.md) |
+| See how the production cluster, infrastructure and CD are defined | [Production deployment](#production-deployment-gke): [k8s/](k8s/), [infra/](infra/__main__.py), [CD workflow](.github/workflows/deploy.yml) |
+| Evaluate the review agent (19 labeled cases, DVC stage `agent-eval`) | [Agent evaluation](agent/evaluation/README.md) |
+| See manual scaling of the live cluster (commands, logs, screenshots) | [Scaling](#scaling), [full log and walkthrough](docs/scaling/README.md) |
+| Version data and experiments, or reproduce an evaluation with DVC | [Data and experiment versioning](#data-and-experiment-versioning-dvc) |
+| Run the GitHub App flow locally, or understand the review worker | [Agent: hosted analysis](agent/README.md#hosted-analysis), [Monitor](monitor/README.md) |
+| Monitor dependencies for security advisories | [Security monitoring](monitor/SECURITY.md) |
+| Read the evaluation results and system notes for the final report | [Report notes](docs/report-notes.md) |
+| Look up the monitor-to-agent message format | [Change-event contract](contracts/README.md) |
+| Find earlier designs and demonstrations | [Archive](docs/archive/README.md) |
 
 ## Milestone 4 RAG demo
 
@@ -116,41 +135,50 @@ The dashboard runs the full upgrade analysis on an uploaded repository:
   delivered, and links to the GitHub issues its hosted analysis opened. Served
   read-only by `GET /subscriptions`.
 
-## Hosted analysis: from an upstream release to an issue
+## Hosted analysis: from an upstream release to a pull request
 
-Uploading a snapshot is one way in. BridgeWatch can also follow a GitHub
-repository and analyze it automatically whenever one of its dependencies
-releases, with nothing to install or configure in that repository:
+This is how Bridgewatch works in production. A repository connects by
+installing the Bridgewatch GitHub App; nothing is added to the repository
+itself.
 
 ```
-subscribe owner/repo ─► monitor detects a release ─► notify ─► outbox ─► worker
-  (reads its dependency     (hourly check, manifest)   (who uses it?)      │
-   files on GitHub)                                                        ▼
-            GitHub issue ◄── agent on a fresh clone ◄── shallow clone at the latest commit
+install the App ─► webhook reads dependency files ─► subscription
+                                                        │
+new release (hourly monitor) ─┐                         ▼
+repository connects ──────────┼─► review queued ─► review Job: agent on a fresh clone
+push adds a watched package ──┤                         │
+"Review now" on the dashboard ┘                         ▼
+                      pull request with the fix  │  issue (can't decide)  │  nothing (not affected)
 ```
 
-1. `bridgewatch-monitor subscribe owner/repo` reads the repository's
-   `requirements*.txt`, `pyproject.toml` and `package.json` on GitHub and
-   subscribes it to the monitored integrations it uses, recording its pinned
-   versions ([monitor README](monitor/README.md#notifying-subscribed-repositories)).
-2. When the monitor detects a release, `notify` queues it for every
-   subscriber that uses that integration and is not already on that version.
-3. The worker, `bridgewatch-agent-analyze`, shallow-clones the repository,
-   runs the agent on it (the same version-range review as the dashboard), and
-   opens or updates a GitHub issue with the verdict, affected `path:line` call
-   sites and cited evidence. The clone is read, never executed, and deleted
-   ([agent README](agent/README.md#hosted-analysis)).
+1. **Subscribe.** When the App is installed, the webhook reads the
+   repository's dependency files (`requirements*.txt`, `pyproject.toml`,
+   `package.json` and lock files) and subscribes it to the 20 watched packages
+   it uses, recording their versions
+   ([monitor README](monitor/README.md#notifying-subscribed-repositories)).
+2. **Queue a review.** A review starts when the repository connects (one review
+   of every package it is behind on), when a watched package releases (the
+   hourly pipeline: monitor, ingest, worker), when a push adds a package that
+   is already behind, or from the dashboard's **Review now** button (30-minute
+   cooldown per repository). Connect and push reviews start their own
+   Kubernetes Job within seconds.
+3. **Review.** The worker mints a one-hour token for that repository alone,
+   shallow-clones it and runs the Gemini agent. The agent's upstream tools read
+   the release notes in the version range, diff the SDK's source between tags,
+   query PyPI/npm and search the documentation index; its repository tools
+   list, read and search the code. It proposes each edit through a tool that
+   checks it immediately. The clone is read, never executed, and deleted.
+4. **Report.** If the code is affected, the bot `bridgewatch-ac-215[bot]`
+   opens (or updates) a pull request with the fix and the report; Bridgewatch
+   never merges. If the agent can't decide (for example, a yanked release), it
+   opens an issue. If the code is not affected, nothing is posted; the result
+   is shown on the repository's dashboard page.
 
-Two real runs: [garland342/AC215_bridgewatch#25](https://github.com/garland342/AC215_bridgewatch/issues/25)
-(the sample app in `examples/`) and a second, private repository written
-independently as a test, where the agent traced the breaking field into helper
-functions and correctly ruled out a same-named field on another object. Both
-were found affected by openai 3.37.0 while the change event was 3.60.0.
-
-It runs locally without Google Cloud, using the demo stack's search and a
-Gemini API key ([recipe](agent/README.md#try-hosted-analysis-without-google-cloud)).
-Access to repositories currently uses a personal token; a GitHub App, so that
-repositories are connected by installing BridgeWatch, is the next step.
+Details: [agent README](agent/README.md#how-a-review-works),
+[agent evaluation and results](agent/evaluation/README.md#results), and the
+production manifests under [Production deployment](#production-deployment-gke).
+The local recipe without Google Cloud is in the
+[agent README](agent/README.md#try-hosted-analysis-without-google-cloud).
 
 Design, architecture, API contract and test strategy are in the
 [Milestone 4 design document](docs/milestone4.md); see also the
@@ -158,20 +186,100 @@ Design, architecture, API contract and test strategy are in the
 [retrieval stress benchmark](data/rag-stress/README.md), and the
 [GitHub integration](integrations/github/README.md).
 
+## Production deployment (GKE)
+
+The live system at [bridgewatch.dev](https://bridgewatch.dev) runs on a GKE
+Autopilot cluster in project `bridgewatch-511901`:
+
+| Piece | Where it is defined |
+| --- | --- |
+| Cluster, Artifact Registry, service accounts and Workload Identity, state bucket, budget alert, CD's Workload Identity Federation | [infra/__main__.py](infra/__main__.py) (Pulumi; state in GCS, encrypted with Cloud KMS) |
+| Namespace | [k8s/namespace.yaml](k8s/namespace.yaml) |
+| GitHub App webhook (subscriptions, review Jobs) | [k8s/webhook.yaml](k8s/webhook.yaml) |
+| Hourly pipeline: monitor, ingest, worker | [k8s/pipeline.yaml](k8s/pipeline.yaml) |
+| Backend API (with Cloud SQL proxy) | [k8s/api.yaml](k8s/api.yaml) |
+| Dashboard (2 replicas, PodDisruptionBudget) | [k8s/dashboard.yaml](k8s/dashboard.yaml) |
+| HTTPS entrance and certificate | [k8s/ingress.yaml](k8s/ingress.yaml) |
+| Build, roll out and verify on every merge to `main` | [.github/workflows/deploy.yml](.github/workflows/deploy.yml) |
+
+Cloud SQL (`bridgewatch-pg`) runs continuously because production search and
+ingestion depend on it; it is billed while running. See [AGENTS.md](AGENTS.md)
+before running anything against it.
+
+### Scaling
+
+On 2026-12-15 we scaled the dashboard Deployment on the live cluster from 2
+replicas to 5 under load and back to 2
+([deploy/scaling-demo.sh](deploy/scaling-demo.sh)). The dashboard is stateless,
+so its copies are interchangeable.
+
+```bash
+kubectl -n bridgewatch get deployment dashboard                  # 2/2 ready
+kubectl -n bridgewatch scale deployment dashboard --replicas=5   # 3 new pods
+kubectl -n bridgewatch rollout status deployment dashboard       # 5/5 available after 13 s
+seq 600 | xargs -P 30 curl -s -o /dev/null -w '%{http_code}\n' https://bridgewatch.dev/   # 600 x 200
+kubectl -n bridgewatch scale deployment dashboard --replicas=2   # 3 pods terminated, site still 200
+kubectl -n bridgewatch get events --sort-by=.lastTimestamp       # "Scaled up ... from 2 to 5", "from 5 to 2"
+```
+
+The new pods passed their readiness checks and joined the load balancer before
+receiving traffic; on scale-down the three newest pods were removed and the two
+original ones kept serving.
+
+![Scaling up: three new dashboard pods start next to the two existing ones and become ready.](docs/scaling/scale-up.png)
+
+![Scaling down: the three added pods terminate while the two original pods keep serving.](docs/scaling/scale-down.png)
+
+The full log, with every command, its output and timestamps, and a step-by-step
+account of what Kubernetes did, are in [docs/scaling](docs/scaling/README.md).
+
+## Data and experiment versioning (DVC)
+
+DVC versions the data and evaluation results that are too large or too
+generated for Git. Git stores small pointer files, [dvc.yaml](dvc.yaml) (the
+pipeline), [params.yaml](params.yaml) (its parameters) and `dvc.lock` (the exact
+inputs and outputs of the last run); the bytes live in the remote
+`gs://bridgewatch-511901-bridgewatch-docs/dvc` ([.dvc/config](.dvc/config)).
+
+| What | DVC object | Documentation |
+| --- | --- | --- |
+| Frozen documentation corpus for retrieval evaluation | `data/rag-eval/corpus.dvc` | [data/rag-eval](data/rag-eval/README.md) |
+| Retrieval evaluation (labeled queries, vector vs hybrid search; DVCLive metrics) | stage `evaluate`, parameters `retrieval`, `evaluation` | [Milestone 3 reproduction](#reproduce-tracked-evaluation), [runbook](docs/RUNBOOK.md#evaluate-and-track-runs) |
+| Agent evaluation (19 labeled cases, full agent vs model only, tests in Docker) | stage `agent-eval`, parameters `agent_eval` | [agent/evaluation](agent/evaluation/README.md#with-dvc), [results](agent/evaluation/README.md#results) |
+
+The everyday commands:
+
+```bash
+dvc pull data/rag-eval/corpus.dvc                 # fetch the frozen corpus
+dvc repro agent-eval                              # rerun a stage when its inputs changed
+dvc exp run agent-eval -S agent_eval.repeats=3    # an experiment with a changed parameter
+dvc exp show                                      # compare experiments' parameters and metrics
+dvc push agent-eval                               # store the stage's outputs in the remote
+```
+
+`dvc repro` reruns a stage only when one of its dependencies (code, cases,
+data) or parameters changed since `dvc.lock` was written. Name the stage: a bare
+`dvc exp run` runs every stage, including the retrieval evaluation, which needs
+the corpus and Cloud SQL.
+
 ## Repository map
 
 | Path | Purpose |
 | --- | --- |
-| `dashboard/` | React/Vite repository upload/browser and security findings by repository |
+| `dashboard/` | React/Vite dashboard: connected repositories, reviews (report and fix), security findings |
 | [rag/](rag/README.md) | FastAPI, ingestion, chunking, vector/hybrid retrieval, and evaluation |
-| [monitor/](monitor/README.md) | Upstream change detection, manifests, and polling |
-| [agent/](agent/README.md) | Gemini agent and repository/retrieval tools |
+| [monitor/](monitor/README.md) | GitHub App webhook and subscriptions, upstream change detection, manifests, and polling |
+| [agent/](agent/README.md) | Gemini agent, its upstream and repository tools, and the review worker that opens pull requests |
+| [agent/evaluation/](agent/evaluation/README.md) | Labeled agent evaluation cases and harness |
 | `pipelines/` | Managed Vertex workflow and packaging commands |
-| `deploy/` | Cloud Run setup, deployment, verification, and selected configuration |
+| [k8s/](k8s/) | Production Kubernetes manifests (webhook, hourly pipeline, API, dashboard, Ingress) |
+| [infra/](infra/__main__.py) | Pulumi program: GKE cluster, registry, identities, state bucket, budget, CD federation |
+| `.github/workflows/` | [CI](.github/workflows/ci.yml) (tests, 70% coverage gate, Kubernetes gate) and [CD](.github/workflows/deploy.yml) (build, roll out, verify) |
+| `deploy/` | Cloud SQL wrapper, Cloud Run scripts, and the earlier [Kubernetes release](deploy/k8s/README.md) tested by CI's kind job |
 | [data/rag-eval/](data/rag-eval/README.md) | Frozen DVC corpus and labeled evaluation queries |
 | [contracts/](contracts/README.md) | Monitor-to-agent change-event schema |
 | [examples/](examples/README.md) | Illustrative repositories and investigation reports |
-| `docs/` | Runbook, API/architecture references, evidence, and historical material |
+| `docs/` | [Runbook](docs/RUNBOOK.md), [testing](docs/TESTING.md), [Kubernetes](docs/kubernetes.md), [architecture](docs/internal/architecture.md) and [API](docs/internal/backend-api.md) references, evidence, [report notes](docs/report-notes.md) and [historical material](docs/archive/README.md) |
 
 Generated runs live in ignored `artifacts/` and `rag/artifacts/` directories.
 Selected submission evidence lives under `docs/evidence/`. Dependency lockfiles,

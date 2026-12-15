@@ -27,10 +27,12 @@ change) and [`openai-decisions-app-reports/fixed.md`](openai-decisions-app-repor
 (the current task message, run in Docker: correct).
 
 Run it with documentation search running (root README, `compose.search.yaml`).
-The model and location overrides are needed while the agent's default model
-returns 404 for the team project (see `agent/README.md`); Vertex AI may also
-answer `429 RESOURCE_EXHAUSTED` when shared capacity is busy, in which case
-retry after a minute.
+The agent's defaults (`gemini-3.5-flash`, location `us`) now work, so the
+overrides below are optional. Vertex AI may answer `429 RESOURCE_EXHAUSTED` when
+shared capacity is busy; the agent retries and falls back to the configured
+fallback models, and otherwise retry after a minute. The envelope command reads
+the monitor's local data; on a fresh clone, pipe in the committed copy instead:
+`cat ../contracts/examples/openai-python-release.json`.
 
 Locally (the workspace is the folder itself):
 

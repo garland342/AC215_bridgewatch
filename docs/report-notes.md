@@ -230,7 +230,7 @@ measures it.
   delimited data blocks (a prompt-injection guard). Tool targets (upstream
   repositories) are fixed from the message, never chosen by the model.
 - Bot PRs are reviewed by people; nothing merges automatically.
-- Cloud SQL is stopped between sessions. Approved to run 24/7 only for the demo window.
+- Cloud SQL runs continuously (policy ALWAYS) because production search and ingestion depend on it; it is the largest fixed cost. A $50/month budget alert covers the project.
 
 ### Known gaps and future work
 

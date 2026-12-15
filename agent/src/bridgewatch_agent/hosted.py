@@ -16,8 +16,10 @@ the worker:
    (``pull_request.py``): the edits committed on ``bridgewatch/<package>``
    through GitHub's API, the report as its body, and the issue an earlier
    review opened for the same change closed in favor of it. Only edits that
-   change code count: a version bump alone is reported as an issue, like a
-   review with no edits (not affected, or no safe fix). A later review of
+   change code count: a version bump alone is reported as an issue, as is a
+   review the agent couldn't decide (``blocked``) or one without a safe fix.
+   A review that finds the repository not affected posts nothing; it is only
+   recorded for the dashboard. A later review of
    the same package updates the open PR, and a later review of the same
    change updates its issue, instead of posting again;
 4. deletes the clone.

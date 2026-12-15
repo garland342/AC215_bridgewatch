@@ -1,5 +1,12 @@
 # RAG implementation reference
 
+This package is the backend API for the whole dashboard, not only retrieval:
+besides documentation search it serves connected repositories, their
+subscriptions and review history, and security findings (see the
+[API reference](../docs/internal/backend-api.md)). In production it runs as the
+`api` Deployment ([k8s/api.yaml](../k8s/api.yaml)), with a Cloud SQL proxy
+sidecar and the shared state bucket mounted read-only.
+
 Bridgewatch retrieves versioned documentation passages using Vertex embeddings,
 Cloud SQL PostgreSQL/pgvector, and optional keyword/vector rank fusion. GCS
 stores original source snapshots. For all setup, ingestion, evaluation, and
@@ -17,6 +24,11 @@ cloud commands, use the [runbook](../docs/RUNBOOK.md). The
 | `src/bridgewatch_rag/snapshots.py` | Verify snapshot bytes, safe paths, and corpus identity |
 | `src/bridgewatch_rag/retrieval.py` | Production vector/hybrid SQL, filters, citation fields |
 | `src/bridgewatch_rag/main.py` | HTTP endpoints and dependency/error handling |
+| `src/bridgewatch_rag/subscriptions.py` | `GET /subscriptions`: connected repositories, latest reviews, Review now state, supported packages |
+| `src/bridgewatch_rag/repositories.py` | `GET /repositories/{owner}/{name}` and `.../reviews/{id}`: one repository's packages and reviews, and one review's report and diff |
+| `src/bridgewatch_rag/security_reports.py` | `GET /security/reports`: findings published by the security monitor |
+| `src/bridgewatch_rag/dependencies.py`, `documents.py`, `registry.py` | Dependency-file parsing, document-format parsing (markdown, OpenAPI JSON/YAML), and registry lookups |
+| `src/bridgewatch_rag/config.py`, `local_models.py` | Settings from the environment; local embedding and reranking models for the credential-free demo |
 | `src/bridgewatch_rag/observability.py` | Structured request logs and deployment metadata |
 | `src/bridgewatch_rag/evaluation.py` | Labels, corpus checks, paired metrics, vectors, and DVCLive reports |
 | `scripts/freeze_corpus.py` | Capture new immutable evaluation inputs |
@@ -25,6 +37,8 @@ cloud commands, use the [runbook](../docs/RUNBOOK.md). The
 | `scripts/cloud_workflow.py` | Managed materialize/ingest/evaluate task entrypoints |
 | `scripts/provision_database.py` | Secret setup and a restricted serving role |
 | `scripts/search.py`, `scripts/verify.py`, `scripts/pipeline.py` | Original vector CLI, live smoke checks, and six-stage batch workflow |
+| `scripts/init_db.py`, `scripts/tag_packages.py`, `scripts/watch_repo.py` | Database setup, package tagging of chunks, and the earlier GitHub Action's repository watcher |
+| `scripts/stress_retrieval.py`, `scripts/calibrate_release.py` | Retrieval stress benchmark and release-gate calibration |
 | `tests/` | Offline regressions plus explicitly enabled SQL/model checks |
 
 ## Data flow

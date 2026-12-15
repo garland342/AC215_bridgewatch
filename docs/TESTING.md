@@ -54,14 +54,14 @@ Principles the suites follow:
 | pgvector/pgvector:pg16 | Real Postgres + pgvector for SQL integration tests |
 | Docker Compose | Container builds, container-level unit runs, system smoke tests |
 | [kind](https://kind.sigs.k8s.io/) | A disposable Kubernetes cluster for the release, scaling and API test |
-| GitHub Actions | Running all of the above on every push and pull request |
+| GitHub Actions | Running all of the above on pull requests and pushes to `main` |
 
 ## Unit tests
 
 Counts are test functions; parametrized tests run more cases. All pass
 offline.
 
-### RAG service: `rag/tests/` (173 passed, 14 live skipped)
+### RAG service: `rag/tests/` (207 passed, 15 live skipped, in CI on 2026-12-15)
 
 | File | Covers |
 | --- | --- |
@@ -76,11 +76,12 @@ offline.
 | `test_pipeline.py`, `test_manifest_cli.py`, `test_repo_watch.py` | Ingestion pipeline failure reporting, manifest scope, and the GitHub Action's upstream refresh with byte verification |
 | `test_observability.py` | Structured request logs, request ID handling, `/version` never leaking secrets, failure logging without request bodies |
 | `test_provision_database.py` | The serving database role is read-only |
-| `test_subscriptions.py` | `GET /subscriptions`: an unmounted subscriber list is an empty state, an unreadable one is unavailable (503); each repository gets its latest reports, newest first; malformed or non-GitHub report links are dropped |
+| `test_subscriptions.py` | `GET /subscriptions`: an unmounted subscriber list is an empty state, an unreadable one is unavailable (503); each repository gets its latest report per change, newest first, from the per-repository and older shared files; malformed or non-GitHub report links are dropped; the Review now state (ready, reviewing, cooldown); supported packages and the install link |
+| `test_repositories.py` | `GET /repositories/{owner}/{name}` and `.../reviews/{id}`: package statuses (affected, up to date, not affected, update available, reviewing), an open pull request outranking a newer review until it's merged, review history, one review's report and diff, 404 for unknown repositories and reviews |
 | `test_security_reports.py` | Serving security monitor reports: read-only access, staleness, malformed reports shown as unavailable rather than clean |
 | `test_database.py` | **Live only**: see [Integration tests](#integration-tests) |
 
-### Agent: `agent/tests/` (77 passed)
+### Agent: `agent/tests/` (203 passed, in CI on 2026-12-15)
 
 | File | Covers |
 | --- | --- |
@@ -89,11 +90,17 @@ offline.
 | `test_agent.py` | Tool registration with and without a workspace; model calls retry only transient statuses (429, 5xx) with exponential backoff; a still-unavailable model falls back to the next configured one, while other errors are raised without fallback |
 | `test_config.py` | Defaults and environment overrides, including the model, location, retry and fallback settings |
 | `test_events.py` | Change event envelopes: schema and model agreement, unknown fields ignored, readable validation errors, the task message, **prompt-injection containment**, the version-range regression, trigger rules and CLI exit codes |
-| `test_hosted.py` | The hosted analysis worker: the clone never puts the token in the command or `.git/config`; the agent works on the clone, which is deleted even when the run fails; trigger rules apply before cloning; the report issue is opened once and then updated (found by its event marker, ignoring pull requests); outbox messages move to `done/`, `failed/` or stay for retry; repository names are validated |
+| `test_hosted.py` | The review worker: the clone never puts the token in the command or `.git/config`; the agent works on the clone, which is deleted even when the run fails; trigger rules apply before cloning; edits that change code become a pull request, a not-affected review posts nothing, other results open (then update) an issue; outbox messages move to `done/`, `failed/` or stay for retry; review records written per repository; repository names are validated |
+| `test_pull_request.py` | Proposed edits and pull requests: accepted edits recorded without touching the checkout, refused edits explained; one safe branch per package; a first review opens a PR, a later one force-updates the branch and edits the open PR; the earlier issue is closed in its favor |
+| `test_onboarding.py` | Reviews of everything a repository is behind on: the task message, keyed reviews of an added package (own branch, marker and event id), malformed keys refused, the worker's onboarding path |
+| `test_github_app.py` | GitHub App installation tokens: one per repository; a repository without the App is reported as not installed; minting and network failures are retryable; key and configuration problems are explained |
+| `test_changelog.py`, `test_sdk_diff.py`, `test_package_registry.py` | The upstream tools: release-note sections in a version range ranked library changes first; SDK diffs between tags, including GitHub's truncated compare lists; PyPI/npm facts (yanked releases, required Python) |
+| `test_evaluation.py` | The agent evaluation harness: every case loads and its reference fix passes its checks; scoring of correct fixes, partial fixes, unnecessary PRs and blocked cases; the model-only configuration has no upstream tools; case tests run offline with the case's own tests restored; the summary table |
+| `test_inspection.py`, `test_live.py` | The volume-inspection smoke test's pass rule, and the earlier GitHub Actions flow in `live.py` (no longer deployed) |
 | `test_server.py` | `/analyze` streaming order, failure reporting, input validation, **downgrading recommendations that cite unretrieved sources** to `insufficient_evidence`, and the local Qwen path |
 | `test_retrieval_smoke.py` | Pass and fail rules of the live retrieval smoke test, without calling Gemini |
 
-### Monitor: `monitor/tests/` (360 passed)
+### Monitor: `monitor/tests/` (521 passed, in CI on 2026-12-15)
 
 | File | Covers |
 | --- | --- |
@@ -103,12 +110,15 @@ offline.
 | `test_envelope.py` | Building change event envelopes; refusing backfilled events; schema validation of real examples; drift guards |
 | `test_subscribe.py` | Subscribing from a repository's own dependency files: requirements, pyproject (PEP 621, dependency groups, Poetry) and package.json parsing with PyPI name normalization; vendored folders skipped; packages matched to integrations; `subscribers.json` entries added or updated without moving `since`; repositories with no monitored package refused |
 | `test_notify.py` | Delivering changes to subscribed repositories, by dispatch or to the hosted worker's outbox: `subscribers.json` validation; only live events since subscribing; waiting for manifest so envelopes carry evidence; each delivery once (ledger); repositories already pinned at or past a release skipped; the dispatch request, with its payload validated against the contract schema; failures, rate limits and network errors left pending, never retried within a run; dry run |
+| `test_webhook.py` | The GitHub App webhook: signature checks; install, uninstall, repositories added or removed, renames, transfers and archives; pushes that change dependency files, including the review of a newly added package that is behind; `/bridgewatch review` comments and Review now with the 30-minute cooldown |
+| `test_github_app.py`, `test_onboarding_job.py`, `test_review_backfill.py` | App authentication and installation listing; starting a review as a Kubernetes Job built from the pipeline's template; filling in older review records |
 | `test_registry.py`, `test_models.py`, `test_store.py`, `test_cli.py` | Source registry validation, models, the append-only data folder, and the command line |
 | `test_security*.py` (5 files) | The vulnerability monitor: feed HTTP contracts with synthetic records, manifest fallbacks, emergency policy and report display |
 
-### Pipelines and deploy: `pipelines/tests/`, `deploy/tests/` (13 passed)
+### Pipelines and deploy: `pipelines/tests/`, `deploy/tests/` (15 passed, in CI on 2026-12-15)
 
 - `pipelines/tests/test_workflow.py`: the Vertex pipeline's archive safety, artifact passing between stages without a shared filesystem, checksum failures stopping every stage, reproducible packaging, and no caching in the compiled pipeline.
+- `pipelines/tests/test_train_polling.py`: the polling model's training script.
 - `deploy/tests/test_manage.py`: Cloud Run deployments are authenticated and use secret references; `--dry-run` never runs commands; smoke tests reject stale deployments and never save tokens.
 
 These run in the RAG environment, which has their dependencies (kfp), in the
@@ -118,6 +128,7 @@ artifact as `junit-pipelines-deploy.xml`.
 ### Dashboard: `dashboard/tests/`
 
 - `api-unit.spec.ts`: the API client keeps server error messages and handles a non-JSON proxy response.
+- `api.unit.mjs` (run with `node --test`): the same API client's request and error handling.
 
 ## Integration tests
 
@@ -127,20 +138,21 @@ artifact as `junit-pipelines-deploy.xml`.
 | Unit suites inside containers | Each Python service's tests run inside its built Docker image, and the dashboard API-client test inside the dashboard build image, so the shipped environment is tested, not only the developer's | CI job **Containers** |
 | Compose smoke test | Dashboard → nginx proxy → RAG API: `/health` directly and through the proxy, a ZIP upload, and dependency extraction read back | CI job **Containers** |
 | Envelope pipe | Monitor envelope output validated by the agent's models, through the shared example files | Unit suites on both sides |
-| Monitor → GitHub dispatch | The dispatch request `notify` sends (mocked GitHub) and the receiving workflow's summary step, run against a real envelope | `test_notify.py`; the receiving step runs on each real dispatch in the **BridgeWatch dependency evidence** workflow |
+| Monitor → GitHub dispatch (the earlier delivery; production uses the hosted worker) | The dispatch request `notify` sends (mocked GitHub) and the receiving workflow's summary step, run against a real envelope | `test_notify.py`; the receiving step runs on each real dispatch in the **BridgeWatch dependency evidence** workflow |
 
 ## System and end-to-end tests
 
 | Test | User flow | Backend |
 | --- | --- | --- |
 | `dashboard/tests/pipeline.spec.ts` | Upload → extract dependencies → search → analyze, in **Auto** and **Iterative** modes, alongside security navigation; checks the exact API requests the browser sends; the empty state explains a search with no passages (unmonitored package or no match) | Mocked with Playwright routes |
-| `dashboard/tests/subscriptions.spec.ts` | The Subscriptions page: repositories with links to their GitHub issues, "None yet" for unreported ones, dates shown in UTC, the unconfigured empty state, and an error that clears on Refresh | Mocked |
+| `dashboard/tests/subscriptions.spec.ts` | The Repositories page: connected repositories with links to their pull requests and issues, "None yet" for unreported ones, dates in UTC, the unconfigured empty state, an error that clears on Refresh, the install button and supported packages, Review now with its reviewing and cooldown states and refusals, and no Review now for repositories added without the App | Mocked |
+| `dashboard/tests/repository.spec.ts` | A repository's page (packages, statuses, review history), a review's page with its report and diff, unknown repositories and reviews, reloading while a review runs, not-affected reviews without a GitHub link | Mocked |
 | `dashboard/tests/security.spec.ts` | The security view: findings grouped by repository, loading and retry, unavailable data, unscanned repositories, malformed reports shown as errors without crashing | Mocked |
 | `dashboard/tests/live-rag.spec.ts` | The real flow: upload `examples/ex-repo.zip`, extract, search, check that each passage links to a commit-pinned OpenAI release, then **Analyze** and verify the streamed structured recommendation | The real `compose.demo.yaml` stack (pgvector, BGE, reranker, Qwen) |
 | Kubernetes release job | Build images → install on a kind cluster → build and gate the retrieval index → scale the dashboard 1 → 3 → 1 → upload a repository, search, run the agent and check an unsupported question returns no passages | kind, in CI |
 
 The mocked browser tests run in a desktop (1440×1000) and a mobile viewport:
-12 user-flow cases and the API-client test, each in both viewports (26 runs). The live
+27 user-flow cases and the API-client test, each in both viewports (56 runs). The live
 test runs on desktop only and is skipped unless `BRIDGEWATCH_DEMO_URL` is set.
 
 ## Coverage
@@ -240,8 +252,8 @@ functions are tested; the end-to-end scan is checked manually with
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push,
-every pull request, and on demand. Results appear on the commit and pull
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull
+request, every push to `main`, and on demand. Results appear on the commit and pull
 request, with reports attached to the run.
 
 | Job | Runs | Artifacts |
@@ -251,8 +263,13 @@ request, with reports attached to the run.
 | **Containers** | Builds every image; unit suites inside the images; Compose system smoke test | Logs on failure |
 | **Retrieval SQL and snapshot versions** | Live SQL tests against a pgvector service | n/a |
 | **Real dashboard-to-RAG search** | `compose.demo.yaml` plus `live-rag.spec.ts` | Logs on failure |
-| **Kubernetes** | kind release, retrieval gate, scaling and API checks | `kubernetes-evidence` |
-| **Deploy** (pushes to `main` only) | Promotes the tested images to GKE once all jobs pass. Skipped until the GKE variables described in [kubernetes.md](kubernetes.md) are configured | n/a |
+| **Detect changes for the Kubernetes gate** | Decides whether the Kubernetes job is needed: only on pull requests that change its inputs (`deploy/k8s`, the services, demo data) | n/a |
+| **Kubernetes** | kind release of `deploy/k8s`, retrieval gate, scaling and API checks; skipped on `main` | `kubernetes-evidence` |
+
+Deployment is a separate workflow, [`deploy.yml`](../.github/workflows/deploy.yml)
+(**CD**): when CI passes on `main`, it builds and pushes the four images tagged
+with the commit, rolls them out to the GKE cluster with `kubectl apply -f k8s/`,
+and checks the live site.
 
 ## Run the tests manually
 
@@ -319,7 +336,7 @@ docker compose -f compose.yaml up -d --build --wait rag dashboard
 curl -f http://localhost:8000/health && curl -f http://localhost:8080/api/health
 ```
 
-**Kubernetes:** follow [kubernetes.md](kubernetes.md); the CI job's steps in
+**Kubernetes (CI's kind gate):** follow [kubernetes.md](kubernetes.md); the CI job's steps in
 `ci.yml` are the exact sequence.
 
 ## Known gaps

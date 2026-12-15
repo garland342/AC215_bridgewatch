@@ -1,5 +1,7 @@
 # Measured retrieval results
 
+> **Milestone 4 snapshot (November 2026).** Retrieval benchmark evidence from that milestone; the test counts and settings below are from then, not current production. Current coverage is in [docs/TESTING.md](../../TESTING.md#coverage) and agent results in [agent/evaluation](../../../agent/evaluation/README.md#results).
+
 The largest completed tier contained 129 documented packages, 135 documents and 2,015 chunks. The seven other tiers used the same input order. The local benchmark exercised production hybrid SQL, BGE embeddings and the optional MS MARCO MiniLM cross-encoder. The four-document Gemini result of 18/22 Hit@1 belongs to an earlier dataset and model. A fresh Vertex request during this audit returned `BILLING_DISABLED`.
 
 | Indexed packages | Chunks | Answerable held-out questions | Hybrid Hit@1 | Reranked Hit@1 | Hybrid complete@5 | Reranked complete@5 |
