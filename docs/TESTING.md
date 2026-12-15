@@ -145,24 +145,98 @@ test runs on desktop only and is skipped unless `BRIDGEWATCH_DEMO_URL` is set.
 
 ## Coverage
 
-- **What is measured:** each Python service's application package
-  (`source = ["src"]`), with branch coverage recorded. Scripts and notebooks
-  are excluded from the line count.
-- **Thresholds:** `fail_under = 50` in each `pyproject.toml` (the course
-  requirement), and a stricter **70% line gate in CI** enforced per service by
-  [deploy/coverage_report.py](../deploy/coverage_report.py), which also lists
-  every function with uncovered lines.
+- **What is measured:** each Python backend service's application package
+  (`source = ["src"]` in its `pyproject.toml`), with branch coverage
+  recorded. Scripts, notebooks and the dashboard (TypeScript, tested
+  end-to-end with Playwright instead) are outside the line count.
+- **Threshold:** at least **70% of lines in each service**, enforced twice:
+  `fail_under = 70` in each `pyproject.toml`, and a CI step that runs
+  [deploy/coverage_report.py](../deploy/coverage_report.py), fails the build
+  below 70% and lists every function with uncovered lines.
 - **Where results appear:** the run summary of each CI run, plus the
   **reports-rag**, **reports-agent** and **reports-monitor** artifacts
   (`coverage.xml`, `coverage.json`, `junit.xml`, `coverage-gaps.txt`).
+  `coverage-gaps.txt` is the complete, line-by-line list; the tables below
+  summarize it.
 
-Line coverage measured locally on 2026-11-30 with the CI commands:
+Line coverage from CI on `main` (commit `f82e9b3`, 2026-12-15):
 
-| Service | Covered lines | Coverage |
+| Service | What it is | Tests | Covered lines | Coverage |
+| --- | --- | --- | --- | --- |
+| Monitor | GitHub App webhook, release monitor, pipeline, security checks | 521 passed | 4,320 / 4,660 | 92.7% |
+| RAG (backend API) | REST API for the dashboard, documentation search | 207 passed, 15 skipped | 1,149 / 1,239 | 92.7% |
+| Agent | Review worker, agent tools, pull requests, evaluation harness | 203 passed | 1,973 / 2,283 | 86.4% |
+
+The 15 skipped RAG tests need a PostgreSQL database with pgvector; CI runs
+them in the separate "Real dashboard-to-RAG search" job against a disposable
+database.
+
+### What lacks tests, and why
+
+Most uncovered lines fall into a few groups. They are listed by module and
+function; line numbers are in `coverage-gaps.txt`.
+
+**1. Command-line entry points and wiring.** Code that parses arguments,
+reads the environment and calls a tested function. The functions they call
+are tested; the glue is checked by the container smoke tests in CI.
+
+| Service | Module | Functions |
 | --- | --- | --- |
-| Monitor | 2,449 / 2,610 | 93.8% |
-| RAG | 831 / 903 | 92.0% |
-| Agent | 622 / 848 | 73.4% |
+| Monitor | `cli.py` | `_run_manifest_command`, `_run_envelope_command`, `_run_subscribe_command`, `_run_backfill_reviews_command`, `_run_app_sync_command`, `_run_webhook_command`, and the `_print_*_report` helpers |
+| Monitor | `security/cli.py` | `repositories`, `run_check`, `run_status`, `run_gate`, `_print_report` |
+| Agent | `hosted.py` | `main`, `process_outbox` (error branch) |
+| Agent | `handle_event.py` | `main`, `_run_once` |
+| Agent | `evaluation.py` | `main`, `check_cases` (Docker test branch) |
+| Agent | `server.py` | `main`, `health`, `_summarize` |
+| RAG | `config.py` | module-level environment parsing |
+
+**2. Live external services.** Code whose only job is to call Vertex AI
+(Gemini, embeddings), Cloud SQL, the Kubernetes API, PyPI/npm or GitHub over
+the network. Unit tests replace these with fakes at the boundary, so the
+logic around them is tested but these few calls are not. They are exercised
+by the deployed system and by the agent evaluation (`agent/evaluation/`),
+which runs the real agent against 19 labeled cases.
+
+| Service | Module | Functions |
+| --- | --- | --- |
+| RAG | `retrieval.py` | `connect`, `embed_query`, `_vertex_client` |
+| RAG | `main.py` | `get_versions_connection`, `get_search_connection`, `get_embedder` |
+| RAG | `registry.py` | `fetch_latest` |
+| RAG | `local_models.py` | `encoder`, `cross_encoder` (local sentence-transformers models) |
+| Agent | `hosted.py` | `analyze_repository`, `analyze_onboarding`, `clone_repository` (one branch each) |
+| Agent | `onboarding.py` | `read_package_changelog` (the GitHub download inside the tool) |
+| Agent | `tools/package_registry.py` | `get_json` |
+| Agent | `github_app.py` | `GitHubAppTokens.__init__`, `close` |
+| Monitor | `onboarding_job.py` | `launch_onboarding` (creating the Kubernetes Job) |
+| Monitor | `registries.py` | `latest_version` |
+| Monitor | `security/feeds.py` | `Feeds.request`, `sync_cves`, `bootstrap_cves`, `_import_snapshot` (OSV, GitHub advisories, CVE list downloads) |
+| Monitor | `github.py` | `request_sbom`, `fetch_sbom`, `comment` |
+
+**3. Manual smoke tests and an unused path.** Scripts run by hand against
+real credentials, not part of the product's request path, and code kept for
+reference.
+
+| Service | Module | Functions |
+| --- | --- | --- |
+| Agent | `smoke_test.py`, `retrieval_smoke_test.py`, `inspection_smoke_test.py` | all (manual checks against Gemini and the deployed API) |
+| Agent | `live.py` | `review`, `document_delta` (the earlier GitHub Actions flow, no longer deployed; its shared helpers moved to `edits.py`, which is tested) |
+| RAG | `evaluation.py` | `load_dataset`, `source_commit`, parts of `evaluate` (the offline retrieval benchmark, run through DVC) |
+
+**4. Error and edge branches.** One or two lines in otherwise tested
+functions: a malformed file, an unexpected HTTP status, an empty result.
+Examples: monitor `registry.py` (`_parse_*` validation errors),
+`notify.py` (`_parse_subscriber`), `security/locks.py` and
+`security/inventory.py` (unusual lock-file layouts), `review_backfill.py`;
+agent `tools/repository.py` (path and size limits in `list_files`,
+`read_file`, `search_code`), `edits.py`, `tools/changelog.py`
+(`split_sections`); RAG `repositories.py`, `snapshots.py`,
+`dependencies.py`, `subscriptions.py`.
+
+The largest single gap is **monitor `security/check.py`** (`load_config`,
+`vendor_observations`, `run_security_check`, `_save_scans`): the security
+scan's orchestration against live advisory feeds. Its parsing and matching
+functions are tested; the end-to-end scan is checked manually with
+`bridgewatch-security check`.
 
 ## Continuous integration
 
@@ -254,11 +328,10 @@ curl -f http://localhost:8000/health && curl -f http://localhost:8080/api/health
   billed Vertex AI credentials. CI exercises the agent through the local Qwen
   model instead. A credentialed run is a manual check
   ([agent README](../agent/README.md), [examples](../examples/README.md)).
-- **Agent answer quality has no labeled evaluation yet.** The retrieval
-  benchmarks ([milestone 3](evidence/milestone3/README.md),
-  [milestone 4](evidence/milestone4/README.md)) measure search, not whether
-  the agent's verdict, call sites and citations are correct. The citation
-  check catches unsupported sources, but not whether a cited passage supports
-  the claim.
-- **The agent has the lowest coverage (73%).** Uncovered lines are mainly the
-  live Gemini session and CLI entry points.
+- **Agent answer quality is measured outside CI.** The labeled agent
+  evaluation (19 cases, Docker-run tests, DVC stage `agent-eval`; see
+  [agent/evaluation](../agent/evaluation/)) calls Gemini, so it runs on
+  demand rather than on every push.
+- **The agent has the lowest coverage (86%).** Uncovered lines are mainly
+  manual smoke tests, CLI entry points and live Gemini/GitHub calls (see
+  [Coverage](#coverage)).
