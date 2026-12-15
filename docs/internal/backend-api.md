@@ -159,8 +159,16 @@ lists above; an unknown id returns 404.
 
 Returns the latest saved security display reports, using `schema_version: 1`.
 The dashboard can fetch `/api/security/reports` through the existing proxy.
-This reads `MONITOR_DATA_DIR/security.sqlite3` (default `/data/monitor`) in
-read-only mode; it does not start scans or query vulnerability services.
+The local upload API reads `MONITOR_DATA_DIR/security.sqlite3`. In GitHub App
+mode it reads `BRIDGEWATCH_SECURITY_SNAPSHOT` and filters results to the
+current subscriber list. The response also includes `github_repositories`
+for pending and scanned repositories. Polling does not initiate work.
+
+For unchanged reports the hosted worker writes a companion file with
+`.heartbeat.json` appended to the snapshot path. The API accepts a newer
+scan time only for the same snapshot ID and never advances a failed feed's
+last success. Missing, mismatched or invalid heartbeats leave the snapshot's
+original expiry in effect. The ID stays internal.
 
 The monitor writes the display projection after scans. For existing data from
 before this feature, run `security-status` using the updated monitor image
@@ -186,10 +194,23 @@ remaining incomplete because transitive dependencies or version ranges are
 unresolved. Show these issues even when no findings were found. These fields
 are additive to schema version 1; older saved reports may omit them.
 
-`package.version_basis` is `declared` for manifest-only version evidence and
-`resolved` when backed by a lockfile. The existing `installed_version` field
-retains its name for compatibility but represents the version checked, not a
-claim that a manifest pin is deployed. Use “Declared version” for those rows.
+`inventory.version_counts` groups recorded versions into `resolved` (lock),
+`declared` (pin), `sbom` and `estimated`, plus `unresolved` declarations.
+Hosted findings can include `remediation` with `status` set to `monitoring`,
+`queued`, `analyzing`, `review` or `pr`, plus optional `target` and `url`.
+The optional repository field `resolved_remediations` lists packages, target
+versions, advisory IDs and PR links confirmed by later scans. Display links
+only for the matching repository. A PR is a proposal and requires human
+review. These fields add no public write endpoint.
+
+The hosted snapshot omits inventory files and package names in coverage
+issues. The complete SBOM remains private to the worker.
+
+`package.version_basis` distinguishes `resolved`, `declared`, `sbom`,
+`estimated` and `range`. The legacy field `installed_version` carries the
+checked value, including the expression itself for a range. The value does
+not attest to deployment. `summary.potential` counts potential matches and
+fully affected declarations.
 
 `summary.findings`, `summary.by_priority`, and `summary.by_severity` count
 unique advisory/package/version combinations within that repository.
@@ -202,8 +223,8 @@ Each finding contains:
 - Stable `id`, `advisory_id`, `aliases`, and `title`.
 - `package`: ecosystem, name, and `installed_version`.
 - `severity` and `priority` (`emergency`, `expedite`, `investigate`, `review`).
-- `applicability`: `affected` or `needs_review`. An investigation is not a
-  confirmed vulnerable installation.
+- `applicability` can be `affected`, `potential`, `affected_by_declaration`
+  or `needs_review`. Only the first represents a confirmed version match.
 - `known_exploited`, all `locations`, and `occurrence_count`.
 - `reported_fixed_versions`: advisory-provided candidates that require validation.
 - `action`: code, display label, waiting-period bypass, required validation,
@@ -233,7 +254,7 @@ the saved report and does not schedule work.
 ## GET /security/reports/{repo_id}
 
 Returns the same envelope with only the requested repository. Accepts both
-uploaded UUID IDs and CLI IDs such as `bridgewatch`; lookup uses a parameterized
+GitHub `owner/name` paths, uploaded UUIDs and CLI IDs such as `bridgewatch`; lookup uses a parameterized
 database query/projection filter, never a repository-ID-derived filesystem path.
 Returns 404 if no scan is recorded for that ID, including a newly uploaded
 repository awaiting its first security scan. The frontend should show a pending

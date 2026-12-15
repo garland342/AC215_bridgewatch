@@ -457,6 +457,26 @@ class GitHubClient:
             raise GitHubError(f"{repository}/{path} at {ref} is a {data.get('type', 'file')}, not a folder", 200)
         return tuple(_parse_list(response, _parse_repo_file))
 
+    def confirmed_public(self, repository: str) -> bool:
+        """Fail closed on redirects, renamed repositories or incomplete metadata."""
+        info = self._get(f"/repos/{repository}", {}, None, _Tally()).json()
+        return (info.get("private") is False and info.get("visibility") == "public"
+                and info.get("full_name", "").casefold() == repository.casefold())
+
+    def commit_files(self, repository: str, commit: str) -> list[dict]:
+        """Get blob identities, modes and sizes for one immutable revision."""
+        tree = self._get(f"/repos/{repository}/git/trees/{commit}", {"recursive": "1"}, None, _Tally()).json()
+        if tree.get("truncated"):
+            raise GitHubError("Incomplete repository tree", 200)
+        return [item for item in tree["tree"] if item["type"] == "blob"]
+
+    def blob(self, repository: str, sha: str) -> bytes:
+        """Read a blob by object ID without following symlinks or interpreting paths as URLs."""
+        if not SHA_PATTERN.fullmatch(sha):
+            raise GitHubError("Invalid blob identity", 200)
+        return self._get(f"/repos/{repository}/git/blobs/{sha}", {}, None, _Tally(),
+                         accept="application/vnd.github.raw+json").content
+
     def repository_files(self, repository: str) -> tuple[str, str, tuple[str, ...]]:
         """Return the default branch, its commit and every file path on it.
 

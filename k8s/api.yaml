@@ -153,6 +153,7 @@ spec:
             - {name: BRIDGEWATCH_APP_SLUG, value: bridgewatch-ac-215}
             # Where /subscriptions reads, in the mounted bucket.
             - {name: BRIDGEWATCH_SUBSCRIBERS_PATH, value: /data/monitor/subscribers.json}
+            - {name: BRIDGEWATCH_SECURITY_SNAPSHOT, value: /data/monitor/security-report.json}
             - {name: BRIDGEWATCH_SUBSCRIPTION_REPORTS_PATH, value: /data/monitor/outbox/reports.jsonl}
             - {name: BRIDGEWATCH_SOURCES_PATH, value: /data/monitor/sources.json}
           volumeMounts:

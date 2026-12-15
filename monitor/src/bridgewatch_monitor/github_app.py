@@ -171,6 +171,7 @@ class GitHubApp:
         app_id: str,
         private_key: str,
         *,
+        contents_read_only: bool = False,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -181,6 +182,7 @@ class GitHubApp:
             app_id: The App ID (or client ID; GitHub accepts either as the
                 JWT issuer).
             private_key: PEM text of the App's private key.
+            contents_read_only: Limit repository tokens to reading contents.
             transport: Replaces the real network, for tests
                 (``httpx.MockTransport``). Also passed to ``client_for``'s
                 clients, so tests can follow a token through.
@@ -195,6 +197,7 @@ class GitHubApp:
             raise GitHubAppConfigError(f"{APP_ID_VARIABLE} is empty")
         self.app_id = app_id.strip()
         self._key = _load_private_key(private_key)
+        self._contents_read_only = contents_read_only
         self._transport = transport
         self._sleep = sleep
         self._now = now
@@ -355,6 +358,8 @@ class GitHubApp:
                 body: dict[str, Any] = {"permissions": {"metadata": "read"}}
             else:
                 body = {"repositories": [repository.split("/", 1)[-1]]}
+                if self._contents_read_only:
+                    body["permissions"] = {"contents": "read"}
             response = self._request(
                 "POST", f"/app/installations/{installation_id}/access_tokens",
                 json=body,

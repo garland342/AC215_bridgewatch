@@ -125,3 +125,71 @@ def test_api_freshness_matches_monitor_contract(storage, scenario):
     data = producer.report_snapshot([scan], run)
     write_report(storage, data)
     assert read_reports("demo", now=now) == producer.present_report(data, now=now.isoformat(), repo_id="demo")
+
+
+def test_github_roster_pending_scans_and_removal(storage, monkeypatch):
+    roster = storage.with_name("subscribers.json")
+    published = storage.with_name("security-report.json")
+    monkeypatch.setattr(config, "SUBSCRIBERS_PATH", roster)
+    monkeypatch.setattr(config, "SECURITY_SNAPSHOT", str(published))
+    roster.write_text(json.dumps({"subscribers": [{"repository": "org/demo"}, {"repository": "org/new"}]}))
+    client = TestClient(app)
+    pending = client.get("/security/reports").json()
+    assert pending["github_repositories"] == ["org/demo", "org/new"]
+    assert pending["status"] == "not_scanned"
+    data = snapshot()
+    data["active_repo_ids"] = ["org/demo", "org/gone"]
+    for row, name in zip(data["repositories"], data["active_repo_ids"], strict=True):
+        row["repo_id"] = name
+    published.write_text(json.dumps(data))
+    result = read_reports(now=NOW)
+    assert result["status"] == "incomplete"
+    assert [row["repo_id"] for row in result["repositories"]] == ["org/demo"]
+    assert client.get("/security/reports/org/demo").status_code == 200
+    assert client.get("/security/reports/org/gone").status_code == 404
+    roster.unlink()
+    assert client.get("/security/reports/org/demo").status_code == 404
+    assert client.get("/security/reports").json()["repositories"] == []
+    published.write_text("broken")
+    assert client.get("/security/reports").status_code == 503
+    assert not storage.exists()
+
+
+def test_only_matching_heartbeat_refreshes_snapshot(storage, monkeypatch):
+    roster = storage.with_name("subscribers.json")
+    published = storage.with_name("security-report.json")
+    heartbeat = storage.with_name("security-report.json.heartbeat.json")
+    monkeypatch.setattr(config, "SUBSCRIBERS_PATH", roster)
+    monkeypatch.setattr(config, "SECURITY_SNAPSHOT", str(published))
+    roster.write_text(json.dumps({"subscribers": [{"repository": "org/demo"}]}))
+    data = snapshot()
+    data["repositories"][0]["repo_id"] = "org/demo"
+    data["active_repo_ids"] = ["org/demo"]
+    data["snapshot_id"] = "current"
+    data["scan_complete"] = False
+    data["feeds"] = [{"status": status, "last_success_at": NOW.isoformat()} for status in ("ok", "error")]
+    published.write_text(json.dumps(data))
+    later = NOW + timedelta(hours=1)
+    for value in ["broken", '{"snapshot_id":"current"}',
+                  json.dumps({"snapshot_id": "other", "checked_at": later.isoformat()}),
+                  json.dumps({"snapshot_id": "current", "checked_at": (later + timedelta(hours=1)).isoformat()})]:
+        heartbeat.write_text(value)
+        assert read_reports(now=later)["status"] == "stale"
+    heartbeat.write_text(json.dumps({"snapshot_id": "current", "checked_at": later.isoformat()}))
+    report = read_reports(now=later)
+    assert report["status"] == "incomplete"
+    assert "snapshot_id" not in report
+    assert report["repositories"][0]["checked_at"] == later.isoformat()
+    assert [f["last_success_at"] for f in report["feeds"]] == [later.isoformat(), NOW.isoformat()]
+    assert read_reports(now=later + timedelta(hours=1))["status"] == "stale"
+
+
+def test_inventory_issue_only_affects_its_repository(storage):
+    data = snapshot()
+    data["scan_complete"] = False
+    data["repositories"][1]["scan_complete"] = False
+    write_report(storage, data)
+    result = read_reports(now=NOW)
+    assert result["status"] == "incomplete"
+    assert [row["status"] for row in result["repositories"]] == ["complete", "incomplete"]
+    assert read_reports("demo", now=NOW)["repositories"][0]["status"] == "complete"

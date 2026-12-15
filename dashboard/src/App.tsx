@@ -251,12 +251,15 @@ type Route =
   | { page: 'list' }
   | { page: 'repository'; repository: string }
   | { page: 'review'; repository: string; id: string }
-  | { page: 'security' }
+  | { page: 'security'; repository: string }
   | { page: 'upload' }
 
 function routeFromHash(): Route {
   const path = window.location.hash.replace(/^#/, '').split('?')[0]
-  if (path.startsWith('/security')) return { page: 'security' }
+  if (path.startsWith('/security')) {
+    const params = new URLSearchParams(window.location.hash.split('?')[1])
+    return { page: 'security', repository: params.get('repository') ?? '' }
+  }
   if (path.startsWith('/upload')) return { page: 'upload' }
   const parts = path.split('/').filter(Boolean).map((part) => {
     try {
@@ -318,7 +321,7 @@ function App() {
         </div>
       </nav>
       {route.page === 'security' ? (
-        <SecurityPage />
+        <SecurityPage key={route.repository} repository={route.repository} />
       ) : route.page === 'upload' ? (
         <UploadPage />
       ) : route.page === 'repository' ? (

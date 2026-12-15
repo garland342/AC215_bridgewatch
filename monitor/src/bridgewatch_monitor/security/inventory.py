@@ -4,7 +4,8 @@ import json
 import os
 import re
 import tomllib
-from dataclasses import asdict, dataclass
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -24,6 +25,7 @@ class Dependency:
     name: str
     version: str
     lockfile: str
+    basis: str = ""
 
     @property
     def identity(self) -> str:
@@ -34,7 +36,11 @@ class Dependency:
         return self.ecosystem, self.name, self.version
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        # Keep pre-existing exact inventory digests and event identities stable.
+        row = asdict(self)
+        if not self.basis:
+            del row["basis"]
+        return row
 
 
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".aws", "secrets"}
@@ -46,6 +52,13 @@ class InventoryResult:
     dependencies: list[Dependency]
     files: list[dict]
     issues: list[dict]
+    declarations: list[Dependency] = field(default_factory=list)
+    public: bool = False
+    commit: str = ""
+    incompatible_python: list[str] = field(default_factory=list)
+    # Private worker evidence. Never included in the public snapshot.
+    direct: list[dict] = field(default_factory=list)
+    integrations: list[str] = field(default_factory=list)
 
 
 def inventory(root: Path, repo_id: str) -> list[Dependency]:
@@ -56,29 +69,38 @@ def inventory(root: Path, repo_id: str) -> list[Dependency]:
     return result.dependencies
 
 
-def read_inventory(root: Path, repo_id: str) -> InventoryResult:
+def read_inventory(root: Path, repo_id: str, *, load_include: Callable[[Path], None] | None = None) -> InventoryResult:
     """Prefer resolved locks; preserve usable manifest pins with explicit gaps."""
+    from bridgewatch_monitor.security.locks import JS_LOCKS, PYTHON_LOCKS, parse_lock
     from bridgewatch_monitor.security.manifests import ManifestReader
+    from bridgewatch_monitor.security.sbom import is_bom, read_bom, supplement
 
     if root.is_symlink() or not root.is_dir():
         raise SecurityError(f"repository root is missing or a symlink: {root}")
     root = root.resolve()
-    reader = ManifestReader(root, repo_id)
+    reader = ManifestReader(root, repo_id, load_include=load_include)
     directories = []
     locks = {}
     for directory, dirs, files in os.walk(root, followlinks=False):
         base = Path(directory)
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (base / d).is_symlink())
         directories.append((base, set(files)))
-        for filename in ("uv.lock", "package-lock.json"):
+        for filename in sorted(PYTHON_LOCKS | JS_LOCKS):
             if filename not in files:
                 continue
             path = base / filename
             try:
                 raw = reader.read(path, "lockfile")
-                data = tomllib.loads(raw) if filename == "uv.lock" else json.loads(raw)
-                pairs = _uv(data) if filename == "uv.lock" else _npm(data)
-                ecosystem = "PyPI" if filename == "uv.lock" else "npm"
+                data = {}
+                if filename == "uv.lock":
+                    data = tomllib.loads(raw)
+                    pairs = _uv(data)
+                elif filename == "package-lock.json":
+                    data = json.loads(raw)
+                    pairs = _npm(data)
+                else:
+                    pairs = parse_lock(filename, raw)
+                ecosystem = "PyPI" if filename in PYTHON_LOCKS else "npm"
                 for name, version in pairs:
                     if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
                         raise SecurityError("invalid package identity")
@@ -113,23 +135,28 @@ def read_inventory(root: Path, repo_id: str) -> InventoryResult:
         return False
 
     for base, files in directories:
-        if not covered(base, "uv.lock"):
+        for filename in sorted(filter(is_bom, files)):
+            read_bom(reader, base / filename)
+        if not any(covered(base, name) for name in PYTHON_LOCKS):
             if "pyproject.toml" in files:
                 reader.pyproject(base / "pyproject.toml")
             for name in sorted(files):
                 if name.startswith("requirements") and name.endswith(".txt"):
                     reader.requirements(base / name)
-            for name in sorted(files & {"poetry.lock", "Pipfile.lock"}):
-                reader.issue(base / name, "unsupported Python lockfile")
-        if not covered(base, "package-lock.json"):
+        if not any(covered(base, name) for name in JS_LOCKS):
             if "package.json" in files:
                 reader.package_json(base / "package.json")
-            for name in sorted(files & {"yarn.lock", "pnpm-lock.yaml"}):
-                reader.issue(base / name, "unsupported JavaScript lockfile")
     if not reader.files and not reader.issues:
         reader.issue(root, "no supported dependency files found")
-    return InventoryResult(sorted(reader.dependencies),
-                           sorted(reader.files.values(), key=lambda f: f["path"]), reader.issues)
+    if any(d.basis == "sbom" for d in reader.dependencies) and not any(
+        f["kind"] != "sbom" for f in reader.files.values()
+    ):
+        reader.issue(root, "SBOM-only inventory, build and deployment not verified")
+    result = InventoryResult(sorted(reader.dependencies),
+                           sorted(reader.files.values(), key=lambda f: f["path"]), reader.issues, sorted(reader.declarations))
+    result.incompatible_python = [reader.relative(directory) for directory in reader.incompatible_python]
+    supplement(result, [])
+    return result
 
 
 def _uv(data: dict) -> list[tuple[str, str]]:

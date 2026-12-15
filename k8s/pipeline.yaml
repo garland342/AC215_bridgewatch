@@ -8,8 +8,8 @@
 #
 # All steps share the state bucket (gs://bridgewatch-511901-state), mounted at
 # /data/monitor, the folder the monitor's code calls MONITOR_DATA_DIR. This
-# job is the ONLY writer of the monitor state, manifests, outbox and
-# reports.jsonl; it only reads subscribers.json (the webhook writes that).
+# job reads subscribers.json and handles ordinary reviews and security drafts.
+# The scanner publishes the security queue. Only the webhook edits subscriptions.
 #
 # Needs, created outside this file:
 #   - infra/__main__.py sections 7-8 (identity, bucket, Vertex, Cloud SQL)
@@ -261,6 +261,7 @@ spec:
                 - {name: GOOGLE_GENAI_USE_VERTEXAI, value: "True"}
                 - {name: GOOGLE_CLOUD_PROJECT, value: bridgewatch-511901}
                 - {name: GOOGLE_CLOUD_LOCATION, value: us}
+                - {name: BRIDGEWATCH_SECURITY_DRAFTS, value: "1"}
                 - {name: BRIDGEWATCH_AGENT_MODEL, value: gemini-3.5-flash}
                 # If the model is still busy after its retries (429/503), the review
                 # runs again on these, in order: separate models, separate capacity.

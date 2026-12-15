@@ -16,15 +16,20 @@ export interface SecurityFinding {
     name: string
     /** Version checked; a manifest pin is not proof of an installed version. */
     installed_version: string
-    version_basis?: 'resolved' | 'declared'
+    version_basis?: 'resolved' | 'declared' | 'estimated' | 'sbom' | 'range'
   }
   severity: SecuritySeverity
   priority: SecurityPriority
-  applicability: 'affected' | 'needs_review'
+  applicability: 'affected' | 'needs_review' | 'potential' | 'affected_by_declaration'
   known_exploited: boolean
   locations: string[]
   occurrence_count: number
   reported_fixed_versions: string[]
+  remediation?: {
+    status: 'monitoring' | 'queued' | 'analyzing' | 'review' | 'pr'
+    target?: string
+    url?: string
+  }
   action: {
     code: 'confirm_applicability' | 'validate_patch' | 'investigate_mitigation'
     label: string
@@ -44,24 +49,30 @@ export interface SecurityRepositoryReport {
   errors: { source: string; error: string }[]
   inventory: {
     package_versions: number
+    version_counts?: Record<'resolved' | 'declared' | 'sbom' | 'estimated' | 'unresolved', number>
+    commit?: string
+    sboms?: number
     lockfiles: number
     manifests?: number
     coverage?: 'resolved' | 'partial'
-    files?: { path: string; kind: 'lockfile' | 'manifest' | 'constraint' }[]
+    files?: { path: string; kind: 'lockfile' | 'manifest' | 'constraint' | 'sbom' }[]
     issues?: { file: string; reason: string; package?: string; requirement?: string }[]
   }
   summary: {
     findings: number
+    potential?: number
     finding_occurrences: number
     by_priority: Record<SecurityPriority, number>
     by_severity: Record<SecuritySeverity, number>
     known_exploited: number
   }
   findings: SecurityFinding[]
+  resolved_remediations?: { package: string; target: string; url: string; advisories: string[] }[]
 }
 
 export interface SecurityReport {
   schema_version: 1
+  github_repositories?: string[]
   checked_at: string | null
   generated_at: string
   status: ScanStatus

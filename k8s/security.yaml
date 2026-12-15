@@ -1,0 +1,59 @@
+# One writer keeps the CVE index, inventory cache and SQLite locks on block
+# storage. Use the bucket API for subscriptions, display snapshots and heartbeats.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: security-data
+  namespace: bridgewatch
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard-rwo
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: security-monitor
+  namespace: bridgewatch
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: security-monitor}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: security-monitor}
+    spec:
+      serviceAccountName: pipeline
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      volumes:
+        - name: database
+          persistentVolumeClaim: {claimName: security-data}
+      containers:
+        - name: security-monitor
+          # CD supplies the release tag. Manual deploys must set a built tag.
+          image: us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/monitor:release-tag
+          command: ["bridgewatch-monitor", "security-watch"]
+          args:
+            - --security-drafts
+            - --state-bucket
+            - bridgewatch-511901-state
+            - --interval
+            - "300"
+          env:
+            - {name: MONITOR_DATA_DIR, value: /data/monitor}
+            - {name: BRIDGEWATCH_APP_ID, value: "6176294"}
+            - name: BRIDGEWATCH_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: {name: pipeline-github-app, key: BRIDGEWATCH_APP_PRIVATE_KEY}
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef: {name: pipeline-github, key: GITHUB_TOKEN}
+          volumeMounts:
+            - {name: database, mountPath: /data/monitor}
+          resources:
+            requests: {cpu: 125m, memory: 768Mi, ephemeral-storage: 4Gi}

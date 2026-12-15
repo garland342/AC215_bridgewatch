@@ -39,6 +39,34 @@ def _links(evidence):
     return sorted(safe)
 
 
+def _basis(dep, kinds):
+    if dep.get("basis"):
+        return dep["basis"]
+    path = dep["lockfile"]
+    fallback = "lockfile" if path.rsplit("/", 1)[-1] in ("uv.lock", "package-lock.json", "security-config") else "manifest"
+    return "resolved" if kinds.get(path, fallback) == "lockfile" else "declared"
+
+
+def coverage(inventory, details, kinds):
+    """Count distinct package versions once, plus unresolved declarations by location."""
+    sources = ("resolved", "declared", "sbom", "estimated")
+    counts = dict.fromkeys(sources, 0)
+    versions = {}
+    estimated = set()
+    for dep in inventory:
+        key = dep["ecosystem"], dep["name"], dep["version"]
+        basis = _basis(dep, kinds)
+        if basis == "estimated":
+            estimated.add((dep["ecosystem"], dep["name"], dep["lockfile"]))
+        if key not in versions or sources.index(basis) < sources.index(versions[key]):
+            versions[key] = basis
+    for basis in versions.values():
+        counts[basis] += 1
+    unresolved = {(d["ecosystem"], d["name"], d["lockfile"]) for d in details.get("declarations", [])}
+    counts["unresolved"] = len(unresolved - estimated)
+    return counts
+
+
 def repository_report(scan: dict) -> dict:
     """Group repeated advisory/package/version findings across lockfiles.
 
@@ -61,6 +89,17 @@ def repository_report(scan: dict) -> dict:
         affected = any(e.get("affected") is True for e in entries)
         locations = sorted({e["dependency"]["lockfile"] for e in entries})
         fixes = sorted({v for e in entries for v in e.get("fixed_versions", [])})
+        basis = min((_basis(e["dependency"], file_kinds) for e in entries),
+                    key=("resolved", "declared", "sbom", "estimated", "range").index)
+        overlaps = {e.get("overlap") for e in evidence}
+        applicability = "affected" if affected else "needs_review"
+        if basis == "range":
+            if "all" in overlaps:
+                applicability = "affected_by_declaration"
+            elif "some" in overlaps:
+                applicability = "potential"
+        elif basis in {"estimated", "sbom"}:
+            applicability = "potential"
         if not affected:
             action, label = "confirm_applicability", "Confirm whether this version is affected"
         elif fixes:
@@ -75,12 +114,9 @@ def repository_report(scan: dict) -> dict:
             "aliases": sorted({a for e in entries for a in e.get("aliases", [])}),
             "title": titles[0] if titles else f"{name}: {advisory_id}",
             "package": {"ecosystem": ecosystem, "name": name, "installed_version": installed,
-                        "version_basis": "declared" if all(
-                            file_kinds.get(p, "lockfile" if p.rsplit("/", 1)[-1] in
-                                           ("uv.lock", "package-lock.json", "security-config") else "manifest") != "lockfile"
-                            for p in locations) else "resolved"},
+                        "version_basis": basis},
             "severity": severity, "priority": priority,
-            "applicability": "affected" if affected else "needs_review",
+            "applicability": applicability,
             "known_exploited": any(e.get("known_exploited") for e in entries),
             "locations": locations, "occurrence_count": len(locations),
             "reported_fixed_versions": fixes,
@@ -102,14 +138,18 @@ def repository_report(scan: dict) -> dict:
         "scan_complete": scan.get("complete") is True,
         "errors": scan.get("errors", []),
         "inventory": {"package_versions": len({(d["ecosystem"], d["name"], d["version"]) for d in inventory}),
+                      "version_counts": coverage(inventory, details, file_kinds),
+                      "commit": details.get("commit", ""),
+                      "sboms": sum(f["kind"] == "sbom" for f in details.get("files", [])),
                       "lockfiles": sum(f["kind"] == "lockfile" for f in details["files"]) if details else len({d["lockfile"] for d in inventory}),
-                      "manifests": sum(f["kind"] != "lockfile" for f in details.get("files", [])),
+                      "manifests": sum(f["kind"] in {"constraint", "manifest"} for f in details.get("files", [])),
                       "files": details.get("files", []), "issues": details.get("issues", []),
                       "coverage": "partial" if details.get("issues") or any(e.get("source") == "inventory" for e in scan.get("errors", [])) else "resolved"},
         "summary": {"findings": len(findings),
                     "finding_occurrences": sum(f["occurrence_count"] for f in findings),
                     "by_priority": {p: priority_counts[p] for p in PRIORITIES},
                     "by_severity": {s: severity_counts[s] for s in SEVERITIES},
+                    "potential": sum(f["applicability"] in {"potential", "affected_by_declaration"} for f in findings),
                     "known_exploited": sum(f["known_exploited"] for f in findings)},
         "findings": findings,
     }
@@ -147,6 +187,7 @@ def present_report(snapshot: dict, *, now: str, max_age: int = 900, repo_id: str
                            "expires_at": (checked + timedelta(seconds=max_age)).isoformat() if checked else None}
     if repo_id is not None:
         report["repositories"] = [r for r in report["repositories"] if r["repo_id"] == repo_id]
+    shared_failure = bool(report["errors"]) or any(f["status"] == "error" for f in report["feeds"])
     active = set(report.pop("active_repo_ids", []))
     for repo in report["repositories"]:
         date = _date(repo.get("checked_at"))
@@ -155,7 +196,7 @@ def present_report(snapshot: dict, *, now: str, max_age: int = 900, repo_id: str
             "inactive" if repo["repo_id"] not in active else
             "not_scanned" if date is None else
             "stale" if age is None or not 0 <= age <= max_age or not fresh else
-            "incomplete" if not repo["scan_complete"] or not report["scan_complete"] else "complete"
+            "incomplete" if not repo["scan_complete"] or shared_failure else "complete"
         )
     return report
 
@@ -195,6 +236,8 @@ def render_text(report: dict) -> str:
                 lines.append("  Known exploitation: listed in CISA KEV")
             if package.get("version_basis") == "declared":
                 lines.append("  Version evidence: declared manifest pin; installed version and transitive coverage are unverified")
+            elif package.get("version_basis") in ("estimated", "sbom", "range"):
+                lines.append(f"  Version evidence: {package['version_basis']}, installation unverified")
     if any(repo["findings"] for repo in report["repositories"]):
         lines.extend(["", "Reported fixes require validation. No packages were changed."])
     return "\n".join(_safe_text(line) if line and not line.startswith("  ") else "  " + _safe_text(line) if line else "" for line in lines)
