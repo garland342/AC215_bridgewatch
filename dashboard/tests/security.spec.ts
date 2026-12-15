@@ -329,7 +329,7 @@ test('shows aggregate version evidence and separates possible exposure from emer
   report.github_repositories = [row.repo_id]
   report.repositories = [row]
   row.inventory.version_counts = { resolved: 4, declared: 2, sbom: 1, estimated: 2, unresolved: 1 }
-  row.inventory.github_sbom = 'available'
+  Object.assign(row.inventory, { github_sbom: 'unavailable' }) // Previous worker snapshot
   row.summary.by_priority.emergency = 0
   row.summary.by_priority.investigate = 1
   row.summary.potential = 1
@@ -345,11 +345,51 @@ test('shows aggregate version evidence and separates possible exposure from emer
   await expect(coverage).toContainText('70% with recorded versions')
   await expect(coverage).toContainText('Unresolved 1')
   await expect(coverage).toContainText('Estimated 2')
-  await expect(coverage).toContainText('GitHub SBOM available')
+  await expect(coverage).not.toContainText('GitHub SBOM')
+  await expect(page.locator('.coverage-banner')).toHaveCount(0)
   await expect(page.locator('.emergency-stat > strong')).toHaveText('0')
   await expect(page.locator('.finding > summary')).toContainText('Potentially affected')
   await page.locator('.finding > summary').click()
   await expect(page.getByText(/Check the deployed version/)).toBeVisible()
   await expect(page.locator('[download]')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('an App access failure only affects its own repository', async ({ page }) => {
+  const report = fixture()
+  const healthy = repository('team/healthy', report.checked_at!, 'complete')
+  const blocked = repository('team/blocked', report.checked_at!, 'incomplete')
+  blocked.inventory = {
+    package_versions: 0, lockfiles: 0, coverage: 'partial',
+    issues: [{ file: 'GitHub', reason: 'Check the Bridgewatch GitHub App settings.' }],
+  }
+  report.repositories = [healthy, blocked]
+  report.github_repositories = [healthy.repo_id, blocked.repo_id]
+  await page.route('**/api/security/reports', (route) => route.fulfill({ json: report }))
+  await page.goto('/#/security')
+  const complete = page.getByRole('article', { name: 'team/healthy security findings' })
+  await expect(complete).toContainText('Scan complete')
+  await expect(complete).not.toContainText('overall monitoring')
+  const failed = page.getByRole('article', { name: 'team/blocked security findings' })
+  await expect(failed).toContainText('GitHub App settings')
+  await expect(failed).not.toContainText('lockfile can help')
+  await expect(failed).not.toContainText('No findings reported')
+})
+
+test('security remediation links stay scoped to the affected repository', async ({ page }) => {
+  const report = fixture()
+  const row = report.repositories[0]
+  row.repo_id = 'team/payments'
+  report.github_repositories = [row.repo_id]
+  report.repositories = [row]
+  row.findings[0].remediation = { status: 'pr', target: '2.4.1', url: 'https://github.com/team/payments/pull/7' }
+  row.resolved_remediations = [{ package: 'requests', target: '2.33.0', advisories: ['CVE-2026-1234'],
+    url: 'https://github.com/other/repo/pull/8' }]
+  await page.route('**/api/security/reports', (route) => route.fulfill({ json: report }))
+  await page.goto('/#/security')
+  await expect(page.locator('.finding > summary')).toContainText('PR available')
+  await page.locator('.finding > summary').click()
+  await expect(page.getByRole('link', { name: /View PR #7/ })).toHaveAttribute('href', row.findings[0].remediation.url!)
+  await expect(page.getByText(/Resolved · requests/)).toBeVisible()
+  await expect(page.locator('a[href*="other/repo"]')).toHaveCount(0)
 })

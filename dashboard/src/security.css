@@ -134,12 +134,10 @@
   max-width: 670px;
   font-size: 13px;
 }
-.banner-incomplete,
 .banner-stale {
   background: color-mix(in srgb, #d99516 7%, var(--bg));
   border-color: color-mix(in srgb, #d99516 40%, var(--border));
 }
-.banner-incomplete > .icon,
 .banner-stale > .icon {
   color: #b47a12;
 }
@@ -925,3 +923,22 @@
 .version-coverage .sbom { background: #9366bc; }
 .version-coverage .estimated { background: #db982d; }
 .version-coverage .unresolved { background: #97a1af; }
+
+.finding-advisory .fix-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.finding-advisory .fix-pr, .resolved-remediation {
+  color: #17805b;
+}
+.resolved-remediation {
+  margin: 12px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.resolved-remediation a, .next-action a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}

@@ -10,8 +10,7 @@ stabilization period; they never bypass candidate validation.
 
 The hosted dashboard uses the same `subscribers.json` for Repositories and
 Security findings. The existing webhook owns that list. The security worker
-reads it every five minutes without changing subscriptions or starting PR
-reviews. A repository appears as awaiting a scan until its first result.
+reads it every five minutes without changing subscriptions. A repository appears as awaiting a scan until its first result.
 The API checks the current list on every request, so removed entries disappear
 from both the collection and individual reports. The dashboard polls every
 30 seconds. The worker retains historical scans on its own disk.
@@ -33,13 +32,10 @@ unsupported dependency inputs and feed outages produce incomplete coverage.
 
 ### Version evidence and privacy
 
-The GitHub worker automatically requests the [GitHub dependency graph SBOM](https://docs.github.com/en/rest/dependency-graph/sboms).
-It checks pending jobs again on subsequent passes. A disabled graph or a failed
-request leaves the static inventory available. The worker retries unavailable
-graphs after an hour, refreshes successful imports daily and requests a new
-report when tracked dependency inputs change. Changes visible only in
-GitHub's graph may take until the daily refresh to appear. The graph can
-lag behind the checked commit.
+The worker reads dependency files directly through the GitHub App. It needs no
+dependency graph export. With only `requirements.txt`, exact pins are checked
+against advisories, ranges are assessed where possible and unknown versions
+remain unresolved unless a public estimate is available.
 
 The worker also reads committed SPDX 2.x and CycloneDX JSON files named
 `sbom.json`, `bom.json`, `spdx.json`, `cyclonedx.json` or ending in
@@ -100,13 +96,68 @@ Google Cloud Storage client with the existing workload identity. It reads
 leaves the last publication untouched. No other workload's mount changes.
 
 Deploy the API and worker together. The worker writes `security-report.json`
-when the public report changes. For unchanged scans it writes only
+when the public report changes. For unchanged display reports it refreshes
 `security-report.json.heartbeat.json` with the matching content ID and
 scan timestamp. The API reads both through its existing mount using
 `BRIDGEWATCH_SECURITY_SNAPSHOT`. An older API ignores heartbeats and may
 flag unchanged reports as stale. No Cloud SQL connection is required for
 security monitoring. Initial CVE indexing can take longer than one interval.
 The worker publishes partial results before indexing begins.
+
+### Security drafts
+
+The hosted manifest enables `--security-drafts` on the scanner and
+`BRIDGEWATCH_SECURITY_DRAFTS=1` on the hourly agent. Local scans do not
+publish requests. To pause new security drafts, remove the agent flag from
+the pipeline template and roll out the change. Already running Jobs retain
+their environment. Removing the scanner flag stops queue refreshes too.
+
+Each final scan considers **existing and new** findings. The scanner matches
+ecosystem and package against notification-enabled entries in
+`monitor/sources.json`. The repository must have a hosted subscription for
+the same integration. The agent independently checks the published registry,
+current roster and GitHub App access. No public endpoint starts a review.
+
+Confirmed high or critical findings and known exploited findings qualify
+when an advisory names a stable upgrade. The worker groups advisories for
+the same repository, package and version. It considers up to eight upgrades
+in version order and checks the candidate against OSV, GitHub, the CVE index
+and configured vendors. A shared feed failure prevents new work. A partial
+manifest can still support an exact pin. Estimates, ranges, indirect lock
+entries, unsupported packages and missing fixes remain informational.
+
+The scanner writes the current pending set to `outbox/security/queue.json`
+in the existing state bucket. It replaces obsolete entries on each scan.
+The hourly worker consumes it within the existing three-review limit when
+the pipeline reaches the worker step. Pending ordinary upgrade reviews take
+precedence for the same integration. Work older than 15 minutes or from a
+different checkout is skipped. The worker looks for overlapping open PRs
+before spending model tokens. Results in `outbox/security/results/<id>.json`
+survive retries and unrelated pushes. A result stuck analyzing for over
+15 minutes requires review. Check the result and GitHub before manually
+requeuing a held upgrade. There is no automatic paid retry.
+
+The worker edits simple exact pins in `requirements*.txt`, standard
+`pyproject.toml` dependencies and `package.json`. It resolves metadata in
+a temporary directory without repository scripts, builds or credentials,
+regenerates adjacent `uv.lock` or `package-lock.json` when present, and checks
+newly resolved versions against OSV. Other lock types, unsupported inputs,
+unresolved dependencies and conflicts require manual review. For private
+repositories, registry resolution of direct declarations is restricted to
+supported public package names. Dependency names outside that set can
+therefore hold a private project for review.
+
+Simple updates use no Gemini. Major upgrades and minor changes on a 0.x
+line may use one request to the configured Flash model, with at most 20
+matching snippets, 10,000 prompt characters and 1,536 output tokens. There
+are no model fallbacks or tool loops on this path. Uncertain responses or
+invalid edits hold the change. The worker checks proposed Python and
+JavaScript syntax and never runs application tests in its authenticated pod.
+
+Security branches are separate from ordinary reviews. New PRs are drafts.
+Review the diff and run project CI before merging. The deployment gate
+remains separate. Once a later scan sees the target version without a
+remaining finding for the package, the dashboard can show the fix as resolved.
 
 ### Local GitHub App mode
 
@@ -332,7 +383,7 @@ Through the dashboard proxy, use `/api/security/reports`. Build/recreate the
 RAG service to expose the new endpoints (`docker compose up --build -d rag`).
 The frontend contract and rendering guidance are in
 [the backend API documentation](../docs/internal/backend-api.md), with TypeScript
-types in `dashboard/src/types/security.ts`. No monitoring page is wired yet.
+types in `dashboard/src/types/security.ts`. Open Security findings to see current results.
 
 The outbox returns at most 1,000 events with a `next_after` cursor. The future
 scheduler should persist that cursor **after** accepting the jobs, deduplicate

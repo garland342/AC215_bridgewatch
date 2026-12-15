@@ -182,3 +182,14 @@ def test_only_matching_heartbeat_refreshes_snapshot(storage, monkeypatch):
     assert report["repositories"][0]["checked_at"] == later.isoformat()
     assert [f["last_success_at"] for f in report["feeds"]] == [later.isoformat(), NOW.isoformat()]
     assert read_reports(now=later + timedelta(hours=1))["status"] == "stale"
+
+
+def test_inventory_issue_only_affects_its_repository(storage):
+    data = snapshot()
+    data["scan_complete"] = False
+    data["repositories"][1]["scan_complete"] = False
+    write_report(storage, data)
+    result = read_reports(now=NOW)
+    assert result["status"] == "incomplete"
+    assert [row["status"] for row in result["repositories"]] == ["complete", "incomplete"]
+    assert read_reports("demo", now=NOW)["repositories"][0]["status"] == "complete"

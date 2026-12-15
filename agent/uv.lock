@@ -77,6 +77,7 @@ dependencies = [
     { name = "google-adk" },
     { name = "google-genai" },
     { name = "httpx" },
+    { name = "packaging" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "uvicorn" },
 ]
@@ -95,6 +96,7 @@ requires-dist = [
     { name = "google-adk", specifier = ">=1.17.0" },
     { name = "google-genai", specifier = ">=1.30.0" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "packaging", specifier = ">=25" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]

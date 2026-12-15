@@ -491,6 +491,12 @@ def process_outbox(
             are skipped: their own Job is handling them.
     """
     results: list[OutboxResult] = []
+    if report and not onboarding_only and os.getenv("BRIDGEWATCH_SECURITY_DRAFTS") == "1":
+        from bridgewatch_agent.security_reviews import process
+        try:
+            results.extend(process(outbox, tokens, issues_for, cloner, now, repository, limit))
+        except OSError:
+            print("Security outbox unavailable", file=sys.stderr)
     for path in sorted(outbox.glob("*.json"), key=lambda candidate: candidate.stat().st_mtime):
         # The limit caps agent runs (their cost), so only messages that
         # reached the agent count: a message waiting for the App, skipped or

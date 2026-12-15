@@ -35,6 +35,7 @@ def add_commands(commands):
         parser.add_argument("--repo", action="append", default=[], metavar="ID=PATH", help="repository identity and source root (repeatable)")
         parser.add_argument("--repos-dir", type=Path, help="uploaded repositories: <id>/src, discovered each scan")
         parser.add_argument("--github-subscribers", type=Path, help="GitHub App subscribers.json instead of local roots")
+        parser.add_argument("--security-drafts", action="store_true", help="queue eligible hosted security upgrades")
         parser.add_argument("--state-bucket", help="read GitHub subscriptions and publish security reports via GCS")
         parser.add_argument("--snapshot", type=Path, help="publish active GitHub reports here as JSON")
         parser.add_argument("--config", type=Path, help="operator-owned vendor mappings and feeds")
@@ -110,6 +111,8 @@ def run_check(args) -> int:
             hosted = bool(args.state_bucket or args.github_subscribers)
             store = SecurityStore(directory, active_only=hosted)
             try:
+                if args.security_drafts and not args.state_bucket:
+                    raise SecurityError("--security-drafts requires --state-bucket")
                 if args.state_bucket and (args.github_subscribers or args.snapshot):
                     raise SecurityError("--state-bucket cannot be combined with local state paths")
                 if hosted and (args.repo or args.repos_dir):
@@ -121,20 +124,26 @@ def run_check(args) -> int:
                 else:
                     repos = connected_inventories(args.github_subscribers, store) if hosted else repositories(args)
 
-                def publish():
+                def publish(*, drafts=None):
                     if args.state_bucket:
-                        cloud.publish(bucket, store)
+                        cloud.publish(bucket, store, drafts=drafts)
                     elif args.snapshot:
                         publish_snapshot(store, args.snapshot)
 
+                evidence = {}
+                config = load_config(args.config)
                 if hosted and not repos:
                     result = {"checked_at": now(), "complete": True, "repo_ids": [], "emergencies": 0}
                     store.put("last_run", result)
                 else:
                     with httpx.Client(timeout=60, follow_redirects=False) as client:
-                        result = run_security_check(repos, load_config(args.config), store, Feeds(store, client), now(),
+                        result = run_security_check(repos, config, store, Feeds(store, client), now(), evidence=evidence,
                                                     on_partial=publish)
-                publish()
+                if args.security_drafts:
+                    with httpx.Client(timeout=15, follow_redirects=False) as client:
+                        publish(drafts=(repos, Feeds(store, client), evidence, config))
+                else:
+                    publish()
                 if args.state_bucket and args.format == "text":
                     print(f"Security scan {result['checked_at']} repositories={len(repos)} "
                           f"complete={result['complete']} emergencies={result['emergencies']}", flush=True)

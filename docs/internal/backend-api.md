@@ -143,7 +143,13 @@ are additive to schema version 1; older saved reports may omit them.
 
 `inventory.version_counts` groups recorded versions into `resolved` (lock),
 `declared` (pin), `sbom` and `estimated`, plus `unresolved` declarations.
-`inventory.github_sbom` can be `available`, `pending`, `unavailable` or empty.
+Hosted findings can include `remediation` with `status` set to `monitoring`,
+`queued`, `analyzing`, `review` or `pr`, plus optional `target` and `url`.
+The optional repository field `resolved_remediations` lists packages, target
+versions, advisory IDs and PR links confirmed by later scans. Display links
+only for the matching repository. A PR is a proposal and requires human
+review. These fields add no public write endpoint.
+
 The hosted snapshot omits inventory files and package names in coverage
 issues. The complete SBOM remains private to the worker.
 

@@ -1,6 +1,7 @@
 """GCS adapter for the hosted security worker. The subscriber object is read-only."""
 
 import json
+import logging
 import tempfile
 from pathlib import Path
 
@@ -37,8 +38,17 @@ def snapshot_id(report):
     return digest({**report, "checked_at": None, "repositories": repos, "feeds": feeds})
 
 
-def publish(bucket, store):
+def publish(bucket, store, *, drafts=None):
     report = display_snapshot(store)
+    if drafts is not None:
+        from bridgewatch_monitor.security.remediation import sync
+        try:
+            repos, client, evidence, config = drafts
+            sync(bucket, report, repos, client, store, evidence, config)
+        except Exception as error:
+            # Keep monitoring available when the PR handoff is unavailable.
+            logging.warning("Security outbox unavailable (%s)", type(error).__name__)
+            report = display_snapshot(store)
     signature = snapshot_id(report)
     try:
         current = bucket.get_blob(REPORT, timeout=30)
