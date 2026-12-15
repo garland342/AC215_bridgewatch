@@ -179,7 +179,16 @@ DVC pointers, and frozen evaluation inputs are part of the reproducible system.
 
 ## Emergency security monitoring
 
-Start the independent security worker:
+On the hosted demo, **Security findings** follows the same repository list as
+**Repositories**. The independent worker reads dependency files through the
+GitHub App every five minutes. Findings are public for every listed repository,
+including private repositories. GitHub and committed SBOMs supplement lockfiles
+and pins. Only GitHub-confirmed public repositories get estimated versions.
+The dashboard shows aggregate coverage and findings. Full SBOMs stay in the
+worker. Security checks never trigger agent reviews,
+issues or pull requests. See [GitHub App setup](monitor/SECURITY.md#github-app-repositories).
+
+For the local ZIP upload workflow, start the independent worker with
 
 ```bash
 docker compose up --build -d security-monitor

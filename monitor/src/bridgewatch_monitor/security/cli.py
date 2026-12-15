@@ -11,7 +11,9 @@ from pathlib import Path
 
 import httpx
 
+from bridgewatch_monitor.security import cloud
 from bridgewatch_monitor.security.check import load_config, run_security_check
+from bridgewatch_monitor.security.connected import connected_inventories, publish_snapshot
 from bridgewatch_monitor.security.feeds import Feeds
 from bridgewatch_monitor.security.inventory import SecurityError
 from bridgewatch_monitor.security.policy import timestamp, upgrade_gate
@@ -32,6 +34,9 @@ def add_commands(commands):
         parser = commands.add_parser(name, help="scan dependencies for vulnerabilities" if name.endswith("check") else "run independent fixed-interval security scans")
         parser.add_argument("--repo", action="append", default=[], metavar="ID=PATH", help="repository identity and source root (repeatable)")
         parser.add_argument("--repos-dir", type=Path, help="uploaded repositories: <id>/src, discovered each scan")
+        parser.add_argument("--github-subscribers", type=Path, help="GitHub App subscribers.json instead of local roots")
+        parser.add_argument("--state-bucket", help="read GitHub subscriptions and publish security reports via GCS")
+        parser.add_argument("--snapshot", type=Path, help="publish active GitHub reports here as JSON")
         parser.add_argument("--config", type=Path, help="operator-owned vendor mappings and feeds")
         parser.add_argument("--data-dir", type=Path)
         parser.add_argument("--format", choices=("text", "json", "raw"), default="text",
@@ -102,11 +107,38 @@ def run_check(args) -> int:
     directory = args.data_dir or default_data_dir()
     try:
         with scanner_lock(directory):
-            store = SecurityStore(directory)
+            hosted = bool(args.state_bucket or args.github_subscribers)
+            store = SecurityStore(directory, active_only=hosted)
             try:
-                with httpx.Client(timeout=60, follow_redirects=False) as client:
-                    result = run_security_check(repositories(args), load_config(args.config), store, Feeds(store, client), now())
-                if args.format == "raw":
+                if args.state_bucket and (args.github_subscribers or args.snapshot):
+                    raise SecurityError("--state-bucket cannot be combined with local state paths")
+                if hosted and (args.repo or args.repos_dir):
+                    raise SecurityError("use a separate worker for GitHub subscriptions and local repositories")
+                if args.snapshot and not args.github_subscribers:
+                    raise SecurityError("--snapshot requires --github-subscribers")
+                if args.state_bucket:
+                    bucket, repos = cloud.read_state(args.state_bucket, store)
+                else:
+                    repos = connected_inventories(args.github_subscribers, store) if hosted else repositories(args)
+
+                def publish():
+                    if args.state_bucket:
+                        cloud.publish(bucket, store)
+                    elif args.snapshot:
+                        publish_snapshot(store, args.snapshot)
+
+                if hosted and not repos:
+                    result = {"checked_at": now(), "complete": True, "repo_ids": [], "emergencies": 0}
+                    store.put("last_run", result)
+                else:
+                    with httpx.Client(timeout=60, follow_redirects=False) as client:
+                        result = run_security_check(repos, load_config(args.config), store, Feeds(store, client), now(),
+                                                    on_partial=publish)
+                publish()
+                if args.state_bucket and args.format == "text":
+                    print(f"Security scan {result['checked_at']} repositories={len(repos)} "
+                          f"complete={result['complete']} emergencies={result['emergencies']}", flush=True)
+                elif args.format == "raw":
                     print(json.dumps(result, sort_keys=True), flush=True)
                 else:
                     _print_report(store, args.format)

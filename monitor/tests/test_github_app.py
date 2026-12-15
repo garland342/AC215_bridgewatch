@@ -370,3 +370,10 @@ def test_app_status_with_a_rejected_key_exits_1(key_pair, monkeypatch, capsys):
 
     assert cli.main(["app-status"]) == cli.EXIT_FAILED
     assert "rejected the App's JWT" in capsys.readouterr().err
+
+
+def test_security_monitor_requests_read_only_contents(key_pair):
+    fake = FakeGitHub({"POST /app/installations/42/access_tokens": token_response("read", START + timedelta(hours=1))})
+    with GitHubApp("123", key_pair[0], contents_read_only=True, transport=httpx.MockTransport(fake)) as app:
+        app.installation_token(42, "org/demo")
+    assert json.loads(fake.requests[0].content) == {"repositories": ["demo"], "permissions": {"contents": "read"}}

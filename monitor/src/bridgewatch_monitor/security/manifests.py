@@ -3,20 +3,26 @@
 import json
 import re
 import shlex
+import sys
 import tomllib
 from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.version import InvalidVersion, Version
+from semantic_version import NpmSpec
 from semantic_version import Version as NpmVersion
 
 from bridgewatch_monitor.security.inventory import MAX_LOCK_BYTES, Dependency, SecurityError, canonical_name
 
 
 class ManifestReader:
-    def __init__(self, root: Path, repo_id: str):
+    def __init__(self, root: Path, repo_id: str, *, load_include=None):
+        self.load_include = load_include
         self.root, self.repo_id = root, repo_id
         self.dependencies = set()
+        self.declarations = set()
+        self.incompatible_python = set()
         self.files = {}
         self.issues = []
         self.blocked_requirements = set()
@@ -63,8 +69,18 @@ class ManifestReader:
         self.dependencies.add(Dependency(self.repo_id, ecosystem, canonical_name(ecosystem, name),
                                          version, self.relative(path.resolve())))
 
+    def declare(self, path, ecosystem, name, spec, basis):
+        if path.resolve() in self.blocked_requirements or any(
+            path.resolve().is_relative_to(p) for p in self.blocked_scopes[ecosystem]
+        ):
+            return
+        self.declarations.add(Dependency(self.repo_id, ecosystem, canonical_name(ecosystem, name),
+                                         spec, self.relative(path.resolve()), basis))
+
     def block_scope(self, directory, ecosystem):
         self.blocked_scopes[ecosystem].add(directory)
+        self.declarations = {d for d in self.declarations if d.ecosystem != ecosystem
+                             or not (self.root / d.lockfile).is_relative_to(directory)}
         self.dependencies = {d for d in self.dependencies if not (
             d.ecosystem == ecosystem and (self.root / d.lockfile).is_relative_to(directory)
             and self.files.get(d.lockfile, {}).get("kind") != "lockfile")}
@@ -76,6 +92,7 @@ class ManifestReader:
             self.issue(path, "unsupported Python requirement syntax")
             return
         if req.url:
+            self.declare(path, "PyPI", req.name, "", "unsupported")
             self.issue(path, "URL/path/VCS dependencies require a resolved public-registry lock", req.name)
             return
         specs = [req.specifier, *(c.specifier for c in constraints
@@ -90,8 +107,12 @@ class ManifestReader:
                     return
             except InvalidVersion:
                 pass
-        self.issue(path, "version is unpinned, conflicting, or a range; no version was guessed",
-                   canonical_name("PyPI", req.name), str(req.specifier))
+        combined = SpecifierSet(",".join(str(s) for s in specs if s))
+        basis = "range" if combined else "unpinned"
+        if pins or combined.is_unsatisfiable() or "===" in str(combined):
+            basis = "unsupported"
+        self.declare(path, "PyPI", req.name, str(combined), basis)
+        self.issue(path, "no single compatible version was declared", canonical_name("PyPI", req.name), str(combined))
 
     def requirements(self, path):
         requirements, constraints, blocked = [], [], False
@@ -109,6 +130,8 @@ class ManifestReader:
                 return
             processed.add(key)
             try:
+                if stack and self.load_include and not current.exists():
+                    self.load_include(current.resolve().relative_to(self.root))
                 raw = self.read(current, "constraint" if constraint else "manifest")
                 visited.add(current.resolve())
             except (OSError, ValueError):
@@ -162,6 +185,8 @@ class ManifestReader:
         visit(path)
         if blocked:
             self.blocked_requirements.update(visited)
+            self.declarations = {d for d in self.declarations
+                                 if d.ecosystem != "PyPI" or (self.root / d.lockfile) not in visited}
             self.dependencies = {d for d in self.dependencies
                                  if d.ecosystem != "PyPI" or (self.root / d.lockfile) not in visited}
         else:
@@ -173,6 +198,10 @@ class ManifestReader:
         try:
             data = tomllib.loads(self.read(path))
             project, tools = data.get("project", {}), data.get("tool", {})
+            required = project.get("requires-python")
+            if required and not SpecifierSet(required).contains(".".join(map(str, sys.version_info[:3]))):
+                self.incompatible_python.add(path.parent)
+                self.issue(path, "estimation skipped because the worker Python is outside requires-python")
             uv = tools.get("uv", {})
             if any(uv.get(k) for k in ("sources", "index", "index-url", "extra-index-url", "find-links", "no-index")) or "poetry" in tools:
                 self.issue(path, "custom/tool-specific Python sources are unsupported; public-registry matching disabled")
@@ -247,6 +276,14 @@ class ManifestReader:
                     except ValueError:
                         # Do not echo URLs/tokens from arbitrary source specifiers.
                         safe_spec = spec if re.fullmatch(r"[A-Za-z0-9.*+<>=~^| -]{1,200}", spec) else None
+                        basis = "unsupported"
+                        if safe_spec:
+                            try:
+                                NpmSpec(safe_spec.strip())
+                                basis = "unpinned" if safe_spec.strip() in ("*", "x", "X", "") else "range"
+                            except ValueError:
+                                pass
+                        self.declare(path, "npm", actual, safe_spec or "", basis)
                         self.issue(path, "npm range, tag, workspace, URL, or path is unresolved", name, safe_spec)
                         continue
                     self.add(path, "npm", actual, pinned)

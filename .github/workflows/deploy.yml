@@ -140,7 +140,7 @@ jobs:
 
       - name: Wait for the rollouts
         run: |
-          for deployment in api dashboard webhook; do
+          for deployment in api dashboard webhook security-monitor; do
             kubectl -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=10m
           done
 

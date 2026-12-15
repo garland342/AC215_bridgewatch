@@ -41,9 +41,9 @@ def security_reports(response: Response) -> dict:
     return read_reports()
 
 
-@app.get("/security/reports/{repo_id}")
+@app.get("/security/reports/{repo_id:path}")
 def security_report(repo_id: str, response: Response) -> dict:
-    """Use the repository ID from an upload or a --repo ID=PATH scan."""
+    """Look up an owner/name, upload ID or manual scan ID."""
     response.headers["Cache-Control"] = "no-store"
     return read_reports(repo_id)
 
