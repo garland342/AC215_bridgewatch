@@ -32,6 +32,7 @@ export function outcome(review: Pick<ReviewSummary, 'kind' | 'verdict'>): { labe
   if (review.verdict === 'not_affected') return { label: 'Not affected', tone: 'ok' }
   if (review.verdict === 'blocked') return { label: 'Blocked', tone: 'warn' }
   if (review.verdict === 'affected') return { label: 'Affected', tone: 'affected' }
+  if (review.kind === 'none') return { label: 'Not affected', tone: 'ok' }
   return { label: 'Issue', tone: 'neutral' }
 }
 
@@ -60,6 +61,16 @@ export function StatusPill({ label, tone, title }: { label: string; tone: string
 // as one page); each part is encoded so a name can't break out of the route.
 export function repositoryLink(repository: string) {
   return `#/repositories/${repository.split('/').map(encodeURIComponent).join('/')}`
+}
+
+export function RepositoryName({ repository }: { repository: string }) {
+  const slash = repository.indexOf('/')
+  return (
+    <>
+      <span className="repo-name">{repository.slice(slash + 1)}</span>
+      {slash >= 0 && <span className="repo-owner">{repository.slice(0, slash)}</span>}
+    </>
+  )
 }
 
 // The API path of a repository ("owner/name"), each part encoded.
@@ -114,16 +125,16 @@ export function ReviewButton({
   return (
     <div className="review-action">
       {review?.state === 'reviewing' || busy ? (
-        <button className="secondary" type="button" disabled>
+        <button className="action-primary" type="button" disabled>
           <span className="spinner" aria-hidden="true" /> Reviewing…
         </button>
       ) : review?.state === 'cooldown' ? (
-        <button className="secondary" type="button" disabled title="One review per repository every 30 minutes">
+        <button className="action-primary" type="button" disabled title="One review per repository every 30 minutes">
           Available in {minutesUntil(review.available_at)} min
         </button>
       ) : (
         <button
-          className="secondary"
+          className="action-primary"
           type="button"
           onClick={() => void start()}
           title="Review every watched package this repository is behind on"

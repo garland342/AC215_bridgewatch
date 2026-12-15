@@ -100,6 +100,7 @@ test('a review shows its report safely and the proposed fix as a diff', async ({
   // The diff colors removed and added lines.
   await expect(page.locator('.diff .del')).toHaveText('-    user=customer_id,')
   await expect(page.locator('.diff .add')).toHaveText('+    safety_identifier=customer_id,')
+  await page.getByText('Tools used', { exact: true }).click()
   await expect(page.getByText('compare_package_versions ×2, read_file ×4')).toBeVisible()
   await expect(page.getByRole('link', { name: 'someone/demo-app' })).toHaveAttribute('href', '#/repositories/someone/demo-app')
   expect(dialogs).toEqual([])

@@ -249,7 +249,7 @@ function UploadPage() {
 // still opens the repository list.
 type Route =
   | { page: 'list' }
-  | { page: 'repository'; repository: string }
+  | { page: 'repository'; repository: string; showReviews: boolean }
   | { page: 'review'; repository: string; id: string }
   | { page: 'security'; repository: string }
   | { page: 'upload' }
@@ -271,7 +271,8 @@ function routeFromHash(): Route {
   if (parts[0] === 'repositories' && parts.length >= 3) {
     const repository = `${parts[1]}/${parts[2]}`
     if (parts[3] === 'reviews' && parts[4]) return { page: 'review', repository, id: parts[4] }
-    return { page: 'repository', repository }
+    const params = new URLSearchParams(window.location.hash.split('?')[1])
+    return { page: 'repository', repository, showReviews: params.get('view') === 'reviews' }
   }
   return { page: 'list' }
 }
@@ -325,7 +326,7 @@ function App() {
       ) : route.page === 'upload' ? (
         <UploadPage />
       ) : route.page === 'repository' ? (
-        <RepositoryPage key={route.repository} repository={route.repository} />
+        <RepositoryPage key={route.repository} repository={route.repository} showReviews={route.showReviews} />
       ) : route.page === 'review' ? (
         <ReviewPage key={`${route.repository}/${route.id}`} repository={route.repository} id={route.id} />
       ) : (

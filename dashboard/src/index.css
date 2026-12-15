@@ -638,31 +638,206 @@ a {
   overflow: auto;
 }
 
-/* Subscriptions page: one row per repository, its latest report links stacked. */
-table.subscriptions .tag {
-  margin-right: 4px;
-}
-
-ul.reports {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-
-/* Subscriptions page: the Connect card (install the GitHub App) and the
-   banner shown when GitHub sends someone back after installing. */
-.card.connect {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.repository-screen {
+  padding-top: 32px;
   gap: 20px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.repository-screen .page-head {
+  align-items: center;
+}
+.repository-screen .page-head h1 {
+  font-size: clamp(30px, 5vw, 38px);
+  font-weight: 650;
+  letter-spacing: -1.2px;
+  margin: 0 0 8px;
+}
+button.action-primary,
+a.button.action-primary,
+button.action-secondary {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+button.action-primary,
+a.button.action-primary {
+  background: #7535b7;
+  border-color: #7535b7;
+  color: #fff;
+}
+button.action-primary:not(:disabled):hover,
+a.button.action-primary:hover {
+  background: #642b9e;
+}
+button.action-secondary {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--text-h);
+}
+button.action-secondary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+}
+.repository-screen :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.repository-screen .secondary,
+.security-page .secondary {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-h);
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.repository-screen .secondary:not(:disabled):hover,
+.security-page .secondary:not(:disabled):hover {
+  background: var(--social-bg);
+}
+.repository-panel {
+  padding: 0;
+  background: color-mix(in srgb, var(--text-h) 2%, var(--bg));
+}
+.repository-panel > .card-head {
+  padding: 16px 20px;
+}
+.repository-panel > .card-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 650;
+  margin: 0;
+}
+.connected-repositories > p {
+  margin: 0 20px 16px;
+}
+.connect-empty {
+  border-top: 1px solid var(--border);
+  text-align: center;
+  padding: 26px 20px 30px;
+}
+.connect-empty h3 {
+  color: var(--text-h);
+  margin: 0 0 6px;
+}
+.connect-empty p {
+  max-width: 440px;
+  margin: 0 auto 14px;
+}
+.repository-table {
+  margin: 0;
+  font-size: 13px;
+}
+.repository-table th,
+.repository-table td {
+  padding: 11px 12px;
+}
+.repository-table th {
+  background: var(--social-bg);
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+.repository-table :is(th, td):first-child {
+  padding-left: 20px;
+}
+.repository-table :is(th, td):last-child {
+  padding-right: 20px;
+}
+.repository-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.subscriptions {
+  table-layout: fixed;
+  min-width: 550px;
+}
+.subscriptions th:first-child { width: 31%; }
+.subscriptions th:nth-child(2) { width: 13%; }
+.subscriptions th:nth-child(4) { width: 18%; }
+.repo-name,
+.repo-owner,
+.package-name,
+.package-ecosystem {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.repo-name,
+.package-name {
+  color: var(--text-h);
+  font-weight: 650;
+}
+.repo-owner,
+.package-ecosystem {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+}
+.repo-name-link {
+  display: block;
+  width: fit-content;
+  text-decoration: none;
+}
+.repo-name-link:hover .repo-name,
+.repo-secondary-link:hover {
+  text-decoration: underline;
+}
+.repo-secondary-link {
+  color: var(--text);
+  text-decoration: none;
+}
+.repo-secondary-link {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.latest-review {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+}
+.latest-review-title {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-underline-offset: 3px;
+}
+.latest-review-meta {
+  display: flex;
   flex-wrap: wrap;
+  gap: 3px 12px;
+  font-size: 12px;
 }
-.card.connect > div {
-  flex: 1 1 360px;
+.latest-review-meta time {
+  width: 100%;
 }
+.subscriptions td.review {
+  text-align: right;
+  white-space: normal;
+}
+.subscriptions td.review button {
+  min-width: 0;
+  max-width: 100%;
+}
+.subscriptions td.review .hint {
+  font-size: 12px;
+}
+.supported summary {
+  color: var(--text-h);
+  font-size: 15px;
+  font-weight: 650;
+}
+.supported .section-count {
+  margin-left: 5px;
+}
+@media (max-width: 520px) {
+  .repository-screen {
+    padding: 24px 14px 40px;
+  }
+}
+
 a.button {
   display: inline-block;
   font-size: 16px;
@@ -701,14 +876,6 @@ a.button {
   background: var(--accent-bg);
 }
 
-/* Subscriptions: the Review column. Buttons keep one width so the column
-   doesn't jump between "Review now", "Reviewing…" and "Available in N min". */
-td.review {
-  white-space: nowrap;
-}
-td.review button {
-  min-width: 10.5rem;
-}
 td.review .note {
   margin: 0.35rem 0 0;
   font-size: 0.85rem;
@@ -749,10 +916,6 @@ td .pending {
 
 /* ---- repository and review pages (wireframe screens 2-5) ---- */
 
-.breadcrumb {
-  font-size: 14px;
-  margin: 0 0 8px;
-}
 .page-head {
   display: flex;
   justify-content: space-between;
@@ -813,16 +976,103 @@ a.external {
   gap: 6px;
   margin: 0;
 }
-table.packages td {
+.repository-back {
+  font-size: 13px;
+}
+.repository-back a {
+  color: var(--text);
+  text-decoration: none;
+}
+.repository-back a:hover {
+  color: var(--text-h);
+  text-decoration: underline;
+}
+.repository-detail .page-head > div:first-child {
+  min-width: 0;
+}
+.repository-detail h1 .repo-owner {
+  margin-top: 4px;
+  font-size: 14px;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+.repository-detail-meta,
+.repository-detail-actions,
+.repository-panel-title,
+.package-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.repository-detail-meta {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.repository-detail-actions {
+  align-items: flex-start;
+}
+.repository-detail-meta a,
+.repository-table a,
+.review-list a {
+  text-underline-offset: 3px;
+}
+.repository-panel-title,
+.package-summary {
+  gap: 6px 8px;
+}
+.repository-detail .card-head {
+  flex-wrap: wrap;
+}
+.repository-table.packages {
+  min-width: 525px;
+}
+.repository-table.packages td {
   vertical-align: middle;
 }
-.footnote {
-  font-size: 13px;
-  border-left: 3px solid var(--border);
-  padding-left: 10px;
-  margin-top: 12px;
+.repository-table.packages :is(.mono, td:last-child) {
+  white-space: nowrap;
 }
-
+.repository-table.packages .mono {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .repository-table.packages {
+    table-layout: fixed;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .repository-table.packages :is(th, td) {
+    box-sizing: border-box;
+    padding: 9px 5px;
+    overflow-wrap: anywhere;
+  }
+  .repository-table.packages th:nth-child(1) { width: 22%; }
+  .repository-table.packages th:nth-child(2),
+  .repository-table.packages th:nth-child(3) { width: 15%; }
+  .repository-table.packages th:nth-child(4) { width: 26%; }
+  .repository-table.packages th:nth-child(5) { width: 22%; }
+  .repository-table.packages :is(.mono, td:last-child, .status) {
+    white-space: normal;
+  }
+  .repository-table.packages .status {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+}
+.repository-panel-empty,
+.package-status-guide {
+  border-top: 1px solid var(--border);
+  padding: 12px 20px;
+  font-size: 13px;
+}
+.package-status-guide summary {
+  font-weight: 600;
+}
+.package-status-guide p {
+  max-width: 72ch;
+  margin-top: 8px;
+}
 .review-list {
   list-style: none;
   padding: 0;
@@ -830,62 +1080,100 @@ table.packages td {
 }
 .review-list li {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 20px;
   border-top: 1px solid var(--border);
 }
-.review-list li:first-child {
-  border-top: none;
+.review-list li > div {
+  min-width: 0;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
 }
-.review-list .status {
-  min-width: 96px;
-  justify-content: center;
+.review-list li > div > :is(a, span) {
+  font-weight: 600;
 }
-
-.upgrades {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.repository-review-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: 3px 12px;
+  color: var(--text);
+  font-size: 12px;
+  margin-top: 3px;
+}
+@media (max-width: 520px) {
+  .review-list li {
+    flex-wrap: wrap;
+  }
 }
 
-/* Report next to the proposed fix on wide screens, stacked on narrow ones. */
+.review-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.review-page .page-head > div {
+  min-width: 0;
+}
+.review-page .repository-detail-meta code {
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.upgrades {
+  list-style: none;
+  margin: 0;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+.upgrades strong {
+  color: var(--text-h);
+}
 .review-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
-}
-.review-grid > .card {
-  margin: 0;
 }
 @media (max-width: 900px) {
   .review-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
+.markdown,
+.review-diffs {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
 .markdown {
-  font-size: 15px;
-  line-height: 1.55;
   color: var(--text-h);
   overflow-wrap: anywhere;
+  line-height: 1.65;
 }
-.markdown h1,
-.markdown h2,
-.markdown h3 {
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(h1, h2, h3) {
   font-size: 16px;
-  margin: 18px 0 6px;
+  font-weight: 650;
+  margin: 16px 0 6px;
+}
+.markdown :is(p, ul, ol) + p {
+  margin-top: 10px;
+}
+.markdown :is(ul, ol) {
+  padding-left: 22px;
 }
 .markdown code {
-  font-family: var(--mono);
+  display: inline;
   font-size: 13px;
-  background: var(--code-bg);
   padding: 1px 4px;
-  border-radius: 4px;
 }
 .markdown pre {
   background: var(--code-bg);
@@ -898,27 +1186,41 @@ table.packages td {
   background: none;
 }
 .markdown table {
-  font-size: 14px;
+  font-size: 13px;
 }
-
+.markdown a {
+  text-underline-offset: 3px;
+}
+.diff-file {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--code-bg);
+}
 .diff-file + .diff-file {
-  margin-top: 14px;
+  margin-top: 12px;
 }
-.diff-file > .mono {
-  margin: 0 0 4px;
+.diff-file > h3 {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
 }
 .diff {
   font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.5;
-  background: var(--code-bg);
-  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.6;
   padding: 8px 0;
   margin: 0;
   overflow-x: auto;
 }
 .diff span {
   display: block;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
   padding: 0 12px;
   white-space: pre;
 }
@@ -933,4 +1235,14 @@ table.packages td {
 }
 .diff .meta {
   color: var(--text);
+}
+.review-tools {
+  font-size: 13px;
+  padding: 12px 20px;
+}
+.review-tools summary {
+  font-weight: 600;
+}
+.review-tools p {
+  margin-top: 6px;
 }
