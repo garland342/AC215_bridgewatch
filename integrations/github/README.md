@@ -1,6 +1,6 @@
 # Use BridgeWatch in a GitHub repository
 
-> **Superseded.** This GitHub Action is BridgeWatch's earlier per-repository integration, kept for reference. Repositories now connect by installing the BridgeWatch GitHub App, and reviews open pull requests or issues ([hosted analysis](../../README.md#hosted-analysis-from-an-upstream-release-to-a-pull-request)). The Action only fetches and records upstream documents (and optionally ingests them); it does not run the agent or push edits.
+> **Superseded.** This GitHub Action is BridgeWatch's earlier per-repository integration, kept for reference. Repositories now connect by installing the BridgeWatch GitHub App, and reviews open pull requests or issues ([hosted analysis](../../README.md#how-it-works-from-an-upstream-release-to-a-pull-request)). The Action only fetches and records upstream documents (and optionally ingests them); it does not run the agent or push edits.
 
 The Action reads the checked-out repository's Python and npm manifests. For each covered dependency it fetches an explicitly mapped upstream document, saves the exact bytes, and records a commit-pinned URL and SHA-256. Each run publishes an Actions artifact and a summary with the number of covered dependencies. The coverage file lists every unmapped package.
 

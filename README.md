@@ -9,13 +9,11 @@ packages it uses. When a watched SDK releases, or when the repository connects
 or adds a package, a Gemini agent reviews the repository and opens a pull
 request with the fix when the code is affected (an issue when it can't decide;
 nothing when it is not affected). It runs on GKE Autopilot, built with Pulumi
-and deployed by GitHub Actions; see [Hosted analysis](#hosted-analysis-from-an-upstream-release-to-a-pull-request)
+and deployed by GitHub Actions; see [How it works](#how-it-works-from-an-upstream-release-to-a-pull-request)
 and [Production deployment](#production-deployment-gke).
 
-The local dashboard demo below (repository upload, dependency extraction,
-documentation search and streamed recommendations) is the Milestone 4 flow and
-still runs without any cloud account. An earlier GitHub Actions integration is
-documented in [integrations/github](integrations/github/README.md).
+Everything also runs on a laptop: a credential-free local demo needs only
+Docker ([Local development](#local-development)).
 
 ## Start here
 
@@ -39,103 +37,82 @@ documented in [integrations/github](integrations/github/README.md).
 | Look up the monitor-to-agent message format | [Change-event contract](contracts/README.md) |
 | Find earlier designs and demonstrations | [Archive](docs/archive/README.md) |
 
-## Milestone 4 RAG demo
+## Prerequisites
 
-Start the dashboard, seeded local pgvector database and CPU retrieval API with one command. On first use the containers download the public embedding and reranking models. No GCP account or `.env` is needed for retrieval.
+| What | Needed for | Version |
+| --- | --- | --- |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | The local demo and stack, building images | Any recent version (Compose v2) |
+| [uv](https://docs.astral.sh/uv/) | Python services (`rag`, `agent`, `monitor`), tests, Pulumi's program | Python 3.12+ (uv installs it) |
+| [Node.js](https://nodejs.org/) | Dashboard development and its tests | 22 or newer |
+| [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) with `gke-gcloud-auth-plugin`, and `kubectl` | Production: build/push images, reach the cluster | Current |
+| [Pulumi](https://www.pulumi.com/docs/install/) | Production: create the cloud infrastructure | 3.x |
+| [DVC](https://dvc.org/) (`uvx --from 'dvc[gs]' dvc`) | Pulling data, reproducing evaluations | 3.x |
+
+Accounts: the local demo needs none. The full local stack and production need
+a billed Google Cloud project with Vertex AI, and production also needs a
+registered GitHub App and a domain name. Configuration lives in `.env`, created
+from [.env.example](.env.example); never commit it.
+
+## Using Bridgewatch
+
+Bridgewatch is used from GitHub; nothing is added to your repository.
+
+1. **Install the App.** Open [bridgewatch.dev](https://bridgewatch.dev) and
+   choose **Connect a repository** (or go to
+   [github.com/apps/bridgewatch-ac-215](https://github.com/apps/bridgewatch-ac-215)),
+   and select the repositories to watch. Bridgewatch reads their dependency
+   files (`requirements*.txt`, `pyproject.toml`, `package.json` and lock files)
+   and subscribes each one to the watched packages it uses: SDKs such as
+   `openai`, `anthropic`, `stripe`, `twilio`, `google-genai`, and libraries
+   such as `pydantic`, `httpx`, `requests`, `fastapi` and `axios` (the full
+   list is under **Supported packages** on the dashboard).
+2. **Get a first review.** Within seconds of connecting, Bridgewatch reviews
+   every watched package the repository is behind on. If an upgrade breaks
+   your code, the bot `bridgewatch-ac-215[bot]` opens a pull request that bumps
+   the versions and fixes the affected code, with a report explaining each
+   change and its evidence. You review and merge it; Bridgewatch never merges.
+3. **Stay current.** From then on, each new release of a watched package, and
+   each push that adds a watched package, gets the same review.
+
+What you can get back:
+
+| Outcome | When | Where |
+| --- | --- | --- |
+| Pull request | The upgrade affects your code and the agent made the fix | Your repository's pull requests; report and diff also on the dashboard |
+| Issue | The agent can't make a safe fix (e.g. a yanked release, or a change that needs a decision) | Your repository's issues |
+| Nothing posted | Your code is not affected | The review is still listed on the dashboard |
+
+**Example.** On connecting
+[bridgewatch-meeting-notes](https://github.com/onyinyeokonkwo3/bridgewatch-meeting-notes),
+a small Flask app pinned to `httpx 0.27.2` and `pydantic 1.10.13`, Bridgewatch
+opened [pull request #1](https://github.com/onyinyeokonkwo3/bridgewatch-meeting-notes/pull/1):
+"httpx 0.27.2 → 0.29.0, pydantic 1.10.13 → 2.14.4". It migrates the code to the
+new APIs across four files, and the repository's own test suite passes on it.
+
+**On-demand reviews.** Press **Review now** on a repository's dashboard page,
+or comment `/bridgewatch review` on any issue or pull request in the repository
+(collaborators with write access only). Either re-reads the dependency files
+and reviews everything that is behind, at most once per 30 minutes per
+repository.
+
+**The dashboard** ([bridgewatch.dev](https://bridgewatch.dev)):
+
+- **Repositories:** connected repositories, their watched packages and
+  versions, and the supported packages.
+- **A repository:** its reviews (running, done, posted pull request or issue).
+- **A review:** the agent's full report and the proposed diff.
+- **Security:** dependency vulnerability findings ([monitor/SECURITY.md](monitor/SECURITY.md)).
+
+The backend's HTTP API (documentation search, subscriptions, repositories and
+reviews) is documented in the [API reference](docs/internal/backend-api.md),
+for example:
 
 ```bash
-docker compose -f compose.demo.yaml up --build -d dashboard
+curl -s https://bridgewatch.dev/api/search -H 'Content-Type: application/json' \
+  -d '{"query":"How do I create a chat completion?","provider":"openai","limit":3}'
 ```
 
-Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The local API exposes its [OpenAPI documentation](http://localhost:8000/docs). The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. The credentialed stack below supports the Gemini analysis step.
-
-See the [Milestone 4 design and handoff](docs/milestone4.md), [retrieval stress benchmark](data/rag-stress/README.md), and [GitHub integration](integrations/github/README.md).
-
-## Quick start
-
-Install Docker Desktop. After startup, the dashboard is at
-http://localhost:8080 and the RAG API at http://localhost:8000
-([OpenAPI documentation](http://localhost:8000/docs)). The dashboard reaches
-the agent API through its `/agent` proxy; the full stack below also publishes
-it at http://localhost:8001.
-
-### Credential-free demo
-
-Start the dashboard, seeded local pgvector database, CPU retrieval API and local
-agent with one command. On first use the containers download the public
-embedding, reranking and Qwen models. No GCP account or `.env` is needed.
-
-```bash
-docker compose -f compose.demo.yaml up --build -d dashboard
-```
-
-Open [the dashboard](http://localhost:8080), choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract** and **Search**. Expand the package to read its cited release notes. The demo uses the published OpenAI Python release bodies for 3.36.1 and 3.49.0, saved with their hashes. The newest indexed version is the newest in this demo corpus. Select **Analyze** to run the local Qwen model on the release passages and read-only repository matches.
-
-### Upload and dependency extraction only
-
-Copy `.env.example` to `.env` if you have not configured the project, then
-start the dashboard and API:
-
-```bash
-docker compose up --build -d rag dashboard
-```
-
-Open http://localhost:8080 to upload and inspect a repository. This basic flow
-needs no Google Cloud credentials. For documentation search, follow the
-[local search setup](docs/RUNBOOK.md#run-locally).
-
-### Full stack with cloud search and the Gemini agent
-
-With `.env` configured for the team's GCP project and Application Default
-Credentials signed in:
-
-```bash
-docker compose -f compose.yaml -f compose.search.yaml --profile agent up --build -d rag dashboard agent-api
-```
-
-The agent defaults to `gemini-3.5-flash` in Vertex AI location `us`, as in
-`.env.example`; the model is not served from single regions such as
-`us-central1`. See the [agent README](agent/README.md).
-
-The authenticated cloud API is
-`https://bridgewatch-rag-730570661910.us-east1.run.app`. Access instructions and
-an example request are in the [runbook](docs/RUNBOOK.md#deploy-and-call-the-api).
-
-## Using the dashboard (Milestone 4)
-
-The dashboard runs the full upgrade analysis on an uploaded repository:
-
-- **Auto and Iterative modes.** Auto runs every step as soon as a repository is
-  uploaded; Iterative runs each step from its own button. Each step shows its
-  own status, elapsed time, and progress.
-- **Step 1: dependency extraction and query generation.**
-  `GET /repos/{id}/dependencies` parses `requirements*.txt`, `pyproject.toml`,
-  and `package.json`, and generates one question per dependency, e.g. "Are
-  there any code breaking changes in openai between version 3.36.1 and the
-  latest version 3.49.0?"
-- **Latest versions come from the upstream monitor, not public registries.** A
-  monitored source declares the packages it publishes (`packages` in
-  [monitor/sources.json](monitor/sources.json)), and the latest version is the
-  newest release ingested into the documentation database. Dependencies no
-  source covers are shown as "not monitored".
-  `rag/scripts/tag_packages.py` backfills `packages` onto documents ingested
-  before this change.
-- **Step 2: retrieval.** Each query goes to documentation search, and the top-k
-  passages per dependency are kept for the agent.
-- **Step 3: agent recommendation.** The `agent-api` service streams the agent's
-  tool calls and final verdict to the dashboard: for each dependency, update,
-  keep, or insufficient evidence, with breaking changes, affected call sites,
-  suggested edits, rationale, and cited evidence. A recommendation that cites a
-  source the agent never retrieved is downgraded to insufficient evidence. The
-  full stack uses Gemini (`--profile agent`); the demo uses local Qwen.
-  Generating a pull request from the recommendation is future work. See the
-  [agent README](agent/README.md).
-- **Subscriptions page** (`#/subscriptions`). The repositories BridgeWatch
-  tells about upstream changes, the integrations they use, how changes are
-  delivered, and links to the GitHub issues its hosted analysis opened. Served
-  read-only by `GET /subscriptions`.
-
-## Hosted analysis: from an upstream release to a pull request
+## How it works: from an upstream release to a pull request
 
 This is how Bridgewatch works in production. A repository connects by
 installing the Bridgewatch GitHub App; nothing is added to the repository
@@ -186,10 +163,120 @@ Design, architecture, API contract and test strategy are in the
 [retrieval stress benchmark](data/rag-stress/README.md), and the
 [GitHub integration](integrations/github/README.md).
 
+## Local development
+
+### Credential-free demo
+
+Start the dashboard, a seeded local pgvector database, a CPU retrieval API and
+a local agent with one command. On first use the containers download the
+public embedding, reranking and Qwen models. No GCP account or `.env` is needed.
+
+```bash
+docker compose -f compose.demo.yaml up --build -d dashboard
+```
+
+Open [the upload page](http://localhost:8080/#/upload) (the pre-GitHub App flow),
+choose **Iterative**, upload `examples/ex-repo.zip`, then run **Extract**,
+**Search** and **Analyze**. Expand the package to read its cited release notes.
+The demo corpus holds the published OpenAI Python release notes for 3.36.1 and
+3.49.0; the local API's [OpenAPI documentation](http://localhost:8000/docs)
+lists every endpoint.
+
+### Full stack with cloud search and the Gemini agent
+
+Copy `.env.example` to `.env`, configure it for the team's GCP project, and
+sign in with both `gcloud auth login` and `gcloud auth application-default login`:
+
+```bash
+docker compose -f compose.yaml -f compose.search.yaml --profile agent up --build -d rag dashboard agent-api
+```
+
+The dashboard is at http://localhost:8080, the backend API at
+http://localhost:8000 and the agent API at http://localhost:8001. The agent
+uses Gemini on Vertex AI ([agent README](agent/README.md)).
+
+### The GitHub App flow and the tests
+
+- Run the webhook, monitor and review worker on a laptop:
+  [agent README: try hosted analysis](agent/README.md#try-hosted-analysis-without-google-cloud)
+  and the [monitor README](monitor/README.md#github-app-subscriptions).
+- Run the tests (each service has its own suite, with a 70% coverage gate):
+  `cd rag && uv run pytest` (likewise `agent`, `monitor`), and
+  `cd dashboard && npm ci && npm run test:e2e`. Everything, including what CI runs on
+  each pull request, is in [docs/TESTING.md](docs/TESTING.md).
+- More recipes (ingestion, evaluation, logs): the [runbook](docs/RUNBOOK.md).
+
 ## Production deployment (GKE)
 
 The live system at [bridgewatch.dev](https://bridgewatch.dev) runs on a GKE
-Autopilot cluster in project `bridgewatch-511901`:
+Autopilot cluster in project `bridgewatch-511901`.
+
+### Deploy from scratch
+
+These steps recreate production in a new Google Cloud project. The live
+deployment uses project `bridgewatch-511901`, region `us-east1`.
+
+1. **Bootstrap Pulumi.** Create a versioned GCS bucket for Pulumi's state and a
+   Cloud KMS key for its secrets (Pulumi can't create the bucket it stores
+   itself in), then point [infra/Pulumi.yaml](infra/Pulumi.yaml)'s `backend`
+   and the stack's `secretsprovider` at them.
+2. **Create the infrastructure.** Set the stack's `gcp:project`, `gcp:region`
+   and `bridgewatch-infra:billingAccount`, then:
+
+   ```bash
+   cd infra && uv sync && pulumi preview && pulumi up
+   ```
+
+   This creates the GKE Autopilot cluster, the Artifact Registry repository,
+   the service accounts and their Workload Identity bindings, the state bucket,
+   the budget alert and the GitHub Actions trust for CD.
+3. **Database.** Create a Cloud SQL for PostgreSQL instance with `pgvector`
+   and apply [rag/sql/schema.sql](rag/sql/schema.sql). (Production reuses the
+   Milestone 3 instance `bridgewatch-pg`.)
+4. **GitHub App.** Register a GitHub App with webhook URL
+   `https://<your-domain>/webhook` and a webhook secret; repository
+   permissions Contents, Pull requests and Issues (read and write); events
+   installation, push and issue comment. Put its ID and slug in
+   [k8s/webhook.yaml](k8s/webhook.yaml), [k8s/pipeline.yaml](k8s/pipeline.yaml)
+   and [k8s/api.yaml](k8s/api.yaml).
+5. **Secrets.** Connect to the cluster and create the four Secrets the
+   manifests read (values never go in Git):
+
+   ```bash
+   gcloud container clusters get-credentials bridgewatch --location us-east1 --project <project>
+   kubectl apply -f k8s/namespace.yaml
+   kubectl -n bridgewatch create secret generic api-db --from-literal=PGPASSWORD=<database password>
+   kubectl -n bridgewatch create secret generic webhook-github-app \
+     --from-file=BRIDGEWATCH_APP_PRIVATE_KEY=<app-key.pem> \
+     --from-literal=BRIDGEWATCH_APP_WEBHOOK_SECRET=<webhook secret>
+   kubectl -n bridgewatch create secret generic pipeline-github-app \
+     --from-file=BRIDGEWATCH_APP_PRIVATE_KEY=<app-key.pem>
+   kubectl -n bridgewatch create secret generic pipeline-github \
+     --from-literal=GITHUB_TOKEN=<read-only token for public repositories>
+   ```
+
+6. **Deploy.** Point the `env` block of [deploy.yml](.github/workflows/deploy.yml)
+   at your project (the identity values come from `pulumi stack output`), then
+   run **Actions → CD → Run workflow** on `main`. It builds and pushes the four
+   images, applies `k8s/`, waits for the rollouts and checks the site.
+   (Without CD: build and push each image with
+   `docker buildx build --platform linux/amd64 -t <registry>/<service>:<tag> --push <service>`,
+   set the tags in `k8s/*.yaml`, and `kubectl apply -f k8s/`.)
+7. **Domain.** Point your domain's DNS `A` record at the Ingress's static IP
+   (`kubectl -n bridgewatch get ingress`) and set the domain in
+   [k8s/ingress.yaml](k8s/ingress.yaml). Google issues the HTTPS certificate
+   once DNS resolves (up to an hour).
+
+### Deploy a change
+
+Merge a pull request into `main`. CI runs on the merged commit; when it passes,
+CD builds the images tagged with the commit, rolls them out with
+`kubectl apply -f k8s/`, waits for every Deployment and checks
+[bridgewatch.dev](https://bridgewatch.dev). Day-to-day operations (logs,
+running the pipeline by hand, Pulumi changes) are in the
+[runbook](docs/RUNBOOK.md#operate-production-gke).
+
+### What runs where
 
 | Piece | Where it is defined |
 | --- | --- |
@@ -244,7 +331,7 @@ inputs and outputs of the last run); the bytes live in the remote
 | What | DVC object | Documentation |
 | --- | --- | --- |
 | Frozen documentation corpus for retrieval evaluation | `data/rag-eval/corpus.dvc` | [data/rag-eval](data/rag-eval/README.md) |
-| Retrieval evaluation (labeled queries, vector vs hybrid search; DVCLive metrics) | stage `evaluate`, parameters `retrieval`, `evaluation` | [Milestone 3 reproduction](#reproduce-tracked-evaluation), [runbook](docs/RUNBOOK.md#evaluate-and-track-runs) |
+| Retrieval evaluation (labeled queries, vector vs hybrid search; DVCLive metrics) | stage `evaluate`, parameters `retrieval`, `evaluation` | [Milestone 3 reproduction](docs/evidence/milestone3/README.md#reproduce-tracked-evaluation), [runbook](docs/RUNBOOK.md#evaluate-and-track-runs) |
 | Agent evaluation (19 labeled cases, full agent vs model only, tests in Docker) | stage `agent-eval`, parameters `agent_eval` | [agent/evaluation](agent/evaluation/README.md#with-dvc), [results](agent/evaluation/README.md#results) |
 
 The everyday commands:
@@ -261,6 +348,51 @@ dvc push agent-eval                               # store the stage's outputs in
 data) or parameters changed since `dvc.lock` was written. Name the stage: a bare
 `dvc exp run` runs every stage, including the retrieval evaluation, which needs
 the corpus and Cloud SQL.
+
+## Known issues and limitations
+
+**The agent**
+
+- **Fixes are not run before the pull request opens.** The agent reads the
+  code but never executes it; the repository's own CI is the check. In
+  testing, most fixes passed their repository's tests, but one Stripe upgrade
+  on a demo repository did not. Running the tests in a sandbox first is the
+  next step.
+- **Evaluation is small.** 19 labeled cases, written by us, in Python only
+  ([agent evaluation](agent/evaluation/README.md#results)). The full agent
+  reached 100% decision accuracy and 97% correct fixes (18 cases, 3 runs each), but a
+  small, hand-made set overstates real-world accuracy.
+- **Evidence-limited.** The agent is only as good as the release notes,
+  source diffs and documents it can read; changes that are only visible at
+  runtime are the hardest (see the Pydantic case and the migration-guide
+  experiment in the evaluation).
+- **Model availability.** Reviews use Gemini on Vertex AI with a fallback
+  model; a review fails (and can be retried with **Review now**) if both are
+  unavailable.
+
+**Coverage**
+
+- PyPI and npm packages only, and only the watched packages listed on the
+  dashboard; other dependencies are ignored. Dependencies are read from
+  Python and JavaScript manifest and lock files only.
+- New releases are detected by an hourly poll, so a review can start up to
+  an hour after a release.
+- Large API specifications (e.g. GitHub's OpenAPI description) take a long
+  time to chunk and embed, so they are ingested selectively.
+
+**Operations**
+
+- **Public dashboard.** Anyone can open [bridgewatch.dev](https://bridgewatch.dev)
+  and press **Review now** (limited to once per 30 minutes per repository).
+  In a real deployment it would sit behind a login for the team.
+- **Shared state is files in a bucket.** Subscriptions, the review queue and
+  review records are JSON files in Cloud Storage, each with one writer. A
+  database table would be the robust design at larger scale.
+- **Brief errors during a rollout** are possible while pods are replaced.
+- **The ZIP upload flow is local only;** in production, repositories connect
+  through the GitHub App.
+- **Cost.** The Cloud SQL instance runs continuously and is the main fixed
+  cost; a $50/month budget alert covers the project.
 
 ## Repository map
 
@@ -299,109 +431,13 @@ that preserves validation checks. Initial CVE bootstrap downloads the full
 catalog. Setup, coverage, health monitoring, and scheduler integration are in
 [monitor/SECURITY.md](monitor/SECURITY.md).
 
-## Milestone 3 changes
+## Project history
 
-Since Milestone 2, the project added DVC/DVCLive tracking, labeled vector/hybrid
-retrieval evaluation, a three-stage Vertex pipeline, authenticated Cloud Run
-serving, structured production logging, and independent vulnerability monitoring.
-RAG indexing and evaluation are the project's proposed training equivalent;
-no model weights are trained or fine-tuned. Acceptance of that substitution
-should be confirmed with the TF. See the [evidence](docs/evidence/milestone3/README.md)
-for actual execution results and limitations, and the
-[runbook](docs/RUNBOOK.md) for reproduction and tests.
-
-## Milestone 3 reproduction and evidence
-
-### Reproduce tracked evaluation
-
-Install `uv`, copy `.env.example` to `.env`, and configure the existing GCP/SQL
-resources. Sign in with both `gcloud auth login` and
-`gcloud auth application-default login`. In a separate terminal, keep the SQL
-proxy running (match `PGHOST`/`PGPORT` in `.env`):
-
-```bash
-cloud-sql-proxy --address 127.0.0.1 --port 5433 \
-  bridgewatch-511901:us-east1:bridgewatch-pg
-```
-
-Then, from the repository root:
-
-```bash
-uv sync --project rag --all-groups --locked
-uv run --project rag --all-groups --locked dvc pull data/rag-eval/corpus.dvc
-uv run --project rag --all-groups --locked python rag/scripts/run_evaluation.py --dry-run
-uv run --project rag --all-groups --locked --env-file .env \
-  dvc exp run -n m3-review-hybrid -S retrieval.mode=hybrid
-uv run --project rag --all-groups --locked dvc exp show --no-pager
-```
-
-Use a unique experiment name on repeat runs. DVC/DVCLive is the W&B equivalent:
-parameters, code/corpus hashes, retrieval metrics, per-query results, exact
-vectors, and an HTML tracker report are preserved under
-`rag/artifacts/evaluation/current/`. The frozen benchmark has four documents,
-22 scored test questions, and four out-of-corpus diagnostics. Use the development
-split for tuning; the commands above reproduce the selected test configuration.
-See [evaluation setup and experiment restoration](docs/RUNBOOK.md#evaluate-and-track-runs).
-
-### Run Vertex AI and redeploy Cloud Run
-
-Follow the [managed pipeline commands](docs/RUNBOOK.md#run-the-managed-pipeline)
-in order: set project/region variables, provision identities and secrets,
-build and resolve the immutable evaluation/API images, package the frozen data,
-then submit and inspect the Vertex run. The three stages materialize the
-hash-checked dataset, ingest an isolated collection, and evaluate retrieval.
-Each uses 1 CPU / 2 GiB with caching disabled. This workflow does not fine-tune
-the embedding model.
-
-The [Cloud Run commands](docs/RUNBOOK.md#deploy-and-call-the-api) deploy the
-selected evaluated collection with `python -m deploy.manage deploy`; rerun
-with a new immutable image digest to redeploy. The service uses 1 CPU / 512 MiB,
-0–2 instances, Secret Manager credentials, and a SELECT-only database identity.
-Exact recorded values are in [deploy/milestone3.json](deploy/milestone3.json).
-These commands require access to the team's billed cloud resources; the runbook
-also documents setup for another project.
-
-### Call the deployed API
-
-Your Google account must first be granted Cloud Run invoker access by a team
-administrator, using the runbook's `deploy.manage invokers` command.
-
-```bash
-export SERVICE_URL=https://bridgewatch-rag-730570661910.us-east1.run.app
-curl --fail-with-body -i -X POST "$SERVICE_URL/search" \
-  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
-  -H 'Content-Type: application/json' \
-  -d '{"query":"What parameters can I provide when creating a Stripe customer?","provider":"stripe","limit":3}'
-```
-
-The JSON response contains `query` and ranked `results` with passage `content`,
-`source_uri`, and citation/ranking metadata. `/health` checks the process;
-`/version` identifies the deployed code, model, corpus, and retrieval settings.
-See the [complete endpoint and error reference](docs/internal/backend-api.md).
-Cloud uploads are disabled; the repository analysis dashboard runs locally.
-[Monitoring instructions](docs/RUNBOOK.md#monitor-production) explain how to
-find structured requests and errors in Cloud Logging using `X-Request-ID`.
-
-### Recorded running-system evidence
-
-The captures below show successful **November 9, 2026 (ET)** executions,
-not a new live health check. They are browser renderings of preserved records;
-the original tracker HTML, raw responses, cloud task records, and source hashes
-are linked in the [evidence index](docs/evidence/milestone3/README.md).
-
-**Tracked run using DVC/DVCLive (training-equivalent evaluation).**
-The selected hybrid run retrieved expected evidence within five passages for
-all 22 scored questions; four out-of-corpus diagnostics still returned passages.
-
-![DVC and DVCLive tracked evaluation with run identity, parameters, metrics, and limitations](docs/evidence/milestone3/screenshots/02-dvclive-tracking.png)
-
-**Deployed authenticated Cloud Run request.** HTTP 200, three cited passages,
-and a request ID matching the saved production log. This demonstrates the
-retrieval API, not cloud deployment of the full local dashboard/agent stack.
-
-![Recorded Cloud Run request and successful response with citations and matching log identity](docs/evidence/milestone3/screenshots/04-deployed-response.png)
-
-Older [Milestone 2 notes](docs/archive/milestone2.md),
-[wireframes](docs/archive/mockup/README.md), and the
-[project proposal](docs/archive/project-proposal.pdf) are archived separately
-from the current operating instructions.
+Bridgewatch was built over four milestones. The earlier designs and their
+evidence are kept for reference: [Milestone 2 notes](docs/archive/milestone2.md),
+[Milestone 3 evidence and reproduction](docs/evidence/milestone3/README.md)
+(Vertex AI pipeline, Cloud Run API, DVC/DVCLive retrieval evaluation),
+[Milestone 4 design](docs/milestone4.md) and [evidence](docs/evidence/milestone4/README.md),
+the [wireframes](docs/archive/mockup/README.md), the
+[project proposal](docs/archive/project-proposal.pdf), and the
+[archive](docs/archive/README.md).
