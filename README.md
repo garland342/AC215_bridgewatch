@@ -82,6 +82,7 @@ What you can get back:
 | Pull request | The upgrade affects your code and the agent made the fix | Your repository's pull requests; report and diff also on the dashboard |
 | Issue | The agent can't make a safe fix (e.g. a yanked release, or a change that needs a decision) | Your repository's issues |
 | Nothing posted | Your code is not affected | The review is still listed on the dashboard |
+| Draft pull request (security) | A watched package's version has a confirmed high or critical, or known-exploited, vulnerability with a fixed release | Your repository's pull requests; the finding is on the dashboard's Security page |
 
 **Example.** On connecting
 [bridgewatch-meeting-notes](https://github.com/onyinyeokonkwo3/bridgewatch-meeting-notes),
@@ -102,7 +103,9 @@ repository.
   versions, and the supported packages.
 - **A repository:** its reviews (running, done, posted pull request or issue).
 - **A review:** the agent's full report and the proposed diff.
-- **Security:** dependency vulnerability findings ([monitor/SECURITY.md](monitor/SECURITY.md)).
+- **Security:** vulnerability findings for each connected repository's
+  dependencies, rescanned every five minutes against CVE, OSV, GitHub
+  advisories and CISA KEV ([monitor/SECURITY.md](monitor/SECURITY.md)).
 
 The backend's HTTP API (documentation search, subscriptions, repositories and
 reviews) is documented in the [API reference](docs/internal/backend-api.md),
@@ -288,6 +291,7 @@ running the pipeline by hand, Pulumi changes) are in the
 | Backend API (with Cloud SQL proxy) | [k8s/api.yaml](k8s/api.yaml) |
 | Dashboard (2 replicas, PodDisruptionBudget) | [k8s/dashboard.yaml](k8s/dashboard.yaml) |
 | HTTPS entrance and certificate | [k8s/ingress.yaml](k8s/ingress.yaml) |
+| Security monitor: scans connected repositories every 5 minutes, queues security fixes for the hourly worker | [k8s/security.yaml](k8s/security.yaml) |
 | Build, roll out and verify on every merge to `main` | [.github/workflows/deploy.yml](.github/workflows/deploy.yml) |
 
 Cloud SQL (`bridgewatch-pg`) runs continuously because production search and
@@ -405,7 +409,7 @@ the corpus and Cloud SQL.
 | [agent/](agent/README.md) | Gemini agent, its upstream and repository tools, and the review worker that opens pull requests |
 | [agent/evaluation/](agent/evaluation/README.md) | Labeled agent evaluation cases and harness |
 | `pipelines/` | Managed Vertex workflow and packaging commands |
-| [k8s/](k8s/) | Production Kubernetes manifests (webhook, hourly pipeline, API, dashboard, Ingress) |
+| [k8s/](k8s/) | Production Kubernetes manifests (webhook, hourly pipeline, API, dashboard, security monitor, Ingress) |
 | [infra/](infra/__main__.py) | Pulumi program: GKE cluster, registry, identities, state bucket, budget, CD federation |
 | `.github/workflows/` | [CI](.github/workflows/ci.yml) (tests, 70% coverage gate, Kubernetes gate) and [CD](.github/workflows/deploy.yml) (build, roll out, verify) |
 | `deploy/` | Cloud SQL wrapper, Cloud Run scripts, and the earlier [Kubernetes release](deploy/k8s/README.md) tested by CI's kind job |
