@@ -34,6 +34,7 @@ Docker ([Local development](#local-development)).
 | Run the GitHub App flow locally, or understand the review worker | [Agent: hosted analysis](agent/README.md#hosted-analysis), [Monitor](monitor/README.md) |
 | Monitor dependencies for security advisories | [Security monitoring](monitor/SECURITY.md) |
 | Read the evaluation results and system notes for the final report | [Report notes](docs/report-notes.md) |
+| Edit the course blog post (Quarto, with its images) | [docs/blog](docs/blog/README.md) |
 | Look up the monitor-to-agent message format | [Change-event contract](contracts/README.md) |
 | Find earlier designs and demonstrations | [Archive](docs/archive/README.md) |
 

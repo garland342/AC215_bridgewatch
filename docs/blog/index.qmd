@@ -1,0 +1,80 @@
+---
+title: "Bridgewatch"
+subtitle: "An AI agent that reads upstream releases and opens the fix before your code breaks"
+description: >-
+  When an SDK your code depends on ships a breaking release, someone has to read the
+  changelog, find the affected code and fix it. Bridgewatch is a GitHub App that watches
+  20 popular SDKs, checks each new release against your repository with a tool-using
+  Gemini agent, and opens a pull request with the fix only when your code is affected.
+author:
+  - name: Onyinye Okonkwo
+    github: onyinyeokonkwo3
+  - name: YOUR-FULL-NAME
+    github: MatthewChin7
+  - name: YOUR-FULL-NAME
+    github: garland342
+  - name: YOUR-FULL-NAME
+    github: acarme
+  - name: YOUR-FULL-NAME
+    github: yhandulle
+categories: [LLM, AI agents, RAG, Kubernetes]
+image: cover.jpg
+image-alt: "Bridgewatch cover: the project name on a purple background next to a pull request diff that replaces pydantic's regex and dict calls with pattern and model_dump, with all checks passed."
+other-links:
+  - text: Code on GitHub
+    icon: github
+    href: https://github.com/garland342/AC215_bridgewatch
+  - text: Demo video
+    icon: play-btn
+    href: https://www.youtube.com/watch?v=YOUR-VIDEO-ID
+---
+
+## Problem
+
+A typical web app calls OpenAI, Stripe and libraries such as Pydantic and httpx, and each ships new releases every few weeks. Most releases are harmless, but some rename a parameter or remove a method, and the app breaks at the next upgrade, often in production.
+
+Tools like Dependabot tell you that a new version exists. They don't tell you whether it breaks *your* code, or how to fix it. A developer still has to read the release notes, search the codebase and write the change. Bridgewatch does that work.
+
+## What Bridgewatch does
+
+A developer installs the Bridgewatch GitHub App on a repository. Bridgewatch reads its dependency files and starts watching the packages it supports (20 SDKs on PyPI and npm, including openai, anthropic, stripe, twilio, pydantic and httpx). Then it reviews:
+
+- **on connect**, everything the repository is behind on;
+- **on every new upstream release**, each repository that uses that package;
+- **when a push adds a package** that is already out of date;
+- **on demand**, from the dashboard's "Review now" button.
+
+Each review ends in one of three outcomes. If the code is affected, the bot opens a pull request with the fix. If it is not affected, nothing is posted, and the dashboard records the result. If the agent can't decide, for example because the release was yanked, it opens an issue for a person to look at. Bridgewatch never merges anything.
+
+![A connected repository on the dashboard: each package's pinned and latest version, whether the latest release affects this code, and the review history.](repository.png){fig-alt="Screenshot of the Bridgewatch dashboard for a repository with five packages. httpx and pydantic are marked 'Change affects you', openai 'Not affected', flask and requests 'Up to date'. Below, two reviews: openai 3.69.1 not affected, and a pull request for httpx and pydantic."}
+
+## Approach
+
+The reviewer is a Gemini agent with tools rather than a single prompt, because a model's memory of an SDK is months out of date and it can't know which release was yanked yesterday. Its upstream tools read the release notes between two versions (ranked so library changes come before generated API notes), diff the SDK's source between tags, query the package registry, and search a documentation index. Its repository tools list, read, and search the code. When it finds a break, it proposes edits through a tool that checks each one immediately, so a bad edit is corrected during the review instead of failing the whole run.
+
+For the documentation index, an hourly pipeline downloads changelogs, API specs and migration guides, chunks them and embeds them with `gemini-embedding-001` into PostgreSQL with pgvector.
+
+## System architecture
+
+![Bridgewatch on Google Kubernetes Engine: GitHub events reach the webhook, an hourly pipeline detects releases, and each review runs as its own Kubernetes Job that opens the pull request.](architecture.png){fig-alt="Architecture diagram. Outside the cluster: GitHub, upstream package releases and the developer's repository. Inside a GKE Autopilot cluster: a webhook, an hourly pipeline CronJob (monitor, ingest, worker), review Jobs, an HTTPS Ingress for bridgewatch.dev, an API and a dashboard. Google Cloud services: a GCS bucket for shared state, Cloud SQL with pgvector, Vertex AI and Artifact Registry."}
+
+A webhook receives GitHub App events and starts a review Job within seconds of an install. An hourly CronJob runs three containers in order: monitor, ingest and worker. The infrastructure is defined in Pulumi. On every merge to `main`, GitHub Actions runs the tests, builds the four images, rolls them out to the cluster and checks the live site, authenticating with Workload Identity Federation instead of stored keys. The GitHub App mints one-hour tokens scoped to a single repository, so no personal tokens live in the cluster.
+
+## Demo
+
+![A review on the dashboard: the agent's report on the left, the proposed fix on the right.](review.png){fig-alt="Screenshot of a Bridgewatch review for httpx 0.27.2 to 0.29.0 and pydantic 1.10.13 to 2.14.4. The report explains that httpx removed the proxies parameter; the fix renames proxies to proxy and pydantic's regex to pattern."}
+
+The demo connects a meeting-notes app that pins old versions of httpx and Pydantic. Within minutes, the Bridgewatch bot opens a pull request with the fix, and the app's own tests pass on the new versions.
+
+![The bot's pull request on GitHub, which renames calls such as dict to model_dump across five files.](pull-request.png){fig-alt="Screenshot of a GitHub pull request by bridgewatch-ac-215 titled 'Bridgewatch: httpx 0.27.2 → 0.29.0, pydantic 1.10.13 → 2.14.4', showing changed lines in app.py."}
+
+## Impact
+
+Upgrading dependencies is routine work that every software team does, and much of it is reading. A developer reads release notes, searches the code for affected calls and writes the change, often only after something has already broken. Bridgewatch turns that into a pull request to review. A team finds out that a new release affects them, where, and why, with the fix already written and the evidence cited.
+
+Teams can take security and bug fixes sooner, instead of staying on old versions because upgrading feels risky. When a release doesn't affect the code, Bridgewatch posts nothing, so developers aren't buried in alerts. Because a person always reviews and merges the change, the team stays in control of its own code.
+
+
+## Acknowledgments
+
+We thank the AC215 teaching staff for their guidance throughout the course.
