@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getJson } from './api'
+import type { SecurityReport } from './types/security'
 import {
   PACKAGE_STATUS,
   ReviewButton,
@@ -44,6 +45,36 @@ type RepositoryResponse = {
 const REVIEW_POLL_MS = 15000
 
 const ECOSYSTEMS: Record<string, string> = { pypi: 'PyPI', npm: 'npm' }
+
+function SecuritySummary({ repository }: { repository: string }) {
+  const [label, setLabel] = useState('Loading security findings…')
+  useEffect(() => {
+    const controller = new AbortController()
+    const refresh = async () => {
+      try {
+        const response = await fetch(`/api/security/reports/${repositoryPath(repository)}`, {
+          signal: controller.signal, cache: 'no-store',
+        })
+        if (response.status === 404) return setLabel('Awaiting security scan')
+        if (!response.ok) throw new Error()
+        const report: SecurityReport = await response.json()
+        const scan = report.repositories[0]
+        const count = scan.summary.findings
+        const status = scan.status === 'complete' ? '' : ` · ${scan.status.replace('_', ' ')}`
+        setLabel(`${count} security finding${count === 1 ? '' : 's'}${status}`)
+      } catch {
+        if (!controller.signal.aborted) setLabel('Security findings unavailable')
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 30000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [repository])
+  return <a href={`#/security?repository=${encodeURIComponent(repository)}`}>{label}</a>
+}
 
 export default function RepositoryPage({ repository }: { repository: string }) {
   const [data, setData] = useState<RepositoryResponse | null>(null)
@@ -95,7 +126,8 @@ export default function RepositoryPage({ repository }: { repository: string }) {
                 {formatDate(data.since)} ·{' '}
                 <a href={data.url} target="_blank" rel="noreferrer">
                   Open on GitHub
-                </a>
+                </a>{' · '}
+                <SecuritySummary repository={data.repository} />
               </>
             )}
           </p>

@@ -18,7 +18,7 @@ import httpx
 
 from bridgewatch_monitor.security.inventory import Dependency, SecurityError, canonical_name
 from bridgewatch_monitor.security.policy import timestamp
-from bridgewatch_monitor.security.store import SecurityStore
+from bridgewatch_monitor.security.store import SecurityStore, digest
 
 CVE_ROOT = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves"
 CVE_RELEASE = "https://api.github.com/repos/CVEProject/cvelistV5/releases/latest"
@@ -123,12 +123,20 @@ class Feeds:
                 for (key, query), answer in zip(pending, answers, strict=True):
                     for match in answer.get("vulns", []):
                         advisory_id = match["id"]
-                        if advisory_id not in records:
-                            records[advisory_id] = self.json("https://api.osv.dev/v1/vulns/" + quote(advisory_id, safe=""))
-                            if records[advisory_id].get("id") != advisory_id:
-                                raise SecurityError("OSV record ID mismatch")
-                        if not records[advisory_id].get("withdrawn"):
-                            result[key].append(records[advisory_id])
+                        revision = match.get("modified")
+                        revision_key = (advisory_id, revision)
+                        if revision_key not in records:
+                            cache_key = "osv:" + advisory_id
+                            record = self.store.get(cache_key) if revision else None
+                            if not record or record.get("modified") != revision:
+                                record = self.json("https://api.osv.dev/v1/vulns/" + quote(advisory_id, safe=""))
+                                if record.get("id") != advisory_id:
+                                    raise SecurityError("OSV record ID mismatch")
+                                if revision and record.get("modified") == revision:
+                                    self.store.put(cache_key, record)
+                            records[revision_key] = record
+                        if not records[revision_key].get("withdrawn"):
+                            result[key].append(records[revision_key])
                     token = answer.get("next_page_token")
                     if token:
                         if (key, token) in seen_tokens:
@@ -136,6 +144,7 @@ class Feeds:
                         seen_tokens.add((key, token))
                         following.append((key, {**query, "page_token": token}))
                 pending = following
+        self.store.prune_cache("osv:", {"osv:" + advisory_id for advisory_id, revision in records if revision})
         return result
 
     def kev(self) -> dict[str, dict]:
@@ -157,6 +166,7 @@ class Feeds:
         repositories and installed/candidate versions. Follow all result pages.
         """
         result = {}
+        active_pages = set()
         for ecosystem in ("PyPI", "npm"):
             names = sorted({d.name for d in dependencies if d.ecosystem == ecosystem})
             for start in range(0, len(names), 20):
@@ -172,15 +182,27 @@ class Feeds:
                         headers = {"Accept": "application/vnd.github+json", "User-Agent": "bridgewatch-security-monitor"}
                         if os.environ.get("GITHUB_TOKEN"):
                             headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+                        cache_key = "github-page:" + digest(url)
+                        page = self.store.get(cache_key)
+                        if page:
+                            headers["If-None-Match"] = page["etag"]
                         response = self.request("GET", url, headers=headers)
-                        if response.status_code != 200:
+                        if response.status_code == 200:
+                            rows = response.json()
+                            if not isinstance(rows, list):
+                                raise SecurityError("invalid GitHub advisories response")
+                            page = {"rows": rows, "next": response.links.get("next", {}).get("url"),
+                                    "etag": response.headers.get("etag")}
+                            if page["etag"]:
+                                self.store.put(cache_key, page)
+                        elif response.status_code != 304 or not page:
                             raise SecurityError(f"GitHub advisories: HTTP {response.status_code}")
-                        rows = response.json()
-                        if not isinstance(rows, list):
-                            raise SecurityError("invalid GitHub advisories response")
-                        for row in rows:
+                        if page["etag"]:
+                            active_pages.add(cache_key)
+                        for row in page["rows"]:
                             result[row["ghsa_id"]] = row
-                        url = response.links.get("next", {}).get("url")
+                        url = page["next"]
+        self.store.prune_cache("github-page:", active_pages)
         return list(result.values())
 
     def sync_cves(self) -> None:
@@ -198,7 +220,10 @@ class Feeds:
         if not -900 <= age <= 3600:
             raise SecurityError("CVE delta log is stale or dated in the future")
         checkpoint = self.store.get("cve_checkpoint")
+        replay = self.store.get("cve_replay", {})
         if not checkpoint or timestamp(checkpoint) < min(times):
+            replay = {}
+            self.store.put("cve_replay", {})
             checkpoint = self.bootstrap_cves()
             if timestamp(checkpoint) < min(times):
                 raise SecurityError("CVE snapshot is older than available delta history")
@@ -210,12 +235,15 @@ class Feeds:
             if entry.get("error"):
                 raise SecurityError("CVE delta log reports upstream processing errors")
             for change in [*entry["new"], *entry["updated"]]:
-                changes[change["cveId"]] = change
+                changes[change["cveId"]] = digest([entry["fetchTime"], change])
         for cve_id in sorted(changes):
+            if replay.get(cve_id) == changes[cve_id]:
+                continue
             record = self.json(cve_url(cve_id))
             if record.get("cveMetadata", {}).get("cveId") != cve_id:
                 raise SecurityError("CVE record ID mismatch")
             self.store.put_cve(record, cve_identities(record))
+        self.store.put("cve_replay", changes)
         self.store.put("cve_checkpoint", max([timestamp(checkpoint), *times]).isoformat())
 
     def bootstrap_cves(self) -> str:

@@ -1,0 +1,22 @@
+# Overlay on compose.yaml for the GitHub App demo. Use a separate database
+# from upload scans and share just the report with the API.
+services:
+  security-monitor:
+    command:
+      - security-watch
+      - --github-subscribers
+      - /data/subscriptions/subscribers.json
+      - --snapshot
+      - /data/monitor/security-report.json
+      - --interval
+      - "300"
+    volumes:
+      - ./monitor/data:/data/subscriptions:ro
+      - security-data:/data/monitor
+  rag:
+    environment:
+      BRIDGEWATCH_SECURITY_SNAPSHOT: /data/security/security-report.json
+    volumes:
+      - security-data:/data/security:ro
+volumes:
+  security-data:

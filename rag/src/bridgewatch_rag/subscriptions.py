@@ -115,6 +115,20 @@ def review_state(outbox: Path, repository: str, now: float | None = None) -> dic
     return {"state": "ready"}
 
 
+def subscriber_entries(subscribers_path: Path) -> list[dict] | None:
+    """Shared roster for the repository and security pages, without loading agent reviews."""
+    if not subscribers_path.exists():
+        return None
+    try:
+        data = json.loads(subscribers_path.read_text(encoding="utf-8"))
+        entries = data["subscribers"]
+        if not isinstance(entries, list):
+            raise ValueError("subscribers must be a list")
+        return [item for item in entries if isinstance(item, dict) and isinstance(item.get("repository"), str)]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise HTTPException(503, "The subscriber list is unavailable") from error
+
+
 def read_subscriptions(
     subscribers_path: Path | None = None, reports_path: Path | None = None, sources_path: Path | None = None
 ) -> dict:
@@ -122,15 +136,9 @@ def read_subscriptions(
     reports_path = reports_path or config.SUBSCRIPTION_REPORTS_PATH
     link = install_url()
     supported = supported_packages(sources_path)
-    if not subscribers_path.exists():
+    entries = subscriber_entries(subscribers_path)
+    if entries is None:
         return {"configured": False, "install_url": link, "supported": supported, "subscriptions": []}
-    try:
-        data = json.loads(subscribers_path.read_text(encoding="utf-8"))
-        entries = data["subscribers"]
-        if not isinstance(entries, list):
-            raise ValueError("subscribers must be a list")
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise HTTPException(503, "The subscriber list is unavailable") from error
 
     # Newest report per (repository, upstream change). Keyed by event_id, the
     # change's stable id; a line without one falls back to its description.
@@ -145,8 +153,6 @@ def read_subscriptions(
 
     subscriptions = []
     for entry in entries:
-        if not isinstance(entry, dict) or not isinstance(entry.get("repository"), str):
-            continue
         repository = entry["repository"]
         latest = sorted(reports.get(repository, []), key=lambda record: record["reported_at"], reverse=True)
         versions = entry.get("versions")

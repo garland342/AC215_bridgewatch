@@ -291,3 +291,65 @@ test('repository navigation and upload still work', async ({ page }) => {
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Upload', level: 1 })).toBeVisible()
 })
+
+test('GitHub findings follow the connected roster without using upload storage', async ({ page }) => {
+  const report = fixture()
+  const repo = 'team/payments'
+  report.repositories[0].repo_id = repo
+  report.github_repositories = [repo, 'team/pending']
+  let uploadsRequested = false
+  await page.route('**/api/repos', (route) => {
+    uploadsRequested = true
+    return route.abort()
+  })
+  await page.route('**/api/security/reports', (route) => route.fulfill({ json: report }))
+  await page.route('**/api/security/reports/team/payments', (route) => route.fulfill({
+    json: { ...report, repositories: [report.repositories[0]] },
+  }))
+  await page.route('**/api/repositories/team/payments', (route) => route.fulfill({ json: {
+    repository: repo, url: 'https://github.com/team/payments', since: report.checked_at,
+    app_connected: true, review: { state: 'ready' }, packages: [], reviews: [],
+  } }))
+  await page.goto('/#/security')
+  await expect(page.locator('.repository-security')).toHaveCount(2)
+  await expect(page.getByRole('article', { name: 'team/pending security findings' })).toContainText('Awaiting scan')
+  const card = page.getByRole('article', { name: 'team/payments security findings' })
+  await expect(card).toContainText('demo-package')
+  await card.getByRole('link', { name: /View repository/ }).click()
+  await page.getByRole('link', { name: /1 security finding/ }).click()
+  await expect(page.getByRole('searchbox')).toHaveValue(repo)
+  await expect(page.locator('.repository-security')).toHaveCount(1)
+  expect(uploadsRequested).toBe(false)
+})
+
+test('shows aggregate version evidence and separates possible exposure from emergencies', async ({ page }) => {
+  const report = fixture()
+  const row = report.repositories[0]
+  row.repo_id = 'team/service'
+  report.github_repositories = [row.repo_id]
+  report.repositories = [row]
+  row.inventory.version_counts = { resolved: 4, declared: 2, sbom: 1, estimated: 2, unresolved: 1 }
+  row.inventory.github_sbom = 'available'
+  row.summary.by_priority.emergency = 0
+  row.summary.by_priority.investigate = 1
+  row.summary.potential = 1
+  const finding = row.findings[0]
+  finding.package.version_basis = 'range'
+  finding.package.installed_version = '>=1,<3'
+  finding.applicability = 'potential'
+  finding.priority = 'investigate'
+  finding.action.bypass_wait = false
+  await page.route('**/api/security/reports', (route) => route.fulfill({ json: report }))
+  await page.goto('/#/security')
+  const coverage = page.getByRole('region', { name: 'Version evidence' })
+  await expect(coverage).toContainText('70% with recorded versions')
+  await expect(coverage).toContainText('Unresolved 1')
+  await expect(coverage).toContainText('Estimated 2')
+  await expect(coverage).toContainText('GitHub SBOM available')
+  await expect(page.locator('.emergency-stat > strong')).toHaveText('0')
+  await expect(page.locator('.finding > summary')).toContainText('Potentially affected')
+  await page.locator('.finding > summary').click()
+  await expect(page.getByText(/Check the deployed version/)).toBeVisible()
+  await expect(page.locator('[download]')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})

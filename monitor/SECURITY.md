@@ -6,7 +6,126 @@ applicable vulnerability, known exploitation, malware, or an explicit urgent
 vendor advisory produces an emergency event. Emergencies bypass the release
 stabilization period; they never bypass candidate validation.
 
-## Start the worker
+## GitHub App repositories
+
+The hosted dashboard uses the same `subscribers.json` for Repositories and
+Security findings. The existing webhook owns that list. The security worker
+reads it every five minutes without changing subscriptions or starting PR
+reviews. A repository appears as awaiting a scan until its first result.
+The API checks the current list on every request, so removed entries disappear
+from both the collection and individual reports. The dashboard polls every
+30 seconds. The worker retains historical scans on its own disk.
+
+**Public demo.** Every listed repository's findings, dependency versions and
+file locations are visible to anyone who can reach the dashboard, even for
+private repositories. Package names and resolved versions go to external
+advisory services. Connect only repositories suitable for public demonstration.
+
+The worker requests a repository-scoped GitHub App token with read access to
+contents. It checks the default branch commit on each pass and reuses the
+parsed inventory when the commit is unchanged. For a new commit, it compares
+the paths, modes and Git blob IDs of supported dependency files, SBOMs,
+npm configuration markers and requirements includes. It tracks missing
+includes too. Advisory matches refresh every five minutes even if no files change. It fetches dependency files and local requirements includes into a
+temporary directory, with limits of 500 files, 20 MiB per file and 100 MiB
+total per repository. It never runs repository code. Missing App access,
+unsupported dependency inputs and feed outages produce incomplete coverage.
+
+### Version evidence and privacy
+
+The GitHub worker automatically requests the [GitHub dependency graph SBOM](https://docs.github.com/en/rest/dependency-graph/sboms).
+It checks pending jobs again on subsequent passes. A disabled graph or a failed
+request leaves the static inventory available. The worker retries unavailable
+graphs after an hour, refreshes successful imports daily and requests a new
+report when tracked dependency inputs change. Changes visible only in
+GitHub's graph may take until the daily refresh to appear. The graph can
+lag behind the checked commit.
+
+The worker also reads committed SPDX 2.x and CycloneDX JSON files named
+`sbom.json`, `bom.json`, `spdx.json`, `cyclonedx.json` or ending in
+`.spdx.json`, `.cdx.json`, `.cyclonedx.json` or `.sbom.json`. Only supported
+versioned PyPI and npm package URLs contribute exact components. Qualified,
+unversioned and unsupported identifiers are skipped. Identical package
+versions from a manifest pin or lock take precedence over SBOM evidence.
+The worker keeps the normalized CycloneDX 1.6 inventory under
+`cyclonedx:owner/repository` in its own SQLite store. No download is exposed.
+The public snapshot includes aggregate evidence counts, coverage problems
+and findings. It omits the inventory file list and package names in coverage
+issues. No build system or container registry integration is required.
+
+Only a fresh GitHub response confirming the same repository is public enables
+registry estimation. A failed visibility check also prevents reuse of cached
+estimates. The separate Python process runs with an empty environment and an
+empty working directory. It reads public PyPI and npm metadata, without
+installing packages or executing project code. It chooses a recent stable
+candidate per compatible requirement and follows ordinary dependencies
+breadth first. The process checks at most 32 requests for package versions
+per repository with a 20-second timeout. Results are cached by resolver inputs
+and worker environment for up to a day. Timeouts leave coverage partial.
+
+Estimates model the worker environment. Python candidates need a non-yanked
+wheel compatible with its Python version constraint. An incompatible project
+`requires-python` skips estimation in that scope. The estimator cannot
+establish platform compatibility, solve every cross-package conflict, select
+optional extras or reconstruct the deployment. Treat estimates as hypothetical.
+
+Range comparisons use PEP 440 and stable npm release intervals. Public GitHub
+repositories can use GitHub advisory ranges in addition to the local CVE
+index and configured vendor ranges. OSV gets only concrete versions. The
+report distinguishes complete overlap, partial overlap and unknown
+applicability. Even a completely affected declaration does not prove an
+installed version. Ranges, estimates and SBOM-only matches are investigation
+items and cannot trigger emergency priority, scheduler interruption or
+waiting-period bypass. They do not make incomplete scans pass the gate.
+
+The evidence bar counts distinct ecosystem/package/version combinations
+plus unresolved declarations by package and file. Its recorded percentage
+includes locked, pinned and SBOM versions. Estimates and unresolved entries
+are excluded from the numerator. Unknown or malformed files can hide
+additional dependencies, so even 100% can coexist with partial coverage.
+
+### Hosted deployment
+
+CD supplies the monitor image tag in `k8s/security.yaml` and rolls out one
+`security-monitor` Deployment. Manual deployments must replace `release-tag`
+with the built monitor image tag. The worker uses the existing pipeline
+identity and GitHub secrets. A 10 GiB persistent disk holds SQLite, the
+CVE index and inventory cache. The worker requests 125m CPU, 768 MiB memory
+and 4 GiB ephemeral storage. Check actual requests and peak memory during the
+first full CVE import on the target cluster.
+
+The hosted worker uses `--state-bucket bridgewatch-511901-state` and the
+Google Cloud Storage client with the existing workload identity. It reads
+`subscribers.json` into a private temporary directory. A download failure
+leaves the last publication untouched. No other workload's mount changes.
+
+Deploy the API and worker together. The worker writes `security-report.json`
+when the public report changes. For unchanged scans it writes only
+`security-report.json.heartbeat.json` with the matching content ID and
+scan timestamp. The API reads both through its existing mount using
+`BRIDGEWATCH_SECURITY_SNAPSHOT`. An older API ignores heartbeats and may
+flag unchanged reports as stale. No Cloud SQL connection is required for
+security monitoring. Initial CVE indexing can take longer than one interval.
+The worker publishes partial results before indexing begins.
+
+### Local GitHub App mode
+
+With a demo subscriber list in `monitor/data/subscribers.json` and
+`BRIDGEWATCH_APP_ID`, `BRIDGEWATCH_APP_PRIVATE_KEY` and `GITHUB_TOKEN`
+in the local environment file, use the Compose overlay from the project root.
+
+```bash
+docker compose -f compose.yaml -f compose.security.yaml up --build -d security-monitor rag dashboard
+```
+
+The overlay replaces upload discovery and keeps GitHub scans on a separate
+volume. The security worker accepts `--github-subscribers PATH --snapshot PATH`
+with either `security-check` or `security-watch`. The API serves the collection
+at `/security/reports` with a `github_repositories` list and individual scans
+at `/security/reports/{owner}/{name}`. Without the overlay, the local ZIP
+workflow below still reads its SQLite reports.
+
+## Start the upload worker
 
 From the repository root:
 
@@ -56,15 +175,17 @@ still exist. Read the repository snapshot before making an upgrade decision.
 
 | Source | Behavior |
 |---|---|
-| [Official CVE List](https://github.com/CVEProject/cvelistV5) | Full snapshot, then new **and modified** records from `deltaLog.json`; ten-minute overlap; checkpoint advances only after all records are stored. A gap outside the rolling log triggers another snapshot. A delta log over an hour old is a source failure. |
-| [OSV](https://google.github.io/osv.dev/post-v1-querybatch/) | Query exact ecosystem/package/version combinations, shared across repositories. Follow per-query pagination and fetch full records; ignore withdrawn records. |
-| [GitHub advisories](https://docs.github.com/en/rest/security-advisories/global-advisories) | Query relevant package names, including reviewed, unreviewed, and malware reports; follow every page and evaluate version ranges locally. |
+| [Official CVE List](https://github.com/CVEProject/cvelistV5) | Full snapshot, then new **and modified** records from `deltaLog.json`; ten-minute overlap. Skip identical delta entries from the last successful replay. Advance the checkpoint only after storing all records. A gap outside the rolling log triggers another snapshot. A delta log over an hour old is a source failure. |
+| [OSV](https://google.github.io/osv.dev/post-v1-querybatch/) | Query exact ecosystem/package/version combinations, shared across repositories. Follow per-query pagination and reuse details only for matching IDs and modification timestamps. Ignore withdrawn records. |
+| [GitHub advisories](https://docs.github.com/en/rest/security-advisories/global-advisories) | Query relevant package names, including reviewed, unreviewed, and malware reports; revalidate every page using ETags when available. Index advisories by package and evaluate version ranges locally. |
 | [CISA KEV](https://github.com/cisagov/kev-data) | Fetch the full catalog conditionally and join CVE aliases. Use CISA's official GitHub mirror if the canonical endpoint is unavailable. |
 | Configured vendor JSON feeds | Match explicit package/version or API integration identifiers and process urgent notices without requiring a CVE ID. |
 
-Resolved inventories use **uv.lock version 1** and **package-lock.json versions
-2/3**, including nested lockfiles, npm aliases/scoped packages, and transitive
-dependencies. An adjacent supported lockfile takes precedence over manifests;
+Supported lockfiles include `uv.lock` v1, `package-lock.json` v2/v3,
+`poetry.lock`, `Pipfile.lock`, Yarn Classic v1 and modern npm-backed
+`yarn.lock` entries, and `pnpm-lock.yaml` v6/v9. Unsupported sources and
+malformed entries produce partial coverage. The scanner includes nested
+lockfiles, npm aliases/scoped packages and transitive dependencies. An adjacent supported lockfile takes precedence over manifests;
 workspace members recorded in an ancestor lock also use that lock. Unrelated
 nested projects are inspected separately. A broken lockfile remains a coverage
 error rather than silently falling back to a manifest.
@@ -79,7 +200,8 @@ Without a supported lockfile, the monitor can inspect declared dependencies:
 
 For example, `requests==2.31.0` and `"lodash": "4.17.20"` can be queried by
 name/version. `requests>=2.31` and `"lodash": "^4.17.20"` do not identify an
-installed version; they appear in inventory issues, and no version is guessed.
+installed version. They appear in inventory issues and may receive separate
+range assessments or hypothetical estimates as described above.
 Constraints narrow requirements but never introduce additional packages.
 Includes cannot escape the repository, follow symlinks, or fetch remote files.
 
@@ -90,8 +212,7 @@ inventory portions preserve prior findings rather than silently clearing them.
 The upgrade gate remains closed until complete, resolved scans are available.
 
 The inventory conservatively includes dev/optional packages and all declared
-Python marker branches; it does not evaluate the scanner host as the deployment
-environment. A finding's `package.version_basis` distinguishes a `declared`
+Python marker branches. The worker environment is only a reference for estimation. A finding's `package.version_basis` distinguishes a `declared`
 manifest pin from a `resolved` lockfile version. Neither proves deployment or
 reachability. Re-scan candidate lockfiles after updates, including rollbacks.
 

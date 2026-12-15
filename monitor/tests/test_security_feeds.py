@@ -231,3 +231,49 @@ def test_purls_and_registry_identities():
     assert cve_url("CVE-2026-12345").endswith("/2026/12xxx/CVE-2026-12345.json")
     with pytest.raises(SecurityError):
         cve_url("../../secret")
+
+
+def test_osv_rechecks_batch_and_only_reuses_matching_revisions(store):
+    details = []
+    def handler(request):
+        if request.url.path.endswith("querybatch"):
+            return httpx.Response(200, json={"results": [{"vulns": [{"id": "A", "modified": revision}]}]})
+        details.append(revision)
+        return httpx.Response(200, json={"id": "A", "modified": revision, "withdrawn": revision == "2"})
+
+    for revision in ["1", "1", "2", "2", None, None]:
+        records = feed(store, handler).osv([DEP])
+        assert bool(records[DEP.query_key]) == (revision != "2")
+    assert details == ["1", "2", None, None]
+
+
+def test_github_revalidates_cached_pages_including_pagination(store):
+    def handler(request):
+        if request.url.params.get("page") == "2":
+            return httpx.Response(200, json=[{"ghsa_id": f"second-{iteration}"}])
+        if iteration:
+            assert request.headers["if-none-match"] == '"abc"'
+            return httpx.Response(304)
+        headers = {"etag": '"abc"', "Link": '<https://api.github.com/advisories?page=2>; rel="next"'}
+        return httpx.Response(200, json=[{"ghsa_id": "first"}], headers=headers)
+    for iteration in range(2):
+        assert [row["ghsa_id"] for row in feed(store, handler).github([DEP])] == ["first", f"second-{iteration}"]
+
+
+def test_cve_overlap_replays_changed_entries_only(store):
+    now = datetime.now(UTC)
+    store.put("cve_checkpoint", now.isoformat())
+    log = [delta(now, ["CVE-2026-12345"])]
+    calls = []
+    def handler(request):
+        if request.url.path.endswith("deltaLog.json"):
+            return httpx.Response(200, json=log)
+        calls.append(request.url)
+        return httpx.Response(200, json=cve_record())
+
+    feed(store, handler).sync_cves()
+    feed(store, handler).sync_cves()
+    assert len(calls) == 1
+    log[0]["new"][0]["dateUpdated"] = now.isoformat()
+    feed(store, handler).sync_cves()
+    assert len(calls) == 2

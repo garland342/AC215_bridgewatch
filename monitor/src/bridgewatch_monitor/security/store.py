@@ -21,7 +21,8 @@ class SecurityEvent:
 
 
 class SecurityStore:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, active_only=False):
+        self.active_only = active_only
         directory.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(directory / "security.sqlite3", timeout=30)
         # The API reads this database through a read-only volume. WAL readers
@@ -40,8 +41,10 @@ class SecurityStore:
                 kind TEXT NOT NULL, payload TEXT NOT NULL);
         """)
         # Upgrade existing saved scans without repeating network checks.
-        if self.get("security_report") is None and self.get("last_run") is not None:
-            self.put("last_run", self.get("last_run"))
+        if not self.db.execute("SELECT 1 FROM kv WHERE key='security_report'").fetchone():
+            previous = self.get("last_run")
+            if previous is not None:
+                self.put("last_run", previous)
 
     def close(self):
         self.db.close()
@@ -50,12 +53,34 @@ class SecurityStore:
         row = self.db.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
         return json.loads(row[0]) if row else default
 
+    def prune_cache(self, prefix: str, active: set[str]):
+        """Drop obsolete advisory pages and details after a successful refresh."""
+        keys = self.db.execute("SELECT key FROM kv WHERE key GLOB ?", (prefix + "*",))
+        obsolete = [(key,) for key, in keys if key not in active]
+        if obsolete:
+            with self.db:
+                self.db.executemany("DELETE FROM kv WHERE key=?", obsolete)
+
     def put(self, key: str, value):
         with self.db:
-            self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (key, json.dumps(value)))
+            self.db.execute("""INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE
+                               SET value=excluded.value WHERE kv.value != excluded.value""", (key, json.dumps(value)))
             if key == "last_run":
                 from bridgewatch_monitor.security.report import report_snapshot
-                report = report_snapshot(self.scans(), value)
+                if self.active_only:
+                    report = report_snapshot([], value)
+                    for name in value.get("repo_ids", []):
+                        row = self.get("display:v1:" + name)
+                        if row is None:
+                            from bridgewatch_monitor.security.report import repository_report
+                            scan = self.get("scan:" + name)
+                            if not scan:
+                                report["scan_complete"] = False
+                                continue
+                            row = repository_report(scan)
+                        report["repositories"].append(row)
+                else:
+                    report = report_snapshot(self.scans(), value)
                 self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)",
                                 ("security_report", json.dumps(report)))
 
@@ -78,14 +103,15 @@ class SecurityStore:
                 records[cve_id] = json.loads(raw)
         return list(records.values())
 
-    def save_scan(self, scan: dict) -> list[SecurityEvent]:
+    def save_scan(self, scan: dict, previous=None) -> list[SecurityEvent]:
         """Snapshot and events commit together. Repeated observations emit nothing.
 
         Event identity includes the previous state to preserve transitions back
         to an earlier advisory state. Revisions are ordered by outbox sequence.
         """
         key = f"scan:{scan['repo_id']}"
-        previous = self.get(key, {})
+        if previous is None:
+            previous = self.get(key, {})
         old = {f["key"]: f for f in previous.get("findings", [])}
         new = {f["key"]: f for f in scan["findings"]}
         changes = []
@@ -105,6 +131,17 @@ class SecurityStore:
                                 (event.event_id, event.repo_id, event.detected_at, event.kind, json.dumps(payload)))
                 events.append(event)
             self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (key, json.dumps(scan)))
+            if self.active_only:
+                from bridgewatch_monitor.security.report import repository_report
+                display_key = "display:v1:" + scan["repo_id"]
+                fields = ("inventory", "inventory_details", "findings", "errors", "complete")
+                display = self.get(display_key)
+                if not display or any(scan.get(k) != previous.get(k) for k in fields):
+                    display = repository_report(scan)
+                display["checked_at"] = scan["checked_at"]
+                self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (display_key, json.dumps(display)))
+            else:
+                self.db.execute("DELETE FROM kv WHERE key=?", ("display:v1:" + scan["repo_id"],))
         return events
 
     def events(self, after: int = 0, limit: int = 1000) -> list[dict]:

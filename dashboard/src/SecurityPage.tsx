@@ -6,6 +6,7 @@ import type {
   SecurityReport,
   SecurityRepositoryReport,
 } from './types/security'
+import { repositoryLink } from './reviews'
 import './security.css'
 
 type UploadedRepo = { repo_id: string; archive: string | null }
@@ -117,6 +118,7 @@ function isReport(value: unknown): value is SecurityReport {
     const report = value as SecurityReport
     return (
       report.schema_version === 1 &&
+      (report.github_repositories === undefined || texts(report.github_repositories)) &&
       typeof report.scan_complete === 'boolean' &&
       date(report.checked_at) &&
       Array.isArray(report.feeds) &&
@@ -144,6 +146,11 @@ function isReport(value: unknown): value is SecurityReport {
           Array.isArray(repo.findings) &&
           count(repo.inventory?.package_versions) &&
           count(repo.inventory?.lockfiles) &&
+          (repo.inventory.version_counts === undefined ||
+            evidenceKeys.every((key) => count(repo.inventory.version_counts?.[key]))) &&
+          (repo.inventory.github_sbom === undefined ||
+            ['', 'available', 'pending', 'unavailable'].includes(repo.inventory.github_sbom)) &&
+          (repo.summary?.potential === undefined || count(repo.summary.potential)) &&
           count(repo.summary?.findings) &&
           priorities.every((p) => count(repo.summary?.by_priority?.[p])) &&
           (repo.inventory.issues === undefined ||
@@ -167,7 +174,7 @@ function isReport(value: unknown): value is SecurityReport {
               text(f.package?.ecosystem) &&
               priorities.includes(f.priority) &&
               ['critical', 'high', 'medium', 'low', 'unknown'].includes(f.severity) &&
-              ['affected', 'needs_review'].includes(f.applicability) &&
+              ['affected', 'needs_review', 'potential', 'affected_by_declaration'].includes(f.applicability) &&
               typeof f.known_exploited === 'boolean' &&
               text(f.action?.label) &&
               typeof f.action?.bypass_wait === 'boolean' &&
@@ -199,6 +206,20 @@ function safeReference(value: string) {
   }
 }
 
+const evidenceLabels = {
+  declared: 'Declared in a manifest',
+  resolved: 'Recorded in a lockfile',
+  estimated: 'Estimated from registry metadata',
+  sbom: 'Reported in a software bill of materials',
+  range: 'Allowed by the declared version range',
+}
+const applicabilityLabels = {
+  affected: 'Version matches the advisory',
+  needs_review: 'Applicability needs review',
+  potential: 'Potentially affected',
+  affected_by_declaration: 'All allowed versions affected',
+}
+
 function Finding({ finding, now }: { finding: SecurityFinding; now: number }) {
   const refs = finding.references.map(safeReference).filter((url): url is string => Boolean(url))
   return (
@@ -210,6 +231,8 @@ function Finding({ finding, now }: { finding: SecurityFinding; now: number }) {
         <span className="finding-package">
           <strong>{finding.package.name}</strong>
           <span>
+            {finding.package.version_basis === 'estimated' && 'Estimated '}
+            {finding.package.version_basis === 'range' && 'Range '}
             {finding.package.installed_version}{' '}
             <span className="text-muted">· {finding.package.ecosystem}</span>
           </span>
@@ -217,9 +240,9 @@ function Finding({ finding, now }: { finding: SecurityFinding; now: number }) {
         <span className="finding-advisory">
           <span>{finding.advisory_id}</span>
           <span className="text-muted">
-            {finding.applicability === 'needs_review'
-              ? 'Applicability needs review'
-              : `${finding.severity} severity`}
+            {finding.applicability === 'affected'
+              ? `${finding.severity} severity`
+              : applicabilityLabels[finding.applicability]}
           </span>
         </span>
         <span className="finding-toggle">
@@ -235,17 +258,13 @@ function Finding({ finding, now }: { finding: SecurityFinding; now: number }) {
             <dd>
               {finding.package.ecosystem === 'API'
                 ? 'Configured API version'
-                : finding.package.version_basis === 'declared'
-                  ? 'Declared in a manifest'
-                  : 'Recorded in a lockfile'}
+                : evidenceLabels[finding.package.version_basis ?? 'resolved']}
             </dd>
           </div>
           <div>
             <dt>Applicability</dt>
             <dd>
-              {finding.applicability === 'affected'
-                ? 'Version matches the advisory'
-                : 'Not yet confirmed'}
+              {applicabilityLabels[finding.applicability]}
             </dd>
           </div>
           <div>
@@ -257,6 +276,11 @@ function Finding({ finding, now }: { finding: SecurityFinding; now: number }) {
             <dd>{finding.known_exploited ? 'Listed in CISA KEV' : 'No matching KEV evidence'}</dd>
           </div>
         </dl>
+        {['estimated', 'range', 'sbom'].includes(finding.package.version_basis ?? '') && (
+          <p className="finding-note">
+            Check the deployed version before acting. This evidence does not confirm what is running.
+          </p>
+        )}
         {finding.package.version_basis === 'declared' && (
           <p className="finding-note">
             A manifest pin does not confirm what is installed or cover all transitive dependencies.
@@ -323,6 +347,35 @@ function Finding({ finding, now }: { finding: SecurityFinding; now: number }) {
   )
 }
 
+const evidenceKeys = ['resolved', 'declared', 'sbom', 'estimated', 'unresolved'] as const
+const legend = { resolved: 'Locked', declared: 'Pinned', sbom: 'SBOM', estimated: 'Estimated', unresolved: 'Unresolved' }
+
+function VersionCoverage({ repo }: { repo: SecurityRepositoryReport }) {
+  const counts = repo.inventory.version_counts
+  if (!counts) return null
+  const total = evidenceKeys.reduce((sum, key) => sum + counts[key], 0)
+  const exact = counts.resolved + counts.declared + counts.sbom
+  return (
+    <section className="version-coverage" aria-label="Version evidence">
+      <div>
+        <strong>{total ? `${Math.floor(100 * exact / total)}% with recorded versions` : 'No versions identified'}</strong>
+        {repo.inventory.github_sbom && <span>GitHub SBOM {repo.inventory.github_sbom}</span>}
+        {!!repo.summary.potential && <span>{repo.summary.potential} potential findings</span>}
+      </div>
+      {total > 0 && (
+        <>
+          <div className="version-bar" aria-hidden="true">
+            {evidenceKeys.map((key) => <i key={key} className={key} style={{ flex: counts[key] }} />)}
+          </div>
+          <div>
+            {evidenceKeys.map((key) => <span key={key}><i className={key} />{legend[key]} {counts[key]}</span>)}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 function RepositoryCard({
   view,
   report,
@@ -353,7 +406,9 @@ function RepositoryCard({
           <div>
             <h2>{view.name}</h2>
             <p className="repo-identity" title={view.id}>
-              {view.id === view.name
+              {report.github_repositories ? (
+                <a href={repositoryLink(view.name)}>GitHub · View repository →</a>
+              ) : view.id === view.name
                 ? 'Manually registered repository'
                 : `Repository ${view.id.slice(0, 12)}`}
             </p>
@@ -380,6 +435,7 @@ function RepositoryCard({
           Last scan: <Timestamp value={repo?.checked_at} now={now} />
         </span>
       </div>
+      {repo && <VersionCoverage repo={repo} />}
       {status === 'inactive' && (
         <p className="repo-notice">
           Historical findings. This repository was not included in the latest worker run and is
@@ -399,8 +455,7 @@ function RepositoryCard({
       )}
       {repo?.inventory.coverage === 'partial' && (
         <p className="repo-notice">
-          Partial inventory: resolved versions or dependency coverage are missing. Any available
-          pins were checked.
+          Coverage is partial. A supported lockfile can help verify versions and transitive dependencies.
         </p>
       )}
       {repo && (repo.errors.length > 0 || issues.length > 0) && (
@@ -454,7 +509,7 @@ function RepositoryCard({
           {!repo ? (
             <>
               <strong>Waiting for the first security scan</strong>
-              <p>The worker will discover this upload on a scheduled scan.</p>
+              <p>The worker will check this repository on its next scheduled scan.</p>
             </>
           ) : filtered && count > 0 ? (
             <p>No findings match these filters.</p>
@@ -479,7 +534,7 @@ function RepositoryCard({
   )
 }
 
-export default function SecurityPage() {
+export default function SecurityPage({ repository }: { repository: string }) {
   const [report, setReport] = useState<SecurityReport | null>(null)
   const [uploads, setUploads] = useState<UploadedRepo[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -487,7 +542,7 @@ export default function SecurityPage() {
   const [refreshing, setRefreshing] = useState(true)
   const [receivedAt, setReceivedAt] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(repository)
   const [priority, setPriority] = useState<SecurityPriority | 'all'>('all')
   const [includeInactive, setIncludeInactive] = useState(false)
   const request = useRef<AbortController | null>(null)
@@ -498,38 +553,36 @@ export default function SecurityPage() {
     request.current = controller
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
     setRefreshing(true)
-    const [reports, repositories] = await Promise.allSettled([
-      getJson('/api/security/reports', signal),
-      getJson('/api/repos', signal),
-    ])
-    if (controller.signal.aborted) return
-    if (reports.status === 'fulfilled' && isReport(reports.value)) {
-      setReport(reports.value)
+    try {
+      const next = await getJson('/api/security/reports', signal)
+      if (controller.signal.aborted) return
+      if (!isReport(next)) throw new Error('The server returned an unsupported report.')
+      setReport(next)
       setError(null)
       setReceivedAt(Date.now())
-    } else {
-      setError(
-        reports.status === 'rejected' && reports.reason instanceof Error
-          ? reports.reason.message
-          : 'The server returned an unsupported report.',
-      )
+      if (next.github_repositories) {
+        setUploads([])
+        setNamesError(false)
+      } else {
+        // Older local deployments still use archive IDs and the ZIP listing.
+        try {
+          const listing = (await getJson('/api/repos', signal)) as { repos?: UploadedRepo[] }
+          if (controller.signal.aborted) return
+          if (!Array.isArray(listing?.repos) || !listing.repos.every((repo) =>
+            repo && typeof repo.repo_id === 'string' &&
+            (repo.archive === null || typeof repo.archive === 'string')
+          )) throw new Error('Invalid upload listing')
+          setUploads(listing.repos)
+          setNamesError(false)
+        } catch {
+          if (controller.signal.aborted) return
+          setNamesError(true)
+        }
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return
+      setError(cause instanceof Error ? cause.message : 'Security reports unavailable.')
     }
-    const listing =
-      repositories.status === 'fulfilled'
-        ? (repositories.value as { repos?: UploadedRepo[] })
-        : null
-    if (
-      Array.isArray(listing?.repos) &&
-      listing.repos.every(
-        (repo) =>
-          repo &&
-          typeof repo.repo_id === 'string' &&
-          (repo.archive === null || typeof repo.archive === 'string'),
-      )
-    ) {
-      setUploads(listing.repos)
-      setNamesError(false)
-    } else setNamesError(true)
     setNow(Date.now())
     setRefreshing(false)
   }, [])
@@ -552,12 +605,14 @@ export default function SecurityPage() {
 
   const status = report ? effectiveStatus(report, now) : null
   const names = new Map(uploads.map((repo) => [repo.repo_id, repo.archive]))
-  const views: RepoView[] =
-    report?.repositories.map((repo) => ({
-      id: repo.repo_id,
-      name: names.get(repo.repo_id) || repo.repo_id,
-      report: repo,
-    })) ?? []
+  const saved = new Map(report?.repositories.map((repo) => [repo.repo_id, repo]))
+  const views: RepoView[] = report?.github_repositories
+    ? report.github_repositories.map((id) => ({ id, name: id, report: saved.get(id) }))
+    : report?.repositories.map((repo) => ({
+        id: repo.repo_id,
+        name: names.get(repo.repo_id) || repo.repo_id,
+        report: repo,
+      })) ?? []
   for (const repo of uploads)
     if (!views.some((view) => view.id === repo.repo_id))
       views.push({ id: repo.repo_id, name: repo.archive || repo.repo_id })
@@ -676,7 +731,7 @@ export default function SecurityPage() {
                     ? 'Some dependencies or sources could not be fully checked. Available findings still need attention.'
                     : status === 'stale'
                       ? 'The last scan is outside the freshness window. Saved findings are shown for reference.'
-                      : 'Uploaded repositories will appear as the security worker discovers them.'}
+                      : 'Repositories appear below while the security worker prepares its first report.'}
               </p>
             </div>
             <span className="banner-time">
@@ -820,7 +875,9 @@ export default function SecurityPage() {
                     ? 'Try a different search or priority.'
                     : inactiveCount
                       ? 'Show inactive scans above to review historical results, or upload a repository to start monitoring.'
-                      : 'Upload a repository to get started. Results will appear after its first scan.'}
+                      : report.github_repositories
+                        ? 'Connect a repository through the GitHub App to start monitoring.'
+                        : 'Upload a repository to get started. Results will appear after its first scan.'}
                 </p>
                 {filtered ? (
                   <button

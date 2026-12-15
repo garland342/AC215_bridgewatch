@@ -8,10 +8,12 @@ import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from fastapi import HTTPException
 
 from bridgewatch_rag import config
+from bridgewatch_rag.subscriptions import subscriber_entries
 
 
 def _date(value):
@@ -21,11 +23,43 @@ def _date(value):
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _apply_heartbeat(report, path, now):
+    signature = report.pop("snapshot_id", None)
+    if not signature:
+        return
+    try:
+        beat = json.loads(path.with_name(path.name + ".heartbeat.json").read_text(encoding="utf-8"))
+        original = report["checked_at"]
+        if beat["snapshot_id"] != signature or not _date(original) < _date(beat["checked_at"]) <= now:
+            return
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return  # Missing or invalid heartbeat leaves the original expiry intact.
+    report["checked_at"] = beat["checked_at"]
+    for row in report["repositories"]:
+        if row["checked_at"] == original:
+            row["checked_at"] = beat["checked_at"]
+    for feed in report["feeds"]:
+        if feed["status"] == "ok" and feed["last_success_at"] == original:
+            feed["last_success_at"] = beat["checked_at"]
+
+
 def read_reports(repo_id: str | None = None, *, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     path = config.MONITOR_DATA_DIR / "security.sqlite3"
     report = None
-    if path.exists():
+    roster = None
+    if config.SECURITY_SNAPSHOT:
+        entries = subscriber_entries(config.SUBSCRIBERS_PATH) or []
+        roster = [entry["repository"] for entry in entries]
+        try:
+            report = json.loads(Path(config.SECURITY_SNAPSHOT).read_text(encoding="utf-8"))
+            if not isinstance(report, dict):
+                raise ValueError("Expected a security snapshot")
+        except FileNotFoundError:
+            pass  # Newly deployed worker, still awaiting its first scan.
+        except (OSError, ValueError) as error:
+            raise HTTPException(503, "Security snapshot is unavailable") from error
+    elif path.exists():
         try:
             # mode=ro is required: an API read must never create an empty DB or
             # change the monitor's state. Keep transactions short for the writer.
@@ -43,6 +77,17 @@ def read_reports(repo_id: str | None = None, *, now: datetime | None = None) -> 
     if not isinstance(report, dict) or report.get("schema_version") != 1:
         raise HTTPException(503, "Unsupported security report schema")
     try:
+        if roster is not None:
+            _apply_heartbeat(report, Path(config.SECURITY_SNAPSHOT), now)
+            # Reconcile on every request, including individual lookups. An uninstalled
+            # repository must disappear even if the worker has stopped.
+            report["github_repositories"] = roster
+            allowed = set(roster).intersection(report["active_repo_ids"])
+            report["repositories"] = [r for r in report["repositories"] if r["repo_id"] in allowed]
+            if set(roster) != {r["repo_id"] for r in report["repositories"]}:
+                report["scan_complete"] = False
+            if repo_id is not None:
+                report["github_repositories"] = [name for name in roster if name == repo_id]
         checked = _date(report.get("checked_at"))
         age = (now - checked).total_seconds() if checked else None
         max_age = config.SECURITY_REPORT_MAX_AGE_SECONDS
