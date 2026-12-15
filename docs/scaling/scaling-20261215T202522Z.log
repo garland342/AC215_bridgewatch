@@ -1,0 +1,113 @@
+
+## Cluster and starting state
+
+[20:25:22Z] $ kubectl config current-context
+gke_bridgewatch-511901_us-east1_bridgewatch
+
+[20:25:22Z] $ kubectl -n bridgewatch get deployment dashboard
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+dashboard   2/2     2            2           3d11h
+
+[20:25:24Z] $ kubectl -n bridgewatch get pods -l app.kubernetes.io/name=dashboard -o wide
+NAME                         READY   STATUS    RESTARTS   AGE    IP              NODE                                         NOMINATED NODE   READINESS GATES
+dashboard-54788fbd58-rjs7z   1/1     Running   0          176m   10.95.128.163   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+dashboard-54788fbd58-ts22f   1/1     Running   0          176m   10.95.128.162   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+
+[20:25:24Z] $ kubectl get nodes
+NAME                                         STATUS   ROLES    AGE     VERSION
+gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   Ready    <none>   29h     v1.36.6-gke.1146000
+gk3-bridgewatch-nap-15elx9a0-77cd806f-gqzc   Ready    <none>   2d13h   v1.36.6-gke.1146000
+
+## Scale up: 2 -> 5 replicas
+
+[20:25:24Z] $ kubectl -n bridgewatch scale deployment dashboard --replicas=5
+deployment.apps/dashboard scaled
+
+[20:25:25Z] $ kubectl -n bridgewatch rollout status deployment dashboard --timeout=10m
+Waiting for deployment "dashboard" rollout to finish: 2 of 5 updated replicas are available...
+Waiting for deployment "dashboard" rollout to finish: 3 of 5 updated replicas are available...
+Waiting for deployment "dashboard" rollout to finish: 4 of 5 updated replicas are available...
+deployment "dashboard" successfully rolled out
+
+[20:25:38Z] $ kubectl -n bridgewatch get deployment dashboard
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+dashboard   5/5     5            5           3d11h
+
+[20:25:38Z] $ kubectl -n bridgewatch get pods -l app.kubernetes.io/name=dashboard -o wide
+NAME                         READY   STATUS    RESTARTS   AGE    IP              NODE                                         NOMINATED NODE   READINESS GATES
+dashboard-54788fbd58-5vc9s   1/1     Running   0          14s    10.95.128.167   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+dashboard-54788fbd58-75h49   1/1     Running   0          14s    10.95.128.169   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+dashboard-54788fbd58-df2cp   1/1     Running   0          14s    10.95.128.168   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+dashboard-54788fbd58-rjs7z   1/1     Running   0          176m   10.95.128.163   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+dashboard-54788fbd58-ts22f   1/1     Running   0          177m   10.95.128.162   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+
+[20:25:39Z] $ kubectl get nodes
+NAME                                         STATUS   ROLES    AGE     VERSION
+gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   Ready    <none>   29h     v1.36.6-gke.1146000
+gk3-bridgewatch-nap-15elx9a0-77cd806f-gqzc   Ready    <none>   2d13h   v1.36.6-gke.1146000
+
+## Load: 600 requests to https://bridgewatch.dev/, 30 at a time (HTTP status: count)
+[20:25:39Z] $ seq 600 | xargs -P 30 curl https://bridgewatch.dev/  # status codes counted
+ 600 200
+took 3s
+
+[20:25:42Z] $ kubectl -n bridgewatch top pods -l app.kubernetes.io/name=dashboard
+NAME                         CPU(cores)   MEMORY(bytes)   
+dashboard-54788fbd58-rjs7z   1m           3Mi             
+dashboard-54788fbd58-ts22f   1m           4Mi             
+
+## Scale down: 5 -> 2 replicas
+
+[20:25:43Z] $ kubectl -n bridgewatch scale deployment dashboard --replicas=2
+deployment.apps/dashboard scaled
+
+[20:25:44Z] $ kubectl -n bridgewatch rollout status deployment dashboard --timeout=5m
+deployment "dashboard" successfully rolled out
+
+[20:25:46Z] $ kubectl -n bridgewatch get deployment dashboard
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+dashboard   2/2     2            2           3d11h
+
+[20:25:47Z] $ kubectl -n bridgewatch get pods -l app.kubernetes.io/name=dashboard -o wide
+NAME                         READY   STATUS    RESTARTS   AGE    IP              NODE                                         NOMINATED NODE   READINESS GATES
+dashboard-54788fbd58-rjs7z   1/1     Running   0          177m   10.95.128.163   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+dashboard-54788fbd58-ts22f   1/1     Running   0          177m   10.95.128.162   gk3-bridgewatch-nap-15elx9a0-110ab16f-fvsg   <none>           1/1
+
+## Kubernetes' own record of the scaling (events)
+
+[20:25:47Z] $ sh -c kubectl -n bridgewatch get events --sort-by=.lastTimestamp | grep -iE 'ScalingReplicaSet|dashboard' | tail -30
+22s         Normal    SuccessfulCreate          replicaset/dashboard-54788fbd58   Created pod: dashboard-54788fbd58-75h49
+22s         Normal    SuccessfulCreate          replicaset/dashboard-54788fbd58   Created pod: dashboard-54788fbd58-5vc9s
+22s         Normal    SuccessfulCreate          replicaset/dashboard-54788fbd58   Created pod: dashboard-54788fbd58-df2cp
+22s         Normal    ScalingReplicaSet         deployment/dashboard              Scaled up replica set dashboard-54788fbd58 from 2 to 5
+22s         Normal    LoadBalancerNegNotReady   pod/dashboard-54788fbd58-5vc9s    Waiting for pod to become healthy in at least one of the NEG(s): [k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0]
+22s         Normal    LoadBalancerNegNotReady   pod/dashboard-54788fbd58-df2cp    Waiting for pod to become healthy in at least one of the NEG(s): [k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0]
+21s         Normal    Pulled                    pod/dashboard-54788fbd58-5vc9s    Container image "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/dashboard:9cfa8cc" already present on machine and can be accessed by the pod
+20s         Normal    Created                   pod/dashboard-54788fbd58-df2cp    Container created
+20s         Normal    Pulled                    pod/dashboard-54788fbd58-75h49    Container image "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/dashboard:9cfa8cc" already present on machine and can be accessed by the pod
+20s         Normal    Started                   pod/dashboard-54788fbd58-5vc9s    Container started
+20s         Normal    Created                   pod/dashboard-54788fbd58-5vc9s    Container created
+20s         Normal    Created                   pod/dashboard-54788fbd58-75h49    Container created
+20s         Normal    Pulled                    pod/dashboard-54788fbd58-df2cp    Container image "us-east1-docker.pkg.dev/bridgewatch-511901/bridgewatch/dashboard:9cfa8cc" already present on machine and can be accessed by the pod
+19s         Warning   Unhealthy                 pod/dashboard-54788fbd58-75h49    Readiness probe failed: Get "http://10.95.128.169:80/": dial tcp 10.95.128.169:80: connect: connection refused
+19s         Normal    Started                   pod/dashboard-54788fbd58-75h49    Container started
+19s         Warning   Unhealthy                 pod/dashboard-54788fbd58-5vc9s    Readiness probe failed: Get "http://10.95.128.167:80/": dial tcp 10.95.128.167:80: connect: connection refused
+19s         Normal    Started                   pod/dashboard-54788fbd58-df2cp    Container started
+19s         Warning   Unhealthy                 pod/dashboard-54788fbd58-df2cp    Readiness probe failed: Get "http://10.95.128.168:80/": dial tcp 10.95.128.168:80: connect: connection refused
+18s         Normal    Attach                    service/dashboard                 Attach 1 network endpoint(s) (NEG "k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0" in zone "us-east1-b")
+17s         Normal    Attach                    service/dashboard                 Attach 2 network endpoint(s) (NEG "k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0" in zone "us-east1-b")
+15s         Normal    LoadBalancerNegReady      pod/dashboard-54788fbd58-5vc9s    Pod has become Healthy in NEG "Key{\"k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0\", zone: \"us-east1-b\"}" attached to BackendService "Key{\"k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0\"}". Marking condition "cloud.google.com/load-balancer-neg-ready" to True.
+11s         Normal    LoadBalancerNegReady      pod/dashboard-54788fbd58-75h49    Pod has become Healthy in NEG "Key{\"k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0\", zone: \"us-east1-b\"}" attached to BackendService "Key{\"k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0\"}". Marking condition "cloud.google.com/load-balancer-neg-ready" to True.
+9s          Normal    LoadBalancerNegReady      pod/dashboard-54788fbd58-df2cp    Pod has become Healthy in NEG "Key{\"k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0\", zone: \"us-east1-b\"}" attached to BackendService "Key{\"k8s1-ea46cac3-bridgewatch-dashboard-80-5f9f2de0\"}". Marking condition "cloud.google.com/load-balancer-neg-ready" to True.
+3s          Normal    SuccessfulDelete          replicaset/dashboard-54788fbd58   Deleted pod: dashboard-54788fbd58-df2cp
+3s          Normal    SuccessfulDelete          replicaset/dashboard-54788fbd58   Deleted pod: dashboard-54788fbd58-75h49
+3s          Normal    Killing                   pod/dashboard-54788fbd58-df2cp    Stopping container nginx
+3s          Normal    SuccessfulDelete          replicaset/dashboard-54788fbd58   Deleted pod: dashboard-54788fbd58-5vc9s
+3s          Normal    Killing                   pod/dashboard-54788fbd58-75h49    Stopping container nginx
+3s          Normal    ScalingReplicaSet         deployment/dashboard              Scaled down replica set dashboard-54788fbd58 from 5 to 2
+3s          Normal    Killing                   pod/dashboard-54788fbd58-5vc9s    Stopping container nginx
+
+## Site still up
+
+[20:25:48Z] $ curl -s -o /dev/null -w %{http_code}\n https://bridgewatch.dev/
+200

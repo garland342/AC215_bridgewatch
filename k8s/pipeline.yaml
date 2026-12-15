@@ -4,7 +4,7 @@
 # Every hour one pod runs these steps, one after another:
 #   monitor  check -> manifest -> notify   (what changed upstream; who to tell)
 #   ingest   new manifests into Cloud SQL  (so /search knows the new docs)
-#   worker   analyze queued work orders, open the bot's GitHub issues
+#   worker   review queued repositories; open the bot's pull requests (or issues)
 #
 # All steps share the state bucket (gs://bridgewatch-511901-state), mounted at
 # /data/monitor, the folder the monitor's code calls MONITOR_DATA_DIR. This

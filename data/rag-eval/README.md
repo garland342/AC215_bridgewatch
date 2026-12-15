@@ -10,7 +10,7 @@ byte-preserving originals and their SHA-256 manifest are DVC-tracked under
 contains 10 development questions, 22 scored test questions, and 4 out-of-corpus
 test diagnostics. Development and test questions address different details,
 but this remains a small, curated evaluation of four documents, not a broad
-benchmark. The team should review the labels before final submission.
+benchmark.
 
 Every `expected_evidence` item requires the cited source and **all** of its
 case-insensitive literal `contains` anchors in one returned chunk. Each item

@@ -9,17 +9,46 @@ for `security-check`, `security-watch`, health/events, CVE synchronization, and
 the upgrade waiting/validation gate. Ordinary release commands below retain
 their original behavior.
 
-Three release-monitoring commands: `check` records what changed since the last run,
-`backfill` records each stream's past changes from GitHub's history, and
-`manifest` turns recorded changes into a list of document versions for the
-RAG ingestion pipeline (`rag/scripts/ingest.py --manifest`). The monitor
-never downloads document content (ingestion does) and never decides whether
-a change matters. That happens downstream.
+In production (the GKE cluster, [k8s/](../k8s/)) the monitor package runs in
+two places:
 
-What is watched is listed in [`sources.json`](sources.json). Each source is
-one repository; each of its *streams* is either the commits touching one
-path, or the repository's GitHub releases. The `notes` fields say why each
-stream was chosen.
+- **The webhook** (`bridgewatch-monitor webhook`, [k8s/webhook.yaml](../k8s/webhook.yaml)):
+  receives the Bridgewatch GitHub App's events, subscribes repositories from
+  their dependency files, and starts review Jobs. See
+  [GitHub App subscriptions](#github-app-subscriptions).
+- **The hourly pipeline** ([k8s/pipeline.yaml](../k8s/pipeline.yaml)): `check`,
+  `manifest` and `notify`, followed by ingestion and the review worker.
+
+Its commands:
+
+| Command | What it does |
+| --- | --- |
+| `check` | Records what changed upstream since the last run |
+| `backfill` | Records each stream's past changes from GitHub's history |
+| `manifest` | Turns recorded changes into document versions for ingestion (`rag/scripts/ingest.py --manifest`) |
+| `envelope` | Prints the change-event envelope for an event ([contract](../contracts/README.md)) |
+| `subscribe` | Subscribes a repository from its dependency files (by hand; the App does this on install) |
+| `notify` | Queues new changes for the subscribed repositories that use them |
+| `replay` | Queues an already-recorded release for one repository again (demos and testing) |
+| `webhook` | Serves the GitHub App webhook (`POST /webhook`), Review now (`POST /api/review`) and `GET /healthz` |
+| `app-sync` | Re-reads every App installation and repairs subscriptions after missed webhooks |
+| `app-status` | Checks the App's ID and private key work, and lists its installations |
+| `backfill-reviews` | Adds the report and diff to review records saved before those fields existed (`--dry-run` first) |
+| `security-check`, `security-watch`, … | Vulnerability monitoring ([SECURITY.md](SECURITY.md)) |
+
+`uv run bridgewatch-monitor <command> --help` lists each command's options. The
+monitor never decides whether a change matters; the agent does that downstream.
+
+What is watched is listed in [`sources.json`](sources.json): 23 sources with
+24 streams, covering 20 watched packages on PyPI and npm (openai, anthropic,
+stripe, twilio, pydantic, httpx, and others). Each source is one repository;
+each of its *streams* is either the commits touching one path, or the
+repository's GitHub releases. A source's `packages` maps registry package names
+to it; `tag_prefix` handles release tags such as `sdk-v1.2.0`; and
+`"notify": false` makes a source evidence-only: its documents are ingested for
+the agent to search, but its changes don't trigger reviews (the Stripe, GitHub
+and Twilio API specifications). The `notes` fields say why each stream was
+chosen.
 
 ## Setup
 
@@ -54,7 +83,7 @@ stripe-openapi:commits:latest/openapi.spec3.json     not modified
 stripe-openapi:commits:openapi/spec3.json            2 new
 github-rest-api:commits:descriptions/api.github.com  baseline recorded
 ...
-5 streams checked: 2 new events, 0 errors.
+24 streams checked: 2 new events, 0 errors.
 GitHub requests left this hour: 4987.
 ```
 
@@ -145,6 +174,33 @@ Backfilled events are refused (exit 1): history never starts agent work. The
 tests check that the event dataclass and the schema match, so changing
 `ChangeEvent` means changing the contract too.
 
+## GitHub App subscriptions
+
+In production, repositories subscribe by installing the Bridgewatch GitHub App
+(`bridgewatch-ac-215`); nobody edits `subscribers.json` by hand.
+`bridgewatch-monitor webhook` ([webhook.py](src/bridgewatch_monitor/webhook.py),
+[installations.py](src/bridgewatch_monitor/installations.py)) handles:
+
+- **Install, or repositories added to an install:** reads the repository's
+  dependency files, subscribes it (`"delivery": "hosted"`) and queues one
+  review of every watched package it is behind on. The review starts as its own
+  Kubernetes Job within seconds ([onboarding_job.py](src/bridgewatch_monitor/onboarding_job.py)).
+- **A push to the default branch that changes a dependency file:** updates the
+  subscription. If the push *adds* a watched package that is already behind,
+  that package gets its own review (outbox message `onboarding.<owner>__<name>+<package>.json`,
+  branch `bridgewatch/<package>`).
+- **Uninstall, or repositories removed:** unsubscribes.
+- **On-demand reviews:** a collaborator's `/bridgewatch review` comment, or the
+  dashboard's **Review now** (`POST /api/review`). Both re-read the dependency
+  files and review everything behind, at most once per 30 minutes per
+  repository.
+
+Every request is checked against `BRIDGEWATCH_APP_WEBHOOK_SECRET`. The App's
+credentials are `BRIDGEWATCH_APP_ID` and `BRIDGEWATCH_APP_PRIVATE_KEY_PATH` (or
+`BRIDGEWATCH_APP_PRIVATE_KEY`); each repository gets a one-hour token of its
+own. `app-sync` repairs subscriptions after missed webhooks, and `app-status`
+checks the App's credentials and lists its installations.
+
 ## Notifying subscribed repositories
 
 `notify` delivers new changes to the repositories listed in
@@ -167,7 +223,9 @@ uv run --env-file ../.env bridgewatch-monitor notify
 
 Subscribe a repository with `subscribe` rather than editing the file: it
 reads the repository's dependency files on GitHub (`requirements*.txt`,
-`pyproject.toml`, `package.json`), matches the packages to integrations
+`pyproject.toml`, `package.json`, and the lock files `uv.lock`,
+`poetry.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock` and
+`pnpm-lock.yaml` for exact versions), matches the packages to integrations
 through `sources.json`'s `packages`, and adds or updates its entry, subscribed
 from now on. A private repository needs `BRIDGEWATCH_REPO_TOKEN` (otherwise
 `GITHUB_TOKEN` is used). Re-run it after dependencies change; `since` is kept.
@@ -178,8 +236,9 @@ uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo             #
 uv run --env-file ../.env bridgewatch-monitor subscribe owner/repo --since 2026-11-26   # testing: also deliver recent changes
 ```
 
-This is what a GitHub App would do on installation and on each push that
-changes a dependency file.
+The GitHub App does the same on installation and on each push that changes a
+dependency file ([above](#github-app-subscriptions)); `subscribe` remains for
+testing and for repositories without the App.
 
 Each subscriber lists a `repository`, the `integrations` it uses (names from
 `sources.json`) and `since`: only events detected from then on are sent, so
@@ -189,7 +248,8 @@ subscribing does not replay history. Rules:
   once, recorded in `data/notified.txt` as it is accepted;
 - not to a repository already on the released version: `subscribe` records
   each integration's exact pin (`"versions": {"openai": "3.36.0"}`, the lowest
-  when several files pin it, none when any declaration is unpinned), and a
+  when several files pin it; an unpinned declaration takes its lock-file
+  version), and a
   release at or below it is skipped and counted as up to date;
 - an event waits until `manifest` has processed it, so its envelope carries
   its evidence documents (watch-only streams are sent at once);
@@ -202,19 +262,20 @@ with **Contents: read and write** on the subscribed repositories only (GitHub
 requires write access to send a dispatch). It is kept separate from the
 read-only `GITHUB_TOKEN` so that polling never holds write access.
 
-Each subscriber also chooses how changes are delivered with `"delivery"`:
-`"dispatch"` (the default, described above: the repository's own workflow
-receives the envelope) or `"hosted"`: `notify` writes
-`{"repository": ..., "envelope": ...}` to `data/outbox/`, and BridgeWatch's
-analysis worker (`bridgewatch-agent-analyze`, pipeline stage 5) clones the
-repository, runs the agent and reports the verdict as an issue on it. Hosted
-delivery needs no dispatch token; the repository needs no workflow or model
-key. See the [agent README](../agent/README.md#hosted-analysis).
+Each subscriber chooses how changes are delivered with `"delivery"`:
 
-`subscribers.json` and the token stand in for a GitHub App: installing an App
-would record the subscription (from the repository's dependency files) and
-provide a short-lived token per repository, with the same dispatch and
-payload. Exit codes: 0 sent or nothing to send, 1 a dispatch failed, 2 a
+- `"hosted"`, which every App subscription and `subscribe` use: `notify` writes
+  `{"repository": ..., "envelope": ...}` to `data/outbox/`, and BridgeWatch's
+  review worker (`bridgewatch-agent-analyze`, the pipeline's last stage) clones
+  the repository, runs the agent, and opens a pull request with the fix, an
+  issue when it can't decide, or nothing when the repository is not affected.
+  It needs no dispatch token, and the repository needs no workflow or model
+  key. See the [agent README](../agent/README.md#how-a-review-works).
+- `"dispatch"` (the earlier design, and still the default for an entry written
+  by hand without `delivery`): the `repository_dispatch` described above, for a
+  repository that runs its own workflow.
+
+Exit codes: 0 sent or nothing to send, 1 a dispatch failed, 2 a
 broken `subscribers.json` or a missing token.
 
 ## Running in Docker
@@ -247,6 +308,11 @@ The container is a one-shot job: with no arguments it runs `check` and then
 
 ## Running hourly on macOS
 
+In production the hourly pipeline is the GKE CronJob
+[k8s/pipeline.yaml](../k8s/pipeline.yaml) (monitor, ingest and worker
+containers in one pod, state in the GCS bucket mounted at `/data`). This section
+is the local equivalent, used before the cluster existed.
+
 `launchd` (macOS's job manager) runs the whole documentation pipeline every
 hour on the hour with [`scripts/run-pipeline.sh`](scripts/run-pipeline.sh):
 
@@ -259,9 +325,13 @@ hour on the hour with [`scripts/run-pipeline.sh`](scripts/run-pipeline.sh):
    into the RAG collection `upstream-monitor` (`rag/scripts/ingest.py`), oldest
    first. A manifest is added to that ledger only after it was ingested, so a
    failed ingestion (Docker not running, expired Google login, network) is
-   retried on the next run.
+   retried on the next run;
+5. `bridgewatch-agent-analyze` reviews the queued repositories (see the
+   [agent README](../agent/README.md#hosted-analysis)).
 
 Ingestion reaches Cloud SQL through the proxy at `PGHOST:PGPORT` from `.env`.
+In production Cloud SQL runs continuously; see [AGENTS.md](../AGENTS.md)
+before pointing local work at it.
 If none is running there, the script starts a temporary proxy container and
 removes it afterwards; when nothing is pending (most hours), Docker is not
 needed. Ingestion also needs `gcloud auth application-default login`; on
@@ -320,18 +390,21 @@ scheduled run is in progress; runs are not coordinated. For experiments, use
 
 ## Data files
 
-Written to `monitor/data/` (gitignored), one run at a time:
+Written to `monitor/data/` (gitignored) locally, and to the
+`bridgewatch-511901-state` bucket (mounted at `/data/monitor`) in the cluster,
+where the webhook also copies `sources.json` for the API:
 
 | File | Written how | Contents |
 |---|---|---|
 | `state.json` | Replaced atomically each run | What was last seen per stream: `etag`, `last_sha` (commits), `seen_release_ids` (releases), `last_checked_at`, `last_changed_at` |
-| `events.jsonl` | Appended | One line per upstream change. Each run appends oldest first, but backfilled history lands after live events, so sort by `occurred_at`. Read by `fetch` and the scheduling model |
+| `events.jsonl` | Appended | One line per upstream change. Each run appends oldest first, but backfilled history lands after live events, so sort by `occurred_at`. Read by `manifest`, `notify`, `replay` and the scheduling model |
 | `manifest_state.json` | Replaced atomically each `manifest` run | Per stream, the newest event processed; per document, the last version handed to ingestion (`blob_sha`) |
 | `manifests/<time>.json` | Written once per `manifest` run that found something | Document versions for ingestion |
 | `ingested_manifests.txt` | Appended by `scripts/run-pipeline.sh` after each successful ingestion | Names of manifests already ingested; any manifest not listed is ingested on the next run |
-| `subscribers.json` | Written by `subscribe` (replaced whole); read by `notify` and, read-only, by the dashboard | The subscribed repositories, their integrations, delivery, `since` and pinned versions |
+| `subscribers.json` | Written by the webhook or `subscribe` (replaced whole); read by `notify` and, read-only, by the dashboard's API | The subscribed repositories, their integrations, delivery, `since` and pinned versions |
 | `notified.txt` | Appended by `notify` after each delivery | `<event_id> <owner/repo>` per delivery; remove a line to send that event again |
-| `outbox/` | Written by `notify` for hosted subscribers; read by `bridgewatch-agent-analyze` | One message per (event, repository); handled ones move to `outbox/done/`, unusable ones to `outbox/failed/` |
+| `outbox/` | Written by `notify` and the webhook; read by `bridgewatch-agent-analyze` | One message per (event, repository), plus review requests `onboarding.<owner>__<name>.json` (full review) and `onboarding.<owner>__<name>+<package>.json` (added package); handled ones move to `outbox/done/`, unusable ones to `outbox/failed/` |
+| `outbox/reports/<owner>__<name>.jsonl` | Appended by the worker, one file per repository | Every review's outcome, report and diff; read by the dashboard's API (older records may be in `outbox/reports.jsonl`) |
 | `polls.jsonl` | Appended | One line per check, changed or not: `status`, `new_events`, `bytes` (compressed, as transferred), `duration_ms`, `ratelimit_remaining`, `baseline`, `gap`, `error` |
 
 Event fields: `event_id` (stable hash of stream and ref, so a repeated
@@ -393,6 +466,9 @@ Example inputs, outputs and logs from real runs: [`examples/`](examples/).
 ```bash
 uv run pytest
 ```
+
+CI runs them with coverage and fails below 70% of lines
+([docs/TESTING.md](../docs/TESTING.md#coverage)).
 
 Tests never touch the network. `tests/fixtures/github/` holds trimmed real
 GitHub responses, recorded 2026-10-17, which pin the field names the client
