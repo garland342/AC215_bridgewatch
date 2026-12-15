@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type {
   ScanStatus,
   SecurityFinding,
@@ -6,12 +6,13 @@ import type {
   SecurityReport,
   SecurityRepositoryReport,
 } from './types/security'
-import { repositoryLink } from './reviews'
+import { RepositoryName, repositoryLink } from './reviews'
 import './security.css'
 
 type UploadedRepo = { repo_id: string; archive: string | null }
 type RepoView = { id: string; name: string; report?: SecurityRepositoryReport }
 type Coverage = ScanStatus | 'inactive'
+type FindingsFilter = SecurityPriority | 'all' | 'coverage'
 const priorities: SecurityPriority[] = ['emergency', 'expedite', 'investigate', 'review']
 const priorityLabels: Record<SecurityPriority, string> = {
   emergency: 'Emergency',
@@ -375,24 +376,18 @@ function VersionCoverage({ repo }: { repo: SecurityRepositoryReport }) {
   const counts = repo.inventory.version_counts
   if (!counts) return null
   const total = evidenceKeys.reduce((sum, key) => sum + counts[key], 0)
-  const visibleKeys = evidenceKeys.filter((key) => key !== 'sbom' || counts.sbom > 0)
-  const exact = counts.resolved + counts.declared + counts.sbom
+  const recorded = counts.resolved + counts.declared + counts.sbom
   return (
     <section className="version-coverage" aria-label="Version evidence">
       <div>
-        <strong>{total ? `${Math.floor(100 * exact / total)}% with recorded versions` : 'No versions identified'}</strong>
+        <strong>{recorded} of {total} identified versions recorded</strong>
         {!!repo.summary.potential && <span>{repo.summary.potential} potential findings</span>}
       </div>
-      {total > 0 && (
-        <>
-          <div className="version-bar" aria-hidden="true">
-            {visibleKeys.map((key) => <i key={key} className={key} style={{ flex: counts[key] }} />)}
-          </div>
-          <div>
-            {visibleKeys.map((key) => <span key={key}><i className={key} />{legend[key]} {counts[key]}</span>)}
-          </div>
-        </>
-      )}
+      <div className="version-legend">
+        {evidenceKeys.filter((key) => counts[key] > 0).map((key) => (
+          <span key={key}><i className={key} />{legend[key]} {counts[key]}</span>
+        ))}
+      </div>
     </section>
   )
 }
@@ -402,19 +397,28 @@ function RepositoryCard({
   report,
   now,
   findings,
-  filtered,
+  filterKey,
+  expandMatches,
 }: {
   view: RepoView
   report: SecurityReport
   now: number
   findings: SecurityFinding[]
-  filtered: boolean
+  filterKey: string
+  expandMatches: boolean
 }) {
   const repo = view.report
   const status = repoStatus(repo, report, now)
   const issues = repo?.inventory.issues ?? []
   const readError = issues.find((issue) => issue.file === 'GitHub')
   const count = repo?.summary.findings ?? 0
+  const highest = priorities.find((priority) => repo?.summary.by_priority[priority])
+  const [expansion, setExpansion] = useState<{ filterKey: string; open: boolean }>()
+  const filtered = filterKey !== ''
+  const expanded = expansion?.filterKey === filterKey ? expansion.open : expandMatches
+  const detailsId = useId()
+  const isEmergency = (finding: SecurityFinding) => status !== 'inactive' && finding.priority === 'emergency'
+  const github = Boolean(report.github_repositories)
   return (
     <article
       className={`repository-security ${status === 'inactive' ? 'repository-inactive' : ''}`}
@@ -426,136 +430,151 @@ function RepositoryCard({
             <Icon name="folder" />
           </span>
           <div>
-            <h2>{view.name}</h2>
-            <p className="repo-identity" title={view.id}>
-              {report.github_repositories ? (
-                <a href={repositoryLink(view.name)}>GitHub · View repository →</a>
+            <h2 aria-label={view.name}>
+              {github ? <RepositoryName repository={view.name} /> : view.name}
+            </h2>
+            <div className="repo-identity">
+              {github ? (
+                <>
+                  <a href={repositoryLink(view.name)}>View in Bridgewatch</a>
+                  <a href={`https://github.com/${view.name.split('/').map(encodeURIComponent).join('/')}`}
+                    target="_blank" rel="noreferrer">Open on GitHub ↗</a>
+                </>
               ) : view.id === view.name
                 ? 'Manually registered repository'
                 : `Repository ${view.id.slice(0, 12)}`}
-            </p>
+            </div>
           </div>
         </div>
-        <span className={`badge coverage-${status}`}>{coverageLabels[status]}</span>
+        <div className="repository-actions">
+          {highest && <span className={`badge priority-${highest}`}>{priorityLabels[highest]}</span>}
+          <span className={`badge coverage-${status}`}>{coverageLabels[status]}</span>
+          <button
+            className="secondary repository-toggle"
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            aria-label={`${expanded ? 'Hide' : 'Show'} scan details for ${view.name}`}
+            onClick={() => setExpansion({ filterKey, open: !expanded })}
+          >
+            {expanded ? 'Hide details' : 'Show details'} <Icon name="arrow" />
+          </button>
+        </div>
       </header>
       <div className="repository-meta">
-        <span>
-          <b>{repo ? count : '—'}</b> {count === 1 ? 'finding' : 'findings'}
-        </span>
-        <span>
-          <b>{repo?.inventory.package_versions ?? '—'}</b> package versions
-        </span>
+        <span><b>{repo ? count : '—'}</b> {count === 1 ? 'finding' : 'findings'}</span>
         {repo && (
           <span>
-            {repo.inventory.lockfiles} {repo.inventory.lockfiles === 1 ? 'lockfile' : 'lockfiles'}
-            {repo.inventory.manifests
-              ? ` · ${repo.inventory.manifests} manifest${repo.inventory.manifests === 1 ? '' : 's'}`
-              : ''}
+            {repo.inventory.package_versions} package versions identified
+            {' · '}
+            {repo.inventory.lockfiles === 0
+              ? 'no lockfile'
+              : `${repo.inventory.lockfiles} lockfile${repo.inventory.lockfiles === 1 ? '' : 's'}`}
+            {!!repo.inventory.manifests
+              && ` · ${repo.inventory.manifests} manifest${repo.inventory.manifests === 1 ? '' : 's'}`}
           </span>
         )}
-        <span className="scan-time">
-          Last scan: <Timestamp value={repo?.checked_at} now={now} />
-        </span>
+        <span className="scan-time">Last scan <Timestamp value={repo?.checked_at} now={now} /></span>
       </div>
-      {repo && !readError && <VersionCoverage repo={repo} />}
-      {repo?.resolved_remediations?.map((fix) => (
-        <p className="resolved-remediation" key={fix.url + fix.package}>
-          Resolved · {fix.package} {fix.target} · {fix.advisories.join(', ')} {pullRequest(fix.url, view.id)}
-        </p>
+      {filtered && count > 0 && (
+        <p className="filter-count">{findings.length} of {count} findings match</p>
+      )}
+      {findings.filter(isEmergency).map((finding) => (
+        <Finding key={finding.id} finding={finding} now={now} repo={view.id} />
       ))}
-      {status === 'inactive' && (
-        <p className="repo-notice">
-          Historical findings. This repository was not included in the latest worker run and is
-          excluded from the totals above.
-        </p>
-      )}
-      {status === 'stale' && (
-        <p className="repo-notice">
-          This scan is overdue. The saved findings below do not establish current coverage.
-        </p>
-      )}
-      {readError && (
-        <p className="repo-notice">
-          {readError.reason} {count > 0 && 'Showing previously saved findings.'}
-        </p>
-      )}
-      {!readError && repo?.inventory.coverage === 'partial' && (
-        <p className="repo-notice">
-          Coverage is partial. A supported lockfile can help verify versions and transitive dependencies.
-        </p>
-      )}
-      {repo && !readError && (repo.errors.length > 0 || issues.length > 0) && (
-        <details className="coverage-details">
-          <summary>
-            Why coverage is incomplete{' '}
-            <span>
-              {issues.length || repo.errors.length}{' '}
-              {issues.length === 1 || (!issues.length && repo.errors.length === 1)
-                ? 'issue'
-                : 'issues'}
-            </span>
-          </summary>
-          <ul>
-            {repo.errors
-              .filter((error) => error.source !== 'inventory' || !issues.length)
-              .map((error, i) => (
-                <li key={`error-${i}`}>
-                  <strong>{error.source}</strong>
-                  <p>{error.error}</p>
+      <div id={detailsId} hidden={!expanded}>
+        {repo && !readError && <VersionCoverage repo={repo} />}
+        {repo?.resolved_remediations?.map((fix) => (
+          <p className="resolved-remediation" key={fix.url + fix.package}>
+            Resolved · {fix.package} {fix.target} · {fix.advisories.join(', ')} {pullRequest(fix.url, view.id)}
+          </p>
+        ))}
+        {status === 'inactive' && (
+          <p className="repo-notice">
+            Historical findings. This repository was not included in the latest worker run and is
+            excluded from the totals above.
+          </p>
+        )}
+        {status === 'stale' && (
+          <p className="repo-notice">
+            This scan is overdue. The saved findings below do not establish current coverage.
+          </p>
+        )}
+        {readError && (
+          <p className="repo-notice">
+            {readError.reason} {count > 0 && 'Showing previously saved findings.'}
+          </p>
+        )}
+        {!readError && repo?.inventory.coverage === 'partial' && (
+          <p className="repo-notice">
+            Coverage is partial. A supported lockfile can help verify versions and transitive dependencies.
+          </p>
+        )}
+        {repo && !readError && (repo.errors.length > 0 || issues.length > 0) && (
+          <details className="coverage-details">
+            <summary>
+              Why coverage is incomplete{' '}
+              <span>
+                {issues.length || repo.errors.length}{' '}
+                {issues.length === 1 || (!issues.length && repo.errors.length === 1)
+                  ? 'issue'
+                  : 'issues'}
+              </span>
+            </summary>
+            <ul>
+              {repo.errors
+                .filter((error) => error.source !== 'inventory' || !issues.length)
+                .map((error, i) => (
+                  <li key={`error-${i}`}>
+                    <strong>{error.source}</strong>
+                    <p>{error.error}</p>
+                  </li>
+                ))}
+              {issues.map((issue, i) => (
+                <li key={`issue-${i}`}>
+                  <strong>{issue.package ?? issue.file}</strong>
+                  {issue.package && (
+                    <span>
+                      {' '}
+                      {issue.requirement} · {issue.file}
+                    </span>
+                  )}
+                  <p>{issue.reason}</p>
                 </li>
               ))}
-            {issues.map((issue, i) => (
-              <li key={`issue-${i}`}>
-                <strong>{issue.package ?? issue.file}</strong>
-                {issue.package && (
-                  <span>
-                    {' '}
-                    {issue.requirement} · {issue.file}
-                  </span>
-                )}
-                <p>{issue.reason}</p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {findings.length > 0 ? (
-        <div className="finding-list">
-          {filtered && (
-            <p className="filter-count">
-              Showing {findings.length} of {count} findings
-            </p>
-          )}
-          {findings.map((finding) => (
-            <Finding key={finding.id} finding={finding} now={now} repo={view.id} />
-          ))}
-        </div>
-      ) : readError ? null : (
-        <div className="repo-empty">
-          {!repo ? (
-            <>
-              <strong>Waiting for the first security scan</strong>
-              <p>The worker will check this repository on its next scheduled scan.</p>
-            </>
-          ) : filtered && count > 0 ? (
-            <p>No findings match these filters.</p>
-          ) : status === 'complete' ? (
-            <>
-              <strong>No findings reported</strong>
-              <p>The latest scan completed without reported findings.</p>
-            </>
-          ) : (
-            <>
-              <strong>No findings available</strong>
-              <p>
-                {status === 'inactive'
-                  ? 'This is a historical scan.'
-                  : 'Coverage is incomplete or not current; this is not a clean security result.'}
-              </p>
-            </>
-          )}
-        </div>
-      )}
+            </ul>
+          </details>
+        )}
+        {findings.filter((finding) => !isEmergency(finding)).map((finding) => (
+          <Finding key={finding.id} finding={finding} now={now} repo={view.id} />
+        ))}
+        {findings.length === 0 && !readError && (
+          <div className="repo-empty">
+            {!repo ? (
+              <>
+                <strong>Waiting for the first security scan</strong>
+                <p>The worker will check this repository on its next scheduled scan.</p>
+              </>
+            ) : filtered && count > 0 ? (
+              <p>No findings match these filters.</p>
+            ) : status === 'complete' ? (
+              <>
+                <strong>No findings reported</strong>
+                <p>The latest scan completed without reported findings.</p>
+              </>
+            ) : (
+              <>
+                <strong>No findings available</strong>
+                <p>
+                  {status === 'inactive'
+                    ? 'This is a historical scan.'
+                    : 'Coverage is incomplete or not current; this is not a clean security result.'}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </article>
   )
 }
@@ -569,8 +588,9 @@ export default function SecurityPage({ repository }: { repository: string }) {
   const [receivedAt, setReceivedAt] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now)
   const [query, setQuery] = useState(repository)
-  const [priority, setPriority] = useState<SecurityPriority | 'all'>('all')
+  const [priority, setPriority] = useState<FindingsFilter>('all')
   const [includeInactive, setIncludeInactive] = useState(false)
+  const resultsHeading = useRef<HTMLHeadingElement>(null)
   const request = useRef<AbortController | null>(null)
 
   const refresh = useCallback(async () => {
@@ -655,14 +675,24 @@ export default function SecurityPage({ repository }: { repository: string }) {
     : 0
   const search = query.trim().toLowerCase()
   const filtered = search !== '' || priority !== 'all'
+  const filterKey = filtered ? JSON.stringify([search, priority]) : ''
+  const hasScans = active.some((view) => view.report)
+  const selectSummary = (filter: FindingsFilter) => {
+    setPriority(priority === filter ? 'all' : filter)
+    setQuery('')
+    setIncludeInactive(false)
+    resultsHeading.current?.focus()
+  }
   const visible = views
     .filter((view) => includeInactive || view.report?.status !== 'inactive')
+    .filter((view) => priority !== 'coverage' || (report && view.report?.status !== 'inactive'
+      && repoStatus(view.report, report, now) !== 'complete'))
     .map((view) => {
       const repoMatch = `${view.name} ${view.id}`.toLowerCase().includes(search)
       const findings = (view.report?.findings ?? [])
         .filter(
           (f) =>
-            (priority === 'all' || f.priority === priority) &&
+            (priority === 'all' || priority === 'coverage' || f.priority === priority) &&
             (repoMatch ||
               `${f.package.name} ${f.advisory_id} ${f.title} ${f.aliases?.join(' ')}`
                 .toLowerCase()
@@ -672,7 +702,7 @@ export default function SecurityPage({ repository }: { repository: string }) {
       return {
         view,
         findings,
-        show: !filtered || findings.length > 0 || (priority === 'all' && repoMatch),
+        show: !filtered || findings.length > 0 || ((priority === 'all' || priority === 'coverage') && repoMatch),
       }
     })
     .filter((item) => item.show)
@@ -691,12 +721,11 @@ export default function SecurityPage({ repository }: { repository: string }) {
     <main className="app security-page">
       <header className="security-heading">
         <div>
-          <p className="eyebrow">Dependency monitoring</p>
           <h1>Security findings</h1>
           <p>Know what needs attention, repository by repository.</p>
         </div>
         <button
-          className="secondary refresh-button"
+          className="action-primary refresh-button"
           type="button"
           onClick={() => void refresh()}
           disabled={refreshing}
@@ -705,15 +734,6 @@ export default function SecurityPage({ repository }: { repository: string }) {
           {refreshing ? 'Refreshing…' : 'Refresh reports'}
         </button>
       </header>
-      <div className="refresh-meta">
-        <span>Reports refresh every 30 seconds. Refreshing does not start a scan.</span>
-        {report && status === 'incomplete' && <span>Last scan <Timestamp value={report.checked_at} now={now} /></span>}
-        {receivedAt && (
-          <span>
-            Last received <Timestamp value={new Date(receivedAt).toISOString()} now={now} />
-          </span>
-        )}
-      </div>
       {error && (
         <div className="fetch-error" role="alert">
           <strong>Security reports could not be refreshed.</strong>
@@ -775,69 +795,72 @@ export default function SecurityPage({ repository }: { repository: string }) {
             </ul>
           )}
           <section className="security-stats" aria-label="Active repository summary">
-            <div className="stat emergency-stat">
-              <span>Emergency findings</span>
-              <strong>{active.some((view) => view.report) ? counts.emergency : '—'}</strong>
-              <small>Prioritize candidate validation</small>
-            </div>
-            <div className="stat">
-              <span>Expedited findings</span>
-              <strong>{active.some((view) => view.report) ? counts.expedite : '—'}</strong>
-              <small>Review high-priority risks</small>
-            </div>
-            <div className="stat">
-              <span>Needs investigation</span>
-              <strong>{active.some((view) => view.report) ? counts.investigate : '—'}</strong>
-              <small>Confirm whether versions are affected</small>
-            </div>
-            <div className="stat">
-              <span>Coverage gaps</span>
-              <strong>
-                {gaps}
-                <span className="stat-denominator"> / {active.length}</span>
-              </strong>
-              <small>Active repositories needing a current, complete scan</small>
-            </div>
+            {([
+              ['emergency', 'Emergency findings'],
+              ['expedite', 'Expedited findings'],
+              ['investigate', 'Needs investigation'],
+              ['coverage', 'Coverage gaps'],
+            ] as const).map(([filter, label]) => (
+              <button
+                className={`stat ${filter === 'emergency' ? 'emergency-stat' : ''}`}
+                key={filter}
+                type="button"
+                aria-pressed={priority === filter}
+                onClick={() => selectSummary(filter)}
+              >
+                <span>{label}</span>
+                {filter === 'coverage' ? (
+                  <strong>{gaps}<span className="stat-denominator"> / {active.length}</span></strong>
+                ) : (
+                  <strong>{hasScans ? counts[filter] : '—'}</strong>
+                )}
+              </button>
+            ))}
           </section>
           <p className="summary-note">
             Totals use the latest saved scans of active repositories. The same advisory may appear
             in more than one repository.
           </p>
-          {report.feeds.length > 0 && (
-            <section className="feed-section" aria-label="Advisory source status">
-              <h2>Advisory sources</h2>
-              <div className="feed-grid">
-                {report.feeds.map((feed) => (
-                  <div className={`feed feed-${feed.status}`} key={feed.id}>
-                    <div>
-                      <span className={`source-dot source-${feed.status}`} aria-hidden="true" />
-                      <strong>{feed.label}</strong>
-                    </div>
-                    <span>
-                      {feed.status === 'ok'
-                        ? 'Last check passed'
-                        : feed.status === 'error'
-                          ? 'Last check failed'
-                          : 'Awaiting check'}
-                    </span>
-                    <small>
-                      Last success: <Timestamp value={feed.last_success_at} now={now} />
-                    </small>
-                    {feed.error && (
-                      <details>
-                        <summary>Source error</summary>
-                        <p>{feed.error}</p>
-                      </details>
-                    )}
+          <details className="feed-section">
+            <summary>
+              <span>Advisory sources{report.feeds.length > 0 && ` · ${report.feeds.filter((feed) => feed.status === 'ok').length}/${report.feeds.length} passing`}</span>
+              <span>Last scan <Timestamp value={report.checked_at} now={now} /></span>
+            </summary>
+            <div className="refresh-meta">
+              <span>Reports refresh every 30 seconds. Refreshing only retrieves saved reports.</span>
+              {receivedAt && <span>Last received <Timestamp value={new Date(receivedAt).toISOString()} now={now} /></span>}
+            </div>
+            <div className="feed-grid">
+              {report.feeds.map((feed) => (
+                <div className={`feed feed-${feed.status}`} key={feed.id}>
+                  <div>
+                    <span className={`source-dot source-${feed.status}`} aria-hidden="true" />
+                    <strong>{feed.label}</strong>
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
+                  <span>
+                    {feed.status === 'ok'
+                      ? 'Last check passed'
+                      : feed.status === 'error'
+                        ? 'Last check failed'
+                        : 'Awaiting check'}
+                  </span>
+                  <small>
+                    Last success: <Timestamp value={feed.last_success_at} now={now} />
+                  </small>
+                  {feed.error && (
+                    <details>
+                      <summary>Source error</summary>
+                      <p>{feed.error}</p>
+                    </details>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
           <section className="repo-section" aria-label="Findings by repository">
             <div className="section-heading">
-              <h2>
-                Repositories <span className="section-count">{active.length}</span>
+              <h2 ref={resultsHeading} tabIndex={-1}>
+                Repositories <span className="section-count">{visible.length}</span>
               </h2>
               <span>Updates require validation</span>
             </div>
@@ -853,13 +876,14 @@ export default function SecurityPage({ repository }: { repository: string }) {
                 />
               </label>
               <div className="priority-filter">
-                <label htmlFor="security-priority">Priority</label>
+                <label htmlFor="security-priority">Filter</label>
                 <select
                   id="security-priority"
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value as SecurityPriority | 'all')}
+                  onChange={(e) => setPriority(e.target.value as FindingsFilter)}
                 >
                   <option value="all">All priorities</option>
+                  <option value="coverage">Coverage gaps</option>
                   {priorities.map((p) => (
                     <option key={p} value={p}>
                       {priorityLabels[p]}
@@ -886,7 +910,8 @@ export default function SecurityPage({ repository }: { repository: string }) {
                 report={report}
                 now={now}
                 findings={findings}
-                filtered={filtered}
+                filterKey={filterKey}
+                expandMatches={search !== '' || priority === 'expedite' || priority === 'investigate' || priority === 'review'}
               />
             ))}
             {visible.length === 0 && (
@@ -897,7 +922,7 @@ export default function SecurityPage({ repository }: { repository: string }) {
                 </h3>
                 <p>
                   {filtered
-                    ? 'Try a different search or priority.'
+                    ? 'Try a different search or filter.'
                     : inactiveCount
                       ? 'Show inactive scans above to review historical results, or upload a repository to start monitoring.'
                       : report.github_repositories

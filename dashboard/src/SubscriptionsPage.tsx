@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getJson, postJson } from './api'
-import { repositoryLink, reviewLink } from './reviews'
+import { formatDate, outcome, RepositoryName, repositoryLink, reviewLink, type ReviewSummary, StatusPill } from './reviews'
 
 // Connect a repository (install the BridgeWatch GitHub App) and see which
 // repositories BridgeWatch watches: the monitor's subscribers.json and the
@@ -8,28 +8,11 @@ import { repositoryLink, reviewLink } from './reviews'
 // read-only by the RAG API. Installing is subscribing: the App's webhook adds
 // each repository a few seconds after the owner clicks Install on GitHub.
 
-type Report = {
-  id: string
-  event_id: string
-  change: string
-  issue_url: string | null
-  // 'pull_request' when the review proposed edits; 'issue' (or missing, for
-  // older records) when it only reported; 'none' when it found the repository
-  // not affected and posted nothing (no issue_url: link the review page).
-  kind?: 'issue' | 'pull_request' | 'none'
-  opened: boolean
-  reported_at: string
-}
-
 type Subscription = {
   repository: string
   url: string
   integrations: string[]
-  since: string | null
-  notes: string | null
-  // Exact pinned version per integration; releases at or below it aren't reported.
-  versions: Record<string, string>
-  reports: Report[]
+  reports: ReviewSummary[]
   // Connected through the GitHub App (not added by hand); optional for older APIs.
   app_connected?: boolean
   // The on-demand review's state, from the monitor's outbox.
@@ -81,12 +64,6 @@ const NOTE_MS = 6000
 
 function minutesUntil(iso: string | undefined) {
   return iso ? Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / 60000)) : 1
-}
-
-// UTC, the monitor's time zone: a subscription "since" 2026-11-26T00:00:00Z
-// would otherwise show as Nov 25 in the Americas.
-function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) : '—'
 }
 
 export default function SubscriptionsPage() {
@@ -184,10 +161,17 @@ export default function SubscriptionsPage() {
   }
 
   return (
-    <main className="app">
-      <header>
-        <h1>Repositories</h1>
-        <p>Repositories connected to Bridgewatch. Open one to see its packages, what is behind, and every review.</p>
+    <main className="app repository-screen repositories-page">
+      <header className="page-head">
+        <div>
+          <h1>Repositories</h1>
+          <p>Monitor dependency updates across your repositories.</p>
+        </div>
+        {data?.install_url && data.subscriptions.length > 0 && (
+          <a className="button action-primary" href={data.install_url} target="_blank" rel="noreferrer">
+            Connect repository ↗
+          </a>
+        )}
       </header>
 
       {reviewing.length > 0 && (
@@ -195,7 +179,7 @@ export default function SubscriptionsPage() {
           <span className="spinner" aria-hidden="true" />
           Bridgewatch is reviewing{' '}
           {reviewing.length === 1 ? <code>{reviewing[0]}</code> : `${reviewing.length} repositories`}. This
-          takes a few minutes; the report will appear below and as an issue in the repository.
+          takes a few minutes; the result will appear in the repository’s review history.
         </p>
       )}
 
@@ -206,64 +190,10 @@ export default function SubscriptionsPage() {
         </p>
       )}
 
-      {data?.install_url && (
-        <section className="card connect">
-          <div>
-            <h2>Connect a repository</h2>
-            <p className="hint">
-              Install the Bridgewatch GitHub App on the repositories you want watched. Bridgewatch
-              reads their dependency files and, when an upstream release affects them, opens an issue
-              from the Bridgewatch bot. You choose the repositories on GitHub and can
-              remove access there at any time.
-            </p>
-          </div>
-          <a className="button" href={data.install_url} target="_blank" rel="noreferrer">
-            Install GitHub App
-          </a>
-        </section>
-      )}
-
-      {data?.supported && data.supported.length > 0 && (
-        <section className="card supported">
-          <h2>Supported packages</h2>
-          <p className="hint">
-            A connected repository is watched for every one of these it lists in its dependency files
-            (requirements*.txt, pyproject.toml, package.json). Each links to the upstream releases
-            Bridgewatch follows.
-          </p>
-          {Object.entries(
-            data.supported.reduce<Record<string, SupportedPackage[]>>((groups, item) => {
-              ;(groups[item.ecosystem] ??= []).push(item)
-              return groups
-            }, {}),
-          ).map(([ecosystem, items]) => (
-            <div key={ecosystem} className="supported-group">
-              <h3>
-                {ECOSYSTEM_LABELS[ecosystem] ?? ecosystem} <span className="hint">· {items.length}</span>
-              </h3>
-              <div>
-                {items.map((item) => (
-                  <a
-                    key={`${item.ecosystem}:${item.name}`}
-                    className="tag"
-                    href={`https://github.com/${item.repository}/releases`}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={`Releases of ${item.repository}`}
-                  >
-                    {item.name}
-                  </a>
-                ))}
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
-
-      <section className="card">
+      <section className="card repository-panel connected-repositories">
         <div className="card-head">
-          <h2>Connected repositories</h2>
-          <button className="secondary" type="button" onClick={refresh} disabled={loading}>
+          <h2>Connected repositories {data && <span className="section-count">{data.subscriptions.length}</span>}</h2>
+          <button className="action-secondary" type="button" onClick={refresh} disabled={loading}>
             {loading ? 'Loading…' : 'Refresh'}
           </button>
         </div>
@@ -285,116 +215,154 @@ export default function SubscriptionsPage() {
             No subscriber list is available to this service, so no repository is subscribed here.
           </p>
         )}
-        {data?.configured && data.subscriptions.length === 0 && (
+        {data?.install_url && data.subscriptions.length === 0 ? (
+          <div className="connect-empty">
+            <h3>Connect your first repository</h3>
+            <p>Install the Bridgewatch GitHub App and choose which repositories it can watch. You can change access on GitHub at any time.</p>
+            <a className="button action-primary" href={data.install_url} target="_blank" rel="noreferrer">Install GitHub App ↗</a>
+          </div>
+        ) : data?.configured && data.subscriptions.length === 0 && (
           <p className="hint empty">No repository is subscribed yet.</p>
         )}
 
         {data && data.subscriptions.length > 0 && (
           <div className="table-scroll">
-            <table className="static subscriptions">
+            <table className="static repository-table subscriptions">
               <thead>
                 <tr>
                   <th>Repository</th>
                   <th>Packages</th>
-                  {/* Changes detected from this date on are reported; earlier ones aren't. */}
-                  <th>Watching since</th>
-                  <th>Latest reports</th>
-                  {data.install_url && <th>Review</th>}
+                  <th>Latest review</th>
+                  {data.install_url && <th>Action</th>}
                 </tr>
               </thead>
               <tbody>
-                {data.subscriptions.map((subscription) => (
-                  <tr key={subscription.repository}>
-                    <td>
-                      <a href={repositoryLink(subscription.repository)}>
-                        <code>{subscription.repository}</code>
-                      </a>
-                      <a className="external" href={subscription.url} target="_blank" rel="noreferrer" title="Open on GitHub">
-                        GitHub ↗
-                      </a>
-                    </td>
-                    <td>
-                      {subscription.integrations.map((name) => (
-                        <span
-                          key={name}
-                          className="tag"
-                          title={subscription.versions?.[name] ? `Pinned at ${subscription.versions?.[name]}` : 'Not pinned'}
-                        >
-                          {name}
-                          {subscription.versions?.[name] && ` ${subscription.versions?.[name]}`}
-                        </span>
-                      ))}
-                    </td>
-                    <td>{formatDate(subscription.since)}</td>
-                    <td>
-                      {subscription.review?.state === 'reviewing' && (
-                        <p className="pending">
-                          <span className="spinner" aria-hidden="true" /> Reviewing…
-                        </p>
-                      )}
-                      {subscription.reports.length === 0 ? (
-                        subscription.review?.state !== 'reviewing' && <span className="hint">None yet</span>
-                      ) : (
-                        <ul className="reports">
-                          {subscription.reports.map((report) => (
-                            <li key={`${report.event_id}-${report.reported_at}`}>
-                              {report.kind === 'pull_request' && (
-                                <span className="tag accent" title="Pull request with the proposed changes">PR</span>
-                              )}
-                              {report.issue_url ? (
-                                <a href={report.issue_url} target="_blank" rel="noreferrer">
-                                  {report.change}
-                                </a>
-                              ) : (
-                                <a href={reviewLink(subscription.repository, report.id)}>{report.change}</a>
-                              )}{' '}
-                              <span className="hint">{formatDate(report.reported_at)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                    {data.install_url && (
-                      <td className="review">
-                        {subscription.app_connected === false ? (
-                          <span className="hint">App not installed</span>
-                        ) : subscription.review?.state === 'reviewing' || busy === subscription.repository ? (
-                          <button className="secondary" type="button" disabled>
-                            <span className="spinner" aria-hidden="true" /> Reviewing…
-                          </button>
-                        ) : subscription.review?.state === 'cooldown' ? (
-                          <button
-                            className="secondary"
-                            type="button"
-                            disabled
-                            title="One review per repository every 30 minutes"
-                          >
-                            Available in {minutesUntil(subscription.review.available_at)} min
-                          </button>
-                        ) : (
-                          <button
-                            className="secondary"
-                            type="button"
-                            onClick={() => void reviewNow(subscription.repository)}
-                            title="Review every watched package this repository is behind on"
-                          >
-                            Review now
-                          </button>
-                        )}
-                        {notes[subscription.repository] && (
-                          <p className={notes[subscription.repository].error ? 'note error' : 'note hint'} role="status">
-                            {notes[subscription.repository].message}
-                          </p>
-                        )}
+                {data.subscriptions.map((subscription) => {
+                  const latest = subscription.reports[0]
+                  const result = latest && (latest.kind || latest.verdict) ? outcome(latest) : null
+                  const repoLink = repositoryLink(subscription.repository)
+                  return (
+                    <tr key={subscription.repository}>
+                      <td>
+                        <a className="repo-name-link" href={repoLink} aria-label={subscription.repository}>
+                          <RepositoryName repository={subscription.repository} />
+                        </a>
+                        <a className="repo-secondary-link" href={subscription.url} target="_blank" rel="noreferrer">
+                          GitHub ↗
+                        </a>
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      <td>
+                        {subscription.integrations.length} watched
+                      </td>
+                      <td>
+                        {subscription.review?.state === 'reviewing' && (
+                          <p className="pending"><span className="spinner" aria-hidden="true" /> Reviewing…</p>
+                        )}
+                        {latest ? (
+                          <div className="latest-review">
+                            {result && <StatusPill {...result} label={latest.kind === 'pull_request' ? 'Fix proposed' : result.label} />}
+                            <a
+                              className="latest-review-title"
+                              href={latest.issue_url ?? reviewLink(subscription.repository, latest.id)}
+                              target={latest.issue_url ? '_blank' : undefined}
+                              rel={latest.issue_url ? 'noreferrer' : undefined}
+                              title={latest.change}
+                            >
+                              {latest.change}
+                            </a>
+                            <div className="latest-review-meta">
+                              <time dateTime={latest.reported_at}>{formatDate(latest.reported_at)}</time>
+                              {subscription.reports.length > 1 && (
+                                <a href={`${repoLink}?view=reviews`} aria-label={`View review history for ${subscription.repository}`}>
+                                  View review history
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        ) : subscription.review?.state !== 'reviewing' && <span>None yet</span>}
+                      </td>
+                      {data.install_url && (
+                        <td className="review">
+                          {subscription.app_connected === false ? (
+                            <span className="hint">App not installed</span>
+                          ) : subscription.review?.state === 'reviewing' || busy === subscription.repository ? (
+                            <button className="action-secondary" type="button" disabled>
+                              <span className="spinner" aria-hidden="true" /> Reviewing…
+                            </button>
+                          ) : subscription.review?.state === 'cooldown' ? (
+                            <button
+                              className="action-secondary"
+                              type="button"
+                              disabled
+                              title="One review per repository every 30 minutes"
+                            >
+                              Available in {minutesUntil(subscription.review.available_at)} min
+                            </button>
+                          ) : (
+                            <button
+                              className="action-secondary"
+                              type="button"
+                              onClick={() => void reviewNow(subscription.repository)}
+                              title="Review every watched package this repository is behind on"
+                            >
+                              Review now
+                            </button>
+                          )}
+                          {notes[subscription.repository] && (
+                            <p className={notes[subscription.repository].error ? 'note error' : 'note hint'} role="status">
+                              {notes[subscription.repository].message}
+                            </p>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
+
+      {data?.supported && data.supported.length > 0 && (
+        <section className="card supported">
+          <details>
+            <summary>Supported packages <span className="section-count">{data.supported.length}</span></summary>
+            <p className="hint">
+              A connected repository is watched for every one of these it lists in its dependency files
+              (requirements*.txt, pyproject.toml, package.json). Each links to the upstream releases
+              Bridgewatch follows.
+            </p>
+            {Object.entries(
+              data.supported.reduce<Record<string, SupportedPackage[]>>((groups, item) => {
+                ;(groups[item.ecosystem] ??= []).push(item)
+                return groups
+              }, {}),
+            ).map(([ecosystem, items]) => (
+              <div key={ecosystem} className="supported-group">
+                <h3>
+                  {ECOSYSTEM_LABELS[ecosystem] ?? ecosystem} <span className="hint">· {items.length}</span>
+                </h3>
+                <div>
+                  {items.map((item) => (
+                    <a
+                      key={`${item.ecosystem}:${item.name}`}
+                      className="tag"
+                      href={`https://github.com/${item.repository}/releases`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Releases of ${item.repository}`}
+                    >
+                      {item.name}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </details>
+        </section>
+      )}
+
     </main>
   )
 }

@@ -17,9 +17,9 @@ type ReviewDetail = ReviewSummary & {
 }
 
 // Colors each line of a unified diff: additions, removals, hunk headers.
-function Diff({ patch }: { patch: string }) {
+function Diff({ patch, path }: { patch: string; path: string }) {
   return (
-    <pre className="diff">
+    <pre className="diff" tabIndex={0} aria-label={`Diff for ${path}`}>
       {patch.split('\n').map((line, index) => {
         const kind = line.startsWith('+++') || line.startsWith('---') ? 'meta'
           : line.startsWith('@@') ? 'hunk'
@@ -58,10 +58,12 @@ export default function ReviewPage({ repository, id }: { repository: string; id:
   const tools = data ? Object.entries(data.tool_calls).sort(([a], [b]) => a.localeCompare(b)) : []
 
   return (
-    <main className="app">
-      <p className="breadcrumb">
-        <a href="#/repositories">Repositories</a> / <a href={repositoryLink(repository)}>{repository}</a> / review
-      </p>
+    <main className="app repository-screen review-page">
+      <nav className="repository-back review-breadcrumb" aria-label="Breadcrumb">
+        <a href="#/repositories">Repositories</a>
+        <span aria-hidden="true">/</span>
+        <a href={repositoryLink(repository)}>{repository}</a>
+      </nav>
 
       {error && (
         <p className="error" role="alert">
@@ -75,25 +77,24 @@ export default function ReviewPage({ repository, id }: { repository: string; id:
           <header className="page-head">
             <div>
               <h1>{data.change}</h1>
-              <p>
-                <StatusPill {...result} /> Reviewed {formatDate(data.reported_at)}
+              <div className="repository-detail-meta">
+                <StatusPill {...result} />
+                <span>Reviewed <time dateTime={data.reported_at}>{formatDate(data.reported_at)}</time></span>
                 {data.commit && (
-                  <>
-                    {' '}at <code>{data.commit.slice(0, 7)}</code>
-                  </>
+                  <span>Commit <code title={data.commit}>{data.commit.slice(0, 7)}</code></span>
                 )}
-              </p>
+              </div>
             </div>
             {data.issue_url && (
-              <a className="button" href={data.issue_url} target="_blank" rel="noreferrer">
+              <a className="button action-primary" href={data.issue_url} target="_blank" rel="noreferrer">
                 {data.kind === 'pull_request' ? 'View pull request on GitHub ↗' : 'View issue on GitHub ↗'}
               </a>
             )}
           </header>
 
           {data.upgrades && data.upgrades.length > 0 && (
-            <section className="card">
-              <h2>Upgrades reviewed</h2>
+            <section className="card repository-panel">
+              <div className="card-head"><h2>Upgrades reviewed</h2></div>
               <ul className="upgrades">
                 {data.upgrades.map((upgrade) => (
                   <li key={upgrade.integration}>
@@ -109,44 +110,54 @@ export default function ReviewPage({ repository, id }: { repository: string; id:
           )}
 
           <div className={data.diff.length > 0 ? 'review-grid' : ''}>
-            <section className="card">
-              <h2>Report</h2>
+            <section className="card repository-panel">
+              <div className="card-head"><h2>Report</h2></div>
               {data.report ? (
                 // Rendered without raw HTML (react-markdown escapes it, and drops unsafe link schemes),
                 // since the text comes from a model.
                 <div className="markdown">
                   <Markdown
                     remarkPlugins={[remarkGfm]}
-                    components={{ a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" /> }}
+                    components={{
+                      a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+                      table: ({ node: _node, ...props }) => <div className="table-scroll"><table {...props} /></div>,
+                    }}
                   >
                     {data.report}
                   </Markdown>
                 </div>
               ) : (
-                <p className="hint">This review was recorded before reports were kept here; read it on GitHub.</p>
+                <p className="repository-panel-empty">
+                  {data.issue_url ? 'Read the original review on GitHub.' : 'No report is available for this review.'}
+                </p>
               )}
             </section>
 
             {data.diff.length > 0 && (
-              <section className="card">
-                <h2>Proposed fix</h2>
-                <p className="hint">
-                  Committed to the pull request by the Bridgewatch bot. Review it there; Bridgewatch never merges.
-                </p>
-                {data.diff.map((file) => (
-                  <div key={file.path} className="diff-file">
-                    <p className="mono">{file.path}</p>
-                    <Diff patch={file.patch} />
+              <section className="card repository-panel">
+                <div className="card-head">
+                  <div className="repository-panel-title">
+                    <h2>Proposed fix</h2>
+                    <span className="section-count">{data.diff.length}</span>
                   </div>
-                ))}
+                </div>
+                <div className="review-diffs">
+                  {data.diff.map((file) => (
+                    <section key={file.path} className="diff-file">
+                      <h3 className="mono">{file.path}</h3>
+                      <Diff path={file.path} patch={file.patch} />
+                    </section>
+                  ))}
+                </div>
               </section>
             )}
           </div>
 
           {tools.length > 0 && (
-            <p className="hint footnote">
-              Tools used: {tools.map(([name, count]) => `${name} ×${count}`).join(', ')}.
-            </p>
+            <details className="card review-tools">
+              <summary>Tools used</summary>
+              <p>{tools.map(([name, count]) => `${name} ×${count}`).join(', ')}.</p>
+            </details>
           )}
         </>
       )}
