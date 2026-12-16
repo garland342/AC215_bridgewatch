@@ -54,6 +54,10 @@ The reviewer is a Gemini agent with tools rather than a single prompt, because a
 
 For the documentation index, an hourly pipeline downloads changelogs, API specs and migration guides, chunks them and embeds them with `gemini-embedding-001` into PostgreSQL with pgvector.
 
+A separate worker checks connected repositories for known vulnerabilities every five minutes against a variety of sources like CVE and CISA KEV. It reads dependency files through the GitHub App, compares pinned and locked versions with public advisory feeds, and shows findings and gaps in the dashboard. For serious findings in supported packages pinned directly by the project, Bridgewatch checks the proposed fix against the feeds and resolves the updated dependencies. Simple version updates, with no code changes, are directly made by the PR worker. A potentially breaking upgrade goes through the PR agent, just like a regular PR.
+
+![The Security findings dashboard groups advisories by repository and shows where scan coverage is incomplete.](security.png){fig-alt="Dashboard showing counts by priority and a coverage gap count. A completed demo scan lists three emergency findings and their review status."}
+
 ## System architecture
 
 ![Bridgewatch on Google Kubernetes Engine: GitHub events reach the webhook, an hourly pipeline detects releases, and each review runs as its own Kubernetes Job that opens the pull request.](architecture.png){fig-alt="Architecture diagram. Outside the cluster: GitHub, upstream package releases and the developer's repository. Inside a GKE Autopilot cluster: a webhook, an hourly pipeline CronJob (monitor, ingest, worker), review Jobs, an HTTPS Ingress for bridgewatch.dev, an API and a dashboard. Google Cloud services: a GCS bucket for shared state, Cloud SQL with pgvector, Vertex AI and Artifact Registry."}
